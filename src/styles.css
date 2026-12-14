@@ -912,6 +912,9 @@ a, button, select, label, summary { touch-action: manipulation; }
   .ledger.compact th, .ledger.compact td { padding: 6px 4px; }
   .tb-right .money-date-btn { display: none; }   /* it's under More */
   .tb-right .seg button { padding: 5px 10px; }
+  .tb-right .seg { flex: none; }   /* Simple and Detailed stay whole; the whose-money menu gives way */
+  .tb-right .lens { flex: 0 1 auto; min-width: 0; }
+  .tb-right .lens select { max-width: 100%; }
 
   /* Money date on a phone */
   .present { grid-template-columns: minmax(0, 1fr); }
@@ -1373,6 +1376,12 @@ body.talk-open .main-wrap { margin-right: 390px; }
 .bank-sec { margin: 0 0 18px; }
 .bank-sec h3 { font-size: 16px; margin: 0 0 4px; }
 .bank-bal { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.bank-mode { margin-top: 4px; }
+#bank-go { white-space: normal; text-align: center; justify-content: center; max-width: 100%; }
+.bank-holdsec > .check { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.bank-hold { margin-top: 6px; }
+.bank-hold summary { cursor: pointer; padding: 4px 0; }
+.bank-hold table td:first-child { overflow-wrap: anywhere; }
 
 /* ================= The Ọrọ̀ look, second weave (November 2026) =================
    The same forest, ivory and brass, with the cloth showing more: the aṣọ-òkè strip marks every page, an àdìrẹ field
@@ -1508,6 +1517,12 @@ a.kpi:hover { text-decoration: none; }
       .month-strip .kpi-out { border-radius: 0 var(--radius) 0 0; }
       .month-strip .kpi-kept { border-left: 0; border-top: 1px solid var(--rule); border-radius: 0 0 var(--radius) var(--radius); }
       .month-strip .kpi-kept::before { left: 50%; top: -12px; margin: 0 0 0 -12px; }
+    }
+    @media (max-width: 420px) {   /* a phone: each figure sized to its own half, so it stays inside it (−$1,178 on a 320-wide iPhone, Dec 13; a balance up to $9,999,999) */
+      .kpis-row .kpi { container-type: inline-size; }
+      .month-strip .kpi, .kpis-row .kpi-bal { padding-left: 14px; padding-right: 14px; }
+      .month-strip .kpi-value, .month-strip .kpi-kept .kpi-value { font-size: clamp(16px, 18cqi, 26px); }
+      .kpis-row .kpi-bal .kpi-value { font-size: clamp(16px, 18cqi, 27px); }
     }
 
     /* the strip of cloth under every page's name */

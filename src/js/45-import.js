@@ -539,7 +539,7 @@ function commitTxImport() {
     r.unc ? { label: 'Categorize', fn: () => go(`#/transactions?cat=_none&m=all`) } : { label: 'Undo', fn: undo });
   if (r.fresh.some(a => a.ledger && !a.anchorBalance && !r.bal)) setTimeout(() => toast('Set each new account’s current balance (Accounts › Update balances) so its balance tracks from here.'), 400);
 }
-/* Writes a positions file into holdings (the caller commits). */
+/* Writes a positions file (or a bank connection's holdings, with keepNames) into holdings (the caller commits). */
 function applyPositionsItem(it) {
   const P = it.positions.filter(p => p.include);
   const targets = {};
@@ -548,7 +548,7 @@ function applyPositionsItem(it) {
       const a = { id: uid(), name: (it.srcNames?.[src] ?? (src || 'Brokerage')).trim() || 'Brokerage', type: it.srcTypes?.[src] || guessInvType(src), institution: '', balance: 0, balanceDate: today(), importName: src, owner: it.srcOwners?.[src] || defaultOwner() };
       if (it.ofx?.last4) a.last4 = it.ofx.last4;
       state.accounts.push(a); targets[src] = a.id;
-    } else { targets[src] = val; const a = acctById(val); if (a && src) a.importName = src; }
+    } else { targets[src] = val; const a = acctById(val); if (a && src && !it.keepNames) a.importName = src; }
   }
   const touched = new Set(Object.values(targets));
   const old = {};
@@ -559,7 +559,7 @@ function applyPositionsItem(it) {
     const prev = old[accountId + '|' + p.symbol];
     const existing = state.holdings.find(h => h.accountId === accountId && h.symbol === p.symbol);
     const crypto = isCryptoAcct(acctById(accountId)) && p.assetClass !== 'Cash';   // everything in a Cryptocurrency account is a coin
-    const rec = { symbol: p.symbol, name: p.name, shares: p.shares, price: p.price, costBasis: p.costBasis ?? prev?.costBasis ?? null, er: prev?.er, assetClass: crypto ? 'Crypto' : p.assetClass, priceDate: today(), accountId };
+    const rec = { symbol: p.symbol, name: p.name, shares: p.shares, price: p.price, costBasis: p.costBasis ?? prev?.costBasis ?? null, er: prev?.er, assetClass: crypto ? 'Crypto' : (it.keepClass && prev?.assetClass) || p.assetClass, priceDate: p.priceDate || today(), accountId };
     if (existing) Object.assign(existing, rec); else state.holdings.push({ id: uid(), ...rec });
     if (crypto && p.price > 0) setCoinPrice(p.symbol, p.price);   // one price per coin, in every crypto account
   }

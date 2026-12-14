@@ -4258,7 +4258,7 @@ function commitTxImport() {
     r.unc ? { label: 'Categorize', fn: () => go(`#/transactions?cat=_none&m=all`) } : { label: 'Undo', fn: undo });
   if (r.fresh.some(a => a.ledger && !a.anchorBalance && !r.bal)) setTimeout(() => toast('Set each new account’s current balance (Accounts › Update balances) so its balance tracks from here.'), 400);
 }
-/* Writes a positions file into holdings (the caller commits). */
+/* Writes a positions file (or a bank connection's holdings, with keepNames) into holdings (the caller commits). */
 function applyPositionsItem(it) {
   const P = it.positions.filter(p => p.include);
   const targets = {};
@@ -4267,7 +4267,7 @@ function applyPositionsItem(it) {
       const a = { id: uid(), name: (it.srcNames?.[src] ?? (src || 'Brokerage')).trim() || 'Brokerage', type: it.srcTypes?.[src] || guessInvType(src), institution: '', balance: 0, balanceDate: today(), importName: src, owner: it.srcOwners?.[src] || defaultOwner() };
       if (it.ofx?.last4) a.last4 = it.ofx.last4;
       state.accounts.push(a); targets[src] = a.id;
-    } else { targets[src] = val; const a = acctById(val); if (a && src) a.importName = src; }
+    } else { targets[src] = val; const a = acctById(val); if (a && src && !it.keepNames) a.importName = src; }
   }
   const touched = new Set(Object.values(targets));
   const old = {};
@@ -4278,7 +4278,7 @@ function applyPositionsItem(it) {
     const prev = old[accountId + '|' + p.symbol];
     const existing = state.holdings.find(h => h.accountId === accountId && h.symbol === p.symbol);
     const crypto = isCryptoAcct(acctById(accountId)) && p.assetClass !== 'Cash';   // everything in a Cryptocurrency account is a coin
-    const rec = { symbol: p.symbol, name: p.name, shares: p.shares, price: p.price, costBasis: p.costBasis ?? prev?.costBasis ?? null, er: prev?.er, assetClass: crypto ? 'Crypto' : p.assetClass, priceDate: today(), accountId };
+    const rec = { symbol: p.symbol, name: p.name, shares: p.shares, price: p.price, costBasis: p.costBasis ?? prev?.costBasis ?? null, er: prev?.er, assetClass: crypto ? 'Crypto' : (it.keepClass && prev?.assetClass) || p.assetClass, priceDate: p.priceDate || today(), accountId };
     if (existing) Object.assign(existing, rec); else state.holdings.push({ id: uid(), ...rec });
     if (crypto && p.price > 0) setCoinPrice(p.symbol, p.price);   // one price per coin, in every crypto account
   }
@@ -5639,7 +5639,7 @@ function acctOptions(sel, filter, emptyLabel) {
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
 const amt = (n, opts) => `<span class="num ${signClass(n)}">${money(n, opts)}</span>`;
-const ORO_BUILD = '65700c5';
+const ORO_BUILD = 'c9277c0';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -13300,8 +13300,72 @@ function bankKind(a) {
   if (a.type === 'loan') return 'loan';
   return 'other';
 }
-const BANK_KIND_NOTE = { paypal: 'PayPal comes in later, through PayPal details', invest: 'Investments come in a later step', loan: 'Loans keep their own payment schedule', other: 'Not brought in' };
-const bankLinkable = a => ['checking', 'savings', 'credit'].includes(bankKind(a));
+const BANK_KIND_NOTE = { paypal: 'PayPal comes in later, through PayPal details', loan: 'Loans keep their own payment schedule', other: 'Not brought in' };
+const bankLinkable = a => ['checking', 'savings', 'credit', 'invest'].includes(bankKind(a));
+
+/* ---------- investment accounts: their holdings, or the activity of one you use like checking ----------
+   A Plaid investment account linked to one of your investment accounts brings in its holdings (Plaid's Investments
+   Holdings: shares, price, value, cost basis), replacing them the way a Positions download does. Linked to one of your
+   checking or savings instead (Fidelity's Cash Management is an investment account to Plaid), it brings in its cash
+   coming and going like checking, from Plaid's Investments Transactions: buys, sells and moves inside it stay out.
+   Plaid bills each of those once a month per bank login, and only once Ọrọ̀ first asks for it. */
+const BANK_INV_SUB = { ira: 'IRA', roth: 'Roth IRA', '401k': '401(k)', '403b': '403(b)', '457b': '457(b)', 'roth 401k': 'Roth 401(k)', 'sep ira': 'SEP IRA', 'simple ira': 'SIMPLE IRA',
+  hsa: 'HSA', '529': '529', utma: 'UTMA', ugma: 'UGMA', brokerage: 'Brokerage', 'cash management': 'Cash management', 'crypto exchange': 'Crypto', 'non-custodial wallet': 'Crypto wallet',
+  'education savings account': 'Education savings', pension: 'Pension', 'stock plan': 'Stock plan', trust: 'Trust', '401a': '401(a)', keogh: 'Keogh', retirement: 'Retirement' };
+const bankSubLabel = pa => BANK_INV_SUB[String(pa.subtype || '').toLowerCase()] || (pa.subtype ? pa.subtype.charAt(0).toUpperCase() + pa.subtype.slice(1) : 'Investment');
+/* The kind of account a new one becomes */
+function bankNewType(pa) {
+  const kind = bankKind(pa);
+  if (kind !== 'invest') return kind;
+  const s = `${pa.subtype || ''} ${pa.name || ''}`;
+  return /crypto|wallet/i.test(s) ? 'crypto' : guessInvType(s.replace(/cash management/ig, ''));
+}
+/* How a linked account comes in: 'tx' (a bank's or card's transactions), 'holdings', or 'activity' (an investment
+   account linked to your checking or savings, or to one you keep like them: transactions and no holdings, as
+   Fidelity's History downloads fill a Cash Management account) */
+const bankKeptLikeChecking = a => !!a && (ACCOUNT_TYPES[a.type]?.bucket === 'cash' || (!holdingsFor(a.id).length && (!!a.ledger || txByAccount(a.id).length > 0)));
+function bankMode(pa) {
+  if (bankKind(pa) !== 'invest') return 'tx';
+  return bankKeptLikeChecking(pa.to && acctById(pa.to)) ? 'activity' : 'holdings';
+}
+/* Where an account's activity starts: 10 days before the last time it came in, or its Start from (Plaid keeps 24 months) */
+function bankActStart(pa) {
+  const floor = addDays(today(), -729), s = pa.invSeen ? addDays(pa.invSeen, -10) : (pa.from || floor);
+  return s < floor ? floor : s;
+}
+/* Plaid's holdings for one account, as a Positions download's rows (one per holding; cash as CASH) */
+function bankHoldList(hs, acct, pid) {
+  const by = new Map();
+  for (const x of hs) {
+    const isCur = /^CUR:/i.test(x.ticker || ''), coin = x.type === 'cryptocurrency' || isCryptoAcct(acct);
+    let sym = isCur ? 'CASH' : String(x.ticker || x.cusip || '').trim();
+    if (coin && !isCur) sym = sym.replace(/[-/]USD$/i, '');
+    if (!sym) sym = String(x.name || 'Holding').trim().slice(0, 24);
+    const shares = Number(x.quantity) || 0;
+    const value = x.value != null && isFinite(x.value) ? Number(x.value) : shares * (Number(x.price) || 0);
+    const cost = x.cost != null && isFinite(x.cost) ? Number(x.cost) : null;
+    const p = by.get(sym);
+    if (p) {   // lots of one fund, added together (at the price quoted, when they share one)
+      const q = x.price != null && isFinite(x.price) ? Number(x.price) : null;
+      p.shares += shares; p.value = round2(p.value + value); p.costBasis = p.costBasis != null && cost != null ? round2(p.costBasis + cost) : null;
+      if (p.shares && (q == null || Math.abs(q - p.price) > 1e-9)) p.price = round2(p.value / p.shares * 10000) / 10000;
+      continue;
+    }
+    const price = x.price != null && isFinite(x.price) ? Number(x.price) : shares ? value / shares : 1, cash = !!x.cash || isCur;
+    by.set(sym, { symbol: sym, name: isCur ? 'Cash' : (x.name || sym), shares, price: round2(price * 10000) / 10000, value: round2(value), costBasis: cost == null ? null : round2(cost),
+      assetClass: cash ? 'Cash' : x.type === 'cryptocurrency' ? 'Crypto' : x.type === 'fixed income' ? 'Bonds' : guessAssetClass(sym, x.name), priceDate: x.as_of || '', srcAccount: pid, include: true });
+  }
+  return [...by.values()];
+}
+/* A problem with investment details, in plain words */
+function bankInvestProblem(item, e) {
+  if (e.code === 'consent') return `${item.inst} needs your OK to share investment details. Choose Sign in again, and allow it in Plaid’s window.`;
+  if (e.code === 'product') return 'Investment details aren’t on Ọrọ̀’s Plaid plan yet. Add Investments in Plaid’s Dashboard, then Get new transactions again.';
+  if (e.code === 'not_found') return 'The bank helper on this Mac is an older one, without investment details. Install the new one, then Get new transactions again.';
+  if (e.code === 'unsupported') return `${item.inst} doesn’t share investment details through Plaid.`;
+  if (e.code === 'no_invest') return `Plaid found no investment accounts at ${item.inst}.`;
+  return e.message;
+}
 const PLAID_CATS = [
   [/^INCOME_WAGES/, 'Paycheck'], [/^INCOME_(DIVIDENDS|INTEREST)/, 'Interest and dividends'], [/^INCOME_/, 'Other income'],
   [/^LOAN_PAYMENTS_CREDIT_CARD/, 'Credit card payment'], [/^LOAN_PAYMENTS_MORTGAGE/, 'Mortgage or rent'], [/^LOAN_PAYMENTS_CAR/, 'Auto payment'],
@@ -13397,7 +13461,10 @@ async function bankConnect(updateId) {
     let touch;
     try { touch = await bankTouchConfirm(); }
     catch (e) { if (e.code !== 'touchid_setup') throw e; await bankTouchSetup(); touch = await bankTouchConfirm(); }   // the helper lost it (set up again): make a new one
-    start = await bankCall('/link/start', { ...(updateId ? { item_id: updateId } : {}), touchid: touch });
+    // signing in again to a bank with an investment account linked also asks for the OK to share investment details
+    const up = updateId && bankItems().find(i => i.id === updateId);
+    const invest = !!up && (up.problem === 'invest' || Object.values(up.accounts || {}).some(a => a.to && bankKind(a) === 'invest'));
+    start = await bankCall('/link/start', { ...(updateId ? { item_id: updateId } : {}), ...(invest ? { invest: true } : {}), touchid: touch });
   } catch (e) { BANKS.busy = ''; render(); return toast(e.message); }
   BANKS.busy = ''; render();
   const it = updateId && bankItems().find(i => i.id === updateId);
@@ -13448,13 +13515,24 @@ function bankCancelWait() { if (BANKS.waiting) { BANKS.waiting.stop = true; try 
 function bankCandidates(item, pid) {
   const pa = item.accounts[pid], kind = bankKind(pa);
   const taken = new Set(bankItems().flatMap(i => Object.entries(i.accounts || {}).filter(([p, a]) => a.to && !(i.id === item.id && p === pid)).map(([, a]) => a.to)));
+  // an investment account: one of your investment accounts (its holdings), or your checking or savings (its activity)
+  if (kind === 'invest') return activeAccounts().filter(a => !taken.has(a.id) && (ACCOUNT_TYPES[a.type]?.bucket === 'invest' || (['checking', 'savings'].includes(a.type) && !holdingsFor(a.id).length)));
   return txnAccounts().filter(a => !taken.has(a.id) && (kind === 'credit' ? a.type === 'credit' : ['checking', 'savings'].includes(a.type)));
 }
 function bankGuess(item, pid) {
   const pa = item.accounts[pid];
   if (!bankLinkable(pa)) return '';
-  const c = bankCandidates(item, pid), byLast4 = c.filter(a => pa.mask && (a.last4 === pa.mask || (a.name || '').includes(pa.mask)));
-  return byLast4.length === 1 ? byLast4[0].id : '__new';
+  const m = String(pa.mask || ''), digits = s => String(s || '').replace(/\D/g, '');
+  const re = m ? new RegExp('(?<![0-9])' + m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![0-9])') : null, inName = a => !!re && re.test(a.name || '');
+  const c = bankCandidates(item, pid), byLast4 = c.filter(a => m && (a.last4 === m || inName(a) || (m.length === 4 && digits(a.importName).endsWith(m))));
+  // an investment account with no match isn't brought in until you choose: a new one beside one you already track would count it twice
+  return byLast4.length === 1 ? byLast4[0].id : bankKind(pa) === 'invest' ? '' : '__new';
+}
+const BANK_MODE_NOTE = { holdings: 'Brings in its holdings: shares, prices and cost basis.', activity: 'Brings in its money coming and going, like checking.' };
+function bankModeNote(pa, val) {
+  if (bankKind(pa) !== 'invest' || !val) return '';
+  if (val === '__new') return `A new ${ACCOUNT_TYPES[bankNewType(pa)]?.label || 'investment'} account. ${BANK_MODE_NOTE.holdings}`;
+  return BANK_MODE_NOTE[bankMode({ ...pa, to: val })] || '';
 }
 function bankLinkModal(itemId) {
   const item = bankItems().find(i => i.id === itemId); if (!item) return;
@@ -13463,18 +13541,30 @@ function bankLinkModal(itemId) {
     const kind = bankKind(pa), sel = pa.to || (item.linkedOnce ? '' : bankGuess(item, pid));
     const label = `${esc(pa.name || 'Account')}${pa.mask ? ` ···${esc(pa.mask)}` : ''}`;
     if (!bankLinkable(pa)) return `<tr><th scope="row">${label}<div class="muted small">${esc(pa.subtype || pa.type || '')}</div></th><td class="muted small">${BANK_KIND_NOTE[kind]}</td></tr>`;
-    const opts = bankCandidates(item, pid).map(a => `<option value="${a.id}" ${sel === a.id ? 'selected' : ''}>${esc(a.name)}${a.last4 ? ` ···${esc(a.last4)}` : ''}</option>`).join('');
+    const cands = bankCandidates(item, pid), opt = a => `<option value="${a.id}" ${sel === a.id ? 'selected' : ''}>${esc(a.name)}${a.last4 ? ` ···${esc(a.last4)}` : ''}</option>`;
+    const group = (lbl, list) => list.length ? `<optgroup label="${lbl}">${list.map(opt).join('')}</optgroup>` : '';
+    const groups = kind === 'invest'
+      ? group('Your investment accounts: its holdings', cands.filter(a => !bankKeptLikeChecking(a))) + group('Your checking, and ones kept like it: its activity', cands.filter(bankKeptLikeChecking))
+      : group('Your accounts', cands);
     const newName = `${item.inst} ${pa.name || ''}`.trim() + (pa.mask ? ` ···${pa.mask}` : '');
-    return `<tr data-pid="${esc(pid)}"><th scope="row">${label}<div class="muted small">${esc(ACCOUNT_TYPES[kind]?.label || kind)}</div></th>
-      <td><select data-banklink="${esc(pid)}" aria-label="Where ${esc(pa.name || 'this account')} goes">${opts ? `<optgroup label="Your accounts">${opts}</optgroup>` : ''}<option value="__new" ${sel === '__new' ? 'selected' : ''}>New account</option><option value="" ${!sel ? 'selected' : ''}>Don’t bring it in</option></select>
-      <div class="bank-new" ${sel === '__new' ? '' : 'hidden'}><input data-banknew="${esc(pid)}" value="${esc(newName)}" aria-label="New account’s name">${members().length > 1 ? `<select data-bankowner="${esc(pid)}" aria-label="Whose">${memberOptions('joint')}</select>` : ''}</div></td></tr>`;
+    return `<tr data-pid="${esc(pid)}"><th scope="row">${label}<div class="muted small">${esc(kind === 'invest' ? bankSubLabel(pa) : ACCOUNT_TYPES[kind]?.label || kind)}</div></th>
+      <td><select data-banklink="${esc(pid)}" aria-label="Where ${esc(pa.name || 'this account')} goes">${groups}<option value="__new" ${sel === '__new' ? 'selected' : ''}>New account</option><option value="" ${!sel ? 'selected' : ''}>Don’t bring it in</option></select>
+      <div class="bank-new" ${sel === '__new' ? '' : 'hidden'}><input data-banknew="${esc(pid)}" value="${esc(newName)}" aria-label="New account’s name">${members().length > 1 ? `<select data-bankowner="${esc(pid)}" aria-label="Whose">${memberOptions('joint')}</select>` : ''}</div>
+      ${kind === 'invest' ? `<div class="muted small bank-mode" data-bankmode="${esc(pid)}">${esc(bankModeNote(pa, sel))}</div>` : ''}</td></tr>`;
   }).join('');
+  const hasInv = Object.values(item.accounts).some(pa => bankKind(pa) === 'invest');
   openModal({ title: `Link ${esc(item.inst)}’s accounts`, wide: true, body: `
     ${dupe ? `<div class="notice">You already had ${esc(dupe.inst)} connected. Plaid bills each connection, so this one is billed again. To sign in to a bank again, use <strong>Sign in again</strong> instead. <button class="btn small" data-bank="remove-dupe" data-item="${esc(item.id)}">Remove this new one</button></div>` : ''}
     <p class="small">Each account can go to one of yours (matched by its last 4 digits), become a new account, or not be brought in. New transactions start the day after the newest one you have, with 10 days of overlap checked for duplicates.</p>
+    ${hasInv ? `<p class="small bank-invnote">An investment account brings in its holdings. One you use like checking can go to your checking instead, to bring in its money coming and going. Plaid bills investment details once a month for this whole login, however many accounts: holdings (Plaid lists $0.18), and the activity of accounts used like checking ($0.35).</p>` : ''}
     <div class="scroll-table"><table class="ledger compact bank-link"><tbody>${rows}</tbody></table></div>`,
     actions: `<button class="btn ghost" data-close>Not now</button><button class="btn primary" data-bank="save-links" data-item="${esc(item.id)}">Save</button>` });
-  $('#modal').onchange = e => { const t = e.target; if (t.dataset.banklink != null) t.parentElement.querySelector('.bank-new')?.toggleAttribute('hidden', t.value !== '__new'); };
+  $('#modal').onchange = e => {
+    const t = e.target; if (t.dataset.banklink == null) return;
+    t.parentElement.querySelector('.bank-new')?.toggleAttribute('hidden', t.value !== '__new');
+    const note = t.parentElement.querySelector('.bank-mode'), pa = item.accounts[t.dataset.banklink];
+    if (note && pa) note.textContent = bankModeNote(pa, t.value);
+  };
 }
 function bankSaveLinks(itemId) {
   const item = bankItems().find(i => i.id === itemId); if (!item) return;
@@ -13484,13 +13574,14 @@ function bankSaveLinks(itemId) {
     let to = sel.value;
     if (to === '__new') {
       const name = ($(`#modal [data-banknew="${CSS.escape(pid)}"]`)?.value || '').trim() || `${item.inst} ${pa.name || ''}`.trim();
-      const a = makeAccount(name, bankKind(pa), item.inst, $(`#modal [data-bankowner="${CSS.escape(pid)}"]`)?.value || 'joint');
+      const a = makeAccount(name, bankNewType(pa), item.inst, $(`#modal [data-bankowner="${CSS.escape(pid)}"]`)?.value || 'joint');
       if (pa.mask) a.last4 = pa.mask;
       to = a.id;
     }
     if (to && to !== pa.to) {
       const newest = txByAccount(to).reduce((m, t) => (t.date > m ? t.date : m), '');
       pa.from = newest ? addDays(newest, 1 - 10) : '';   // the day after the newest one you have, less 10 days of overlap
+      delete pa.invSeen;
       const acct = acctById(to); if (acct && !acct.last4 && pa.mask) acct.last4 = pa.mask;
     }
     if (!to) pa.from = '';
@@ -13520,8 +13611,17 @@ async function bankPull(onlyItem) {
   openModal({ title: 'Get new transactions', body: `<p>Asking ${listWords(items.map(i => esc(i.inst)))} through the bank helper…</p>`, actions: '<button class="btn ghost" data-close>Close</button>' });
   const results = [];
   for (const item of items) {
-    try { results.push({ item, r: await bankCall('/sync', { item_id: item.id, cursor: item.cursor || '' }) }); }
-    catch (e) { results.push({ item, error: e }); }
+    const res = { item };
+    try { res.r = await bankCall('/sync', { item_id: item.id, cursor: item.cursor || '' }); }
+    catch (e) { res.error = e; }
+    // investment accounts: holdings, and the activity of ones linked to your checking or savings (each asked only when linked)
+    const linked = Object.entries(item.accounts || {}).filter(([, a]) => a.to && acctById(a.to));
+    const hold = linked.filter(([, a]) => bankMode(a) === 'holdings').map(([p]) => p), act = linked.filter(([, a]) => bankMode(a) === 'activity');
+    if (res.error?.code !== 'login_required') {
+      if (hold.length) { try { res.h = await bankCall('/holdings', { item_id: item.id, account_ids: hold }); } catch (e) { res.hErr = e; } }
+      if (act.length) { try { res.a = await bankCall('/invest_tx', { item_id: item.id, account_ids: act.map(([p]) => p), start: act.map(([, a]) => bankActStart(a)).sort()[0] }); } catch (e) { res.aErr = e; } }
+    }
+    results.push(res);
   }
   BANKS.busy = '';
   BANKS.review = bankReview(results);
@@ -13531,16 +13631,37 @@ async function bankPull(onlyItem) {
 function bankReview(results) {
   const hist = categoryHistory(), cardPayId = categoryIdByName('Credit card payment'), transferId = categoryIdByName('Transfer between accounts');
   const sections = [], problems = [], notes = [];
-  for (const { item, r, error } of results) {
-    if (error) { problems.push({ item, code: error.code, message: error.code === 'login_required' ? `${item.inst} needs you to sign in again.` : error.message }); continue; }
-    if (!r.next_cursor && !r.added.length) notes.push(`Plaid is still gathering ${item.inst}’s history. Try again in a few minutes.`);
+  for (const res of results) {
+    const { item, r, error } = res;
+    if (error) problems.push({ item, code: error.code, message: error.code === 'login_required' ? `${item.inst} needs you to sign in again.` : error.message });
+    const seen = new Set();
+    for (const e of [res.hErr, res.aErr]) {
+      if (!e || seen.has(e.code)) continue; seen.add(e.code);
+      if (e.code === 'not_ready') notes.push(`Plaid is still gathering ${item.inst}’s investment details. Try again in a few minutes.`);
+      else problems.push({ item, code: e.code, inv: true, message: bankInvestProblem(item, e) });
+    }
+    if (r && !r.next_cursor && !r.added.length) notes.push(`Plaid is still gathering ${item.inst}’s history. Try again in a few minutes.`);
     const byPl = new Map();
     for (const pa of Object.values(item.accounts)) if (pa.to) for (const t of txByAccount(pa.to)) for (const id of txIds(t)) if (id.startsWith('pl:')) byPl.set(id, t);
     for (const [pid, pa] of Object.entries(item.accounts)) {
       if (!pa.to) continue;
       const acct = acctById(pa.to); if (!acct) continue;
-      const sec = { item, pid, pa, acct, accountId: acct.id, rows: [], txRows: [], links: [], have: 0, older: 0, balance: null };
-      const incoming = r.added.filter(t => t.account === pid);
+      const mode = bankMode(pa);
+      if (mode === 'holdings') {
+        if (!res.h) continue;
+        const hold = bankHoldList((res.h.holdings || []).filter(x => x.account === pid), acct, pid);
+        sections.push({ kind: 'holdings', item, pid, pa, acct, accountId: acct.id, rows: [], txRows: [], links: [], hold, value: round2(sum(hold.map(p => p.value))), have: accountValue(acct), set: hold.length > 0,
+          cashTyped: Number(acct.cash) && hold.some(p => p.assetClass === 'Cash') ? Number(acct.cash) : 0,
+          keptCost: hold.some(p => p.costBasis == null && holdingsFor(acct.id).some(h => h.symbol === p.symbol && h.costBasis != null)) });
+        continue;
+      }
+      if (mode === 'tx' ? !r : !res.a) continue;
+      const sec = { item, pid, pa, acct, accountId: acct.id, rows: [], txRows: [], links: [], have: 0, older: 0, moves: 0, balance: null };
+      // an investment account used like checking: only cash coming and going (cash, fees, and cash moved to or from
+      // another account), not buys, sells or holdings moved inside it
+      const isCash = t => (['cash', 'fee'].includes(t.type) || (t.type === 'transfer' && (!t.ticker || /^CUR:/i.test(t.ticker)))) && Math.abs(t.amount) >= 0.005;
+      const incoming = mode === 'tx' ? r.added.filter(t => t.account === pid) : (res.a.transactions || []).filter(t => t.account === pid && (isCash(t) ? true : (sec.moves++, false)))
+        .map(t => ({ id: t.id, account: pid, date: t.date, amount: t.amount, merchant: '', text: t.text, cat: ['', ''], owner: '' }));
       const fresh = [];
       for (const t of incoming) {
         if (byPl.has('pl:' + t.id)) { sec.have++; continue; }
@@ -13558,15 +13679,15 @@ function bankReview(results) {
         if (acct.type === 'credit' && t.amount > 0 && cardPayId && (!categoryId || categoryId === transferId) && /payment|thank you|autopay|pymt/i.test(raw)) categoryId = cardPayId;
         sec.rows.push({ kind: m ? 'maybe' : 'new', include: !m, plId: 'pl:' + t.id, date: t.date, amount: t.amount, payee: rule?.rename || t.merchant || prettyPayee(raw), raw, categoryId: categoryId || '', guess: auto && categoryId === auto.id ? auto.how : '', person: rule?.person || '', card: plaidCard(t.owner), match: m?.tx.id || '' });
       }
-      for (const t of r.modified.filter(x => x.account === pid)) {
+      for (const t of mode === 'tx' ? r.modified.filter(x => x.account === pid) : []) {
         const have = byPl.get('pl:' + t.id);
         if (have && (Math.abs(have.amount - t.amount) >= 0.005 || have.date !== t.date)) sec.rows.push({ kind: 'changed', include: false, plId: 'pl:' + t.id, date: t.date, amount: t.amount, payee: have.payee, raw: t.text, match: have.id, old: { date: have.date, amount: have.amount } });
       }
-      for (const id of r.removed) {
+      for (const id of mode === 'tx' ? r.removed : []) {
         const have = byPl.get('pl:' + id);
         if (have && have.accountId === acct.id) sec.rows.push({ kind: 'removed', include: false, plId: 'pl:' + id, date: have.date, amount: have.amount, payee: have.payee, raw: have.rawPayee || '', match: have.id });
       }
-      const pb = (r.accounts || []).find(a => a.id === pid)?.balance;
+      const pb = (r?.accounts || []).find(a => a.id === pid)?.balance;
       if (pb && isFinite(pb.current) && pb.current !== null) {
         const value = round2(Math.abs(pb.current) * (pb.current < 0 && !isLiability(acct) ? -1 : 1)), date = (pb.updated || '').slice(0, 10) || today();
         sec.balance = { value, date, have: accountValue(acct), set: date >= (acct.balanceDate || '') };
@@ -13590,7 +13711,25 @@ function bankRowTag(r) {
 function bankAddLabel(rv) {
   const n = rv.sections.reduce((s, x) => s + x.rows.filter(r => r.include && (r.kind === 'new' || r.kind === 'maybe')).length, 0);
   const c = rv.sections.reduce((s, x) => s + x.rows.filter(r => r.include && r.kind !== 'new' && r.kind !== 'maybe').length, 0);
-  return n || c ? `Add ${n.toLocaleString()} transaction${n === 1 ? '' : 's'}${c ? ` and make ${c} change${c === 1 ? '' : 's'}` : ''}` : 'Done';
+  const h = rv.sections.filter(x => x.kind === 'holdings' && x.set && x.hold.length).length;
+  const parts = [n || (c && !h) ? `add ${n.toLocaleString()} transaction${n === 1 ? '' : 's'}` : '', c ? `make ${c} change${c === 1 ? '' : 's'}` : '', h ? `update holdings in ${h} account${h === 1 ? '' : 's'}` : ''].filter(Boolean);
+  const s = listWords(parts);
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Done';
+}
+/* An investment account's holdings in the review: what Plaid says against what Ọrọ̀ has, and the holdings themselves */
+function bankHoldSec(s, si) {
+  const apart = round2(s.value - s.have), crypto = isCryptoAcct(s.acct);
+  return `<section class="bank-sec bank-holdsec">
+    <h3>${esc(s.item.inst)} ${esc(s.pa.name || '')}${s.pa.mask ? ` ···${esc(s.pa.mask)}` : ''} <span class="muted small">into ${esc(s.acct.name)}</span></h3>
+    <p class="small">${s.hold.length ? `${s.hold.length} holding${s.hold.length === 1 ? '' : 's'} · ${esc(s.item.inst)} says ${money(s.value)} · Ọrọ̀ has ${money(s.have)}${Math.abs(apart) >= 0.005 ? ` · <strong>${money(Math.abs(apart))} apart</strong>` : ' · the same'}` : `${esc(s.item.inst)} listed no holdings for this account, so nothing changes.`}</p>
+    ${s.hold.length ? `<label class="check small"><input type="checkbox" data-bankhold="${si}" ${s.set ? 'checked' : ''}> Update its holdings to ${esc(s.item.inst)}’s: shares, prices${s.hold.some(p => p.costBasis != null) ? ' and cost basis' : ''}</label>
+      ${s.keptCost ? `<p class="muted small">Where ${esc(s.item.inst)} gives no cost basis, the one Ọrọ̀ has is kept.</p>` : ''}
+      ${s.cashTyped ? `<p class="muted small">${esc(s.item.inst)} lists the account’s cash as a holding, so the ${money(s.cashTyped)} of uninvested cash typed for it is cleared, to count it once.</p>` : ''}
+      <details class="bank-hold"><summary class="small">See the ${s.hold.length} holding${s.hold.length === 1 ? '' : 's'}</summary>
+        <div class="scroll-table"><table class="ledger compact"><thead><tr><th>Holding</th><th class="num">Shares</th><th class="num">Price</th><th class="num">Value</th></tr></thead><tbody>
+        ${s.hold.map(p => `<tr><td>${esc(p.symbol)}<div class="muted small">${esc(p.name)}</div></td><td class="num">${amountFmt(p.shares, crypto)}</td><td class="num">${priceFmt(p.price)}</td><td class="num">${money(p.value)}</td></tr>`).join('')}
+        </tbody></table></div></details>` : ''}
+  </section>`;
 }
 function bankRenderReview() {
   const rv = BANKS.review; if (!rv) return;
@@ -13599,7 +13738,7 @@ function bankRenderReview() {
     const n = s.rows.filter(r => r.kind === 'new').length, b = s.balance, apart = b ? round2(b.value - b.have) : 0;
     return `<section class="bank-sec">
       <h3>${esc(s.item.inst)} ${esc(s.pa.name || '')}${s.pa.mask ? ` ···${esc(s.pa.mask)}` : ''} <span class="muted small">into ${esc(s.acct.name)}</span></h3>
-      <p class="small">${[n ? `${n} new` : 'Nothing new', s.links.length ? `${s.links.length} matched to ones you have` : '', s.have ? `${s.have} already in Ọrọ̀` : '', s.older ? `${s.older} older than ${dateLabel(s.pa.from, true)}, left out` : ''].filter(Boolean).join(' · ')}</p>
+      <p class="small">${[n ? `${n} new` : 'Nothing new', s.links.length ? `${s.links.length} matched to ones you have` : '', s.have ? `${s.have} already in Ọrọ̀` : '', s.older ? `${s.older} older than ${dateLabel(s.pa.from, true)}, left out` : '', s.moves ? `${s.moves} buy${s.moves === 1 ? '' : 's'}, sale${s.moves === 1 ? '' : 's'} or move${s.moves === 1 ? '' : 's'} inside the account left out` : ''].filter(Boolean).join(' · ')}</p>
       ${cardsBlock(s, si)}
       ${s.noCard && members().length > 1 ? `<p class="small bank-nocard">${esc(s.item.inst)} didn’t say which card made these, so they go under the account owner (${esc(memberName(s.acct.owner || 'joint'))}) for now. Importing ${esc(s.item.inst)}’s QFX file later fills in whose card each one was.</p>` : ''}
       ${b ? `<p class="small bank-bal">Plaid says ${money(b.value)} · Ọrọ̀ has ${money(b.have)}${Math.abs(apart) >= 0.005 ? ` · <strong>${money(Math.abs(apart))} apart</strong>` : ' · the same'}
@@ -13612,15 +13751,16 @@ function bankRenderReview() {
       </tbody></table></div>` : ''}</section>`;
   };
   const body = `
-    ${rv.problems.map(p => `<div class="notice ${p.code === 'login_required' ? '' : 'bad'}">${esc(p.message)} ${p.code === 'login_required' ? `<button class="btn small" data-bank="relogin" data-item="${esc(p.item.id)}">Sign in again</button>` : ''} Other banks still come in.</div>`).join('')}
+    ${rv.problems.map(p => { const again = p.code === 'login_required' || p.code === 'consent'; return `<div class="notice ${again ? '' : 'bad'}">${esc(p.message)} ${again ? `<button class="btn small" data-bank="relogin" data-item="${esc(p.item.id)}">Sign in again</button>` : ''} ${p.inv ? 'Everything else still comes in.' : 'Other banks still come in.'}</div>`; }).join('')}
     ${rv.notes.map(n => `<p class="muted small">${esc(n)}</p>`).join('')}
-    ${rv.sections.length ? rv.sections.map(sec).join('') : '<p>Nothing to bring in.</p>'}`;
+    ${rv.sections.length ? rv.sections.map((s, si) => s.kind === 'holdings' ? bankHoldSec(s, si) : sec(s, si)).join('') : '<p>Nothing to bring in.</p>'}`;
   openModal({ title: 'New from your banks', wide: true, body, actions: `<button class="btn ghost" data-bank="cancel-review">Cancel</button><button class="btn primary" data-bank="apply" id="bank-go">${bankAddLabel(rv)}</button>` });
   $('#modal').onchange = e => {
     const t = e.target, d = t.dataset;
     if (d.bankrow) { const [si, ri] = d.bankrow.split(':').map(Number); rv.sections[si].rows[ri].include = t.checked; t.closest('tr').classList.toggle('off', !t.checked); }
     if (d.bankcat) { const [si, ri] = d.bankcat.split(':').map(Number); const r = rv.sections[si].rows[ri]; r.categoryId = t.value; r.guess = ''; }
     if (d.bankbal != null) rv.sections[+d.bankbal].balance.set = t.checked;
+    if (d.bankhold != null) rv.sections[+d.bankhold].set = t.checked;
     cardsChange(t, rv.sections);
     const go = $('#bank-go'); if (go) go.textContent = bankAddLabel(rv);
   };
@@ -13628,9 +13768,17 @@ function bankRenderReview() {
 /* Add what's ticked, link what matched, save each connection's place, set the ticked balances: one step for Undo */
 function bankApply() {
   const rv = BANKS.review; if (!rv) return;
-  let added = 0, unc = 0, linked = 0, changed = 0, removed = 0;
+  let added = 0, unc = 0, linked = 0, changed = 0, removed = 0, held = 0;
   const gone = new Set(), addId = (t, id) => { if (!txIds(t).includes(id)) { if (!t.importId) t.importId = id; else (t.ids ||= []).push(id); } };
   for (const s of rv.sections) {
+    // an investment account's holdings, replaced the way a Positions download does (its name for file imports kept)
+    if (s.kind === 'holdings') {
+      if (!s.set || !s.hold.length) continue;
+      // a kind you chose for a holding stays
+      applyPositionsItem({ positions: s.hold, srcMap: { [s.pid]: s.acct.id }, replace: true, keepNames: true, keepClass: true }); held++;
+      if (s.cashTyped) delete s.acct.cash;   // the bank lists its cash as a holding: counted once
+      continue;
+    }
     applyItemCards(s, s.acct);   // whose each card is, remembered on the account (48-cards.js)
     for (const l of s.links) { addId(l.tx, l.plId); cardOnto(l.tx, s.acct, l.card); linked++; }
     for (const r of s.rows) {
@@ -13650,19 +13798,22 @@ function bankApply() {
   if (gone.size) state.transactions = state.transactions.filter(t => !gone.has(t.id));
   state.transactions.sort((a, b) => b.date.localeCompare(a.date));
   const when = new Date().toISOString();
-  for (const { item, r } of rv.results) {
-    if (!r) { const p = rv.problems.find(x => x.item === item); if (p?.code === 'login_required') item.problem = 'login'; continue; }
+  for (const { item, r, a, hErr, aErr } of rv.results) {
+    if (a) for (const pa of Object.values(item.accounts || {})) if (pa.to && bankMode(pa) === 'activity') pa.invSeen = today();   // the next pull starts 10 days before this
+    const consent = [hErr, aErr].some(e => e?.code === 'consent');
+    if (!r) { const p = rv.problems.find(x => x.item === item && !x.inv); if (p?.code === 'login_required') item.problem = 'login'; else if (consent) item.problem = 'invest'; continue; }
     if (r.next_cursor) item.cursor = r.next_cursor;
     item.last = when; delete item.problem;
+    if (consent) item.problem = 'invest';
   }
   BANKS.review = null; closeModal(true); commit();
-  const parts = [added ? `Added ${added.toLocaleString()} transaction${added === 1 ? '' : 's'}` : 'Nothing new added', linked ? `matched ${linked} you already had` : '', changed ? `updated ${changed}` : '', removed ? `removed ${removed}` : ''].filter(Boolean);
+  const parts = [added ? `Added ${added.toLocaleString()} transaction${added === 1 ? '' : 's'}` : 'Nothing new added', linked ? `matched ${linked} you already had` : '', changed ? `updated ${changed}` : '', removed ? `removed ${removed}` : '', held ? `updated the holdings in ${held} account${held === 1 ? '' : 's'}` : ''].filter(Boolean);
   toast(`${listWords(parts)}.${unc ? ` ${unc} need a category.` : ''}`, unc ? { label: 'Categorize', fn: () => go('#/transactions?cat=_none&m=all') } : { label: 'Undo', fn: undo });
 }
 function bankCancelReview() {
   // nothing is saved, so the same transactions come again next time; a bank that needs signing in is still marked
   const rv = BANKS.review;
-  if (rv) for (const p of rv.problems) if (p.code === 'login_required') p.item.problem = 'login';
+  if (rv) for (const p of rv.problems) if (p.code === 'login_required') p.item.problem = 'login'; else if (p.code === 'consent' && p.item.problem !== 'login') p.item.problem = 'invest';
   BANKS.review = null; closeModal(true);
   if (rv?.problems.length) commit();
 }
@@ -13672,7 +13823,7 @@ function bankSettings() {
   const items = bankItems(), dev = isCompanion() ? deviceLabel() : 'Mac';
   const list = items.length ? `<ul class="bank-list">${items.map(i => {
     const linked = Object.values(i.accounts || {}).filter(a => a.to).map(a => `${esc(a.name || 'Account')}${a.mask ? ` ···${esc(a.mask)}` : ''} → ${esc(acctById(a.to)?.name || 'an account')}`);
-    return `<li><strong>${esc(i.inst)}</strong>${i.env === 'sandbox' ? ' <span class="tag soft">Sandbox</span>' : ''}${i.problem === 'login' ? ' <span class="tag">Needs you to sign in again</span>' : ''}
+    return `<li><strong>${esc(i.inst)}</strong>${i.env === 'sandbox' ? ' <span class="tag soft">Sandbox</span>' : ''}${i.problem === 'login' ? ' <span class="tag">Needs you to sign in again</span>' : i.problem === 'invest' ? ' <span class="tag">Needs your OK for investment details</span>' : ''}
       <div class="muted small">${linked.length ? linked.join(' · ') : 'No accounts brought in yet'}${i.last ? ` · Last brought in ${esc(whenLabel(i.last))}` : ''}</div>
       ${bankHere() && BANKS.status?.ok && !BANKS.status.unpaired && BANKS.status.paired ? `<div class="actions wrap"><button class="btn small" data-bank="link" data-item="${esc(i.id)}">Link accounts…</button><button class="btn small ghost" data-bank="relogin" data-item="${esc(i.id)}">Sign in again</button><button class="btn small ghost" data-bank="disconnect" data-item="${esc(i.id)}">Disconnect</button></div>` : ''}</li>`;
   }).join('')}</ul>` : '';

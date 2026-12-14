@@ -28,7 +28,7 @@ if sys.version_info < MIN_PYTHON:
     sys.exit(f'The bank helper needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer, and this is {sys.version.split()[0]}. '
              'Install one with Homebrew (brew install python), then run install.sh again.')
 
-VERSION = '1'
+VERSION = '2'   # 2: investment holdings and activity (Dec 2026)
 ENV = os.environ.get('ORO_PLAID_ENV', 'sandbox')
 PORT = int(os.environ.get('ORO_PLAID_PORT', '47321'))
 KEYS = os.environ.get('ORO_PLAID_KEYS', 'oro-plaid')         # where you put the Plaid client ID and secrets (tests: a stand-in)
@@ -135,7 +135,11 @@ def plaid(path, body):
                          f'request {err.get("request_id") or "-"}: {why}\n'); sys.stderr.flush()
         if code == 'ITEM_LOGIN_REQUIRED': raise Problem('login_required', 'This bank needs you to sign in again.', 409, plaid=code)
         if code in ('INVALID_API_KEYS', 'INVALID_SECRET', 'INVALID_CLIENT_ID'): _cache.pop('creds', None); raise Problem('bad_keys', f'Plaid didn’t accept the {ENV} keys in the Keychain.', 409, plaid=code)
-        if code in ('PRODUCTS_NOT_SUPPORTED', 'PRODUCT_NOT_ENABLED', 'INVALID_PRODUCT', 'PRODUCT_NOT_READY'): raise Problem('product', 'That isn’t on your Plaid plan yet (add it in Plaid’s Dashboard).', 409, plaid=code)
+        if code == 'ADDITIONAL_CONSENT_REQUIRED': raise Problem('consent', 'This bank needs your OK to share investment details. Choose Sign in again.', 409, plaid=code)
+        if code == 'PRODUCT_NOT_READY': raise Problem('not_ready', 'Plaid is still gathering this bank’s investment details. Try again in a few minutes.', 409, plaid=code)
+        if code == 'NO_INVESTMENT_ACCOUNTS': raise Problem('no_invest', 'Plaid found no investment accounts at this bank.', 409, plaid=code)
+        if code == 'PRODUCTS_NOT_SUPPORTED': raise Problem('unsupported', 'This bank doesn’t share that through Plaid.', 409, plaid=code)
+        if code in ('PRODUCT_NOT_ENABLED', 'INVALID_PRODUCT'): raise Problem('product', 'That isn’t on your Plaid plan yet (add it in Plaid’s Dashboard).', 409, plaid=code)
         raise Problem('plaid', err.get('display_message') or 'Plaid couldn’t do that just now.', 502, plaid=code, plaid_type=err.get('error_type') or '')
     except (urllib.error.URLError, TimeoutError, OSError):
         raise Problem('offline', 'Couldn’t reach Plaid. Check the internet connection and try again.', 503)
@@ -175,6 +179,28 @@ def sync(token, cursor):
         return {'added': posted(added), 'modified': posted(modified), 'removed': [x.get('transaction_id') for x in removed if x.get('transaction_id')],
                 'next_cursor': cur, 'status': status}
     raise Problem('plaid_busy', 'Plaid’s data kept changing while it was being read. Try again in a minute.', 503)
+
+def ids_of(req):
+    """The Plaid account ids Ọrọ̀ asks about (strings only), or None for all of them."""
+    ids = req.get('account_ids')
+    if ids is None: return None
+    if not isinstance(ids, list) or not ids or len(ids) > 100 or not all(isinstance(x, str) and 0 < len(x) < 200 for x in ids):
+        raise Problem('bad_request', 'Which accounts?')
+    return ids
+
+def holding_out(h, sec):
+    """One holding with its security folded in: only what Ọrọ̀ uses (no lots, no ISIN or SEDOL)."""
+    num = lambda v: None if v is None else float(v)
+    return {'account': h.get('account_id'), 'ticker': sec.get('ticker_symbol') or '', 'cusip': sec.get('cusip') or '', 'name': sec.get('name') or '',
+            'type': sec.get('type') or '', 'cash': bool(sec.get('is_cash_equivalent')) or sec.get('type') == 'cash',
+            'quantity': num(h.get('quantity')) or 0.0, 'price': num(h.get('institution_price')), 'value': num(h.get('institution_value')),
+            'cost': num(h.get('cost_basis')), 'as_of': h.get('institution_price_as_of') or ''}
+
+def inv_tx_out(t, sec):
+    """An investment account's activity. Plaid's sign is flipped to the bank files' way (plus = money in)."""
+    return {'id': t['investment_transaction_id'], 'account': t['account_id'], 'date': t['date'], 'amount': round(-float(t.get('amount') or 0), 2),
+            'text': t.get('name') or '', 'type': t.get('type') or '', 'subtype': t.get('subtype') or '', 'ticker': sec.get('ticker_symbol') or '',
+            'quantity': float(t.get('quantity') or 0), 'price': float(t.get('price') or 0), 'fees': float(t.get('fees') or 0)}
 
 def institution_of(token):
     it = plaid('/item/get', {'access_token': token}).get('item') or {}
@@ -349,16 +375,24 @@ def r_pair(_):
         raise Problem('not_allowed', 'The helper wasn’t allowed on this Mac.', 403)
     return {'key': helper_key()}
 
-def link_body(update_token=None):
+def link_body(update_token=None, invest=False):
+    """Plaid's sign-in window. Investments is asked as consent only (additional_consented_products): Plaid bills nothing
+    for it until Ọrọ̀ first asks for holdings or an account's activity, and only for a bank where you linked one."""
     b = {'client_name': 'Ọrọ̀', 'language': 'en', 'country_codes': ['US'], 'user': {'client_user_id': plaid_user()}, 'hosted_link': {}}
     if update_token: b['access_token'] = update_token
     else: b['products'] = ['transactions']; b['transactions'] = {'days_requested': 730}
+    if invest: b['additional_consented_products'] = ['investments']
     return b
 
 def r_link_start(req):
     touch_confirm(req)
     upd = req.get('item_id')
-    r = plaid('/link/token/create', link_body(access_token(upd) if upd else None))
+    tok = access_token(upd) if upd else None
+    try: r = plaid('/link/token/create', link_body(tok, invest=bool(req.get('invest')) or not upd))
+    except Problem as e:
+        # a new bank asks for the investments OK too, unless Investments isn't on the Plaid plan yet: then without it
+        if upd or e.extra.get('plaid') not in ('INVALID_PRODUCT', 'PRODUCT_NOT_ENABLED', 'INVALID_FIELD'): raise
+        r = plaid('/link/token/create', link_body(None))
     with LOCK: LINKS[r['link_token']] = {'update': upd or '', 'done': None, 'at': time.time()}
     return {'link_token': r['link_token'], 'url': r.get('hosted_link_url') or '', 'expiration': r.get('expiration') or ''}
 
@@ -397,6 +431,35 @@ def r_sync(req):
     out['accounts'] = r_accounts(req)['accounts']
     return out
 
+def r_holdings(req):
+    """Each investment account's holdings: shares, price, value and cost basis (Plaid's Investments Holdings)."""
+    body = {'access_token': access_token(req.get('item_id'))}
+    ids = ids_of(req)
+    if ids: body['options'] = {'account_ids': ids}
+    r = plaid('/investments/holdings/get', body)
+    secs = {s.get('security_id'): s for s in r.get('securities') or []}
+    return {'holdings': [holding_out(h, secs.get(h.get('security_id')) or {}) for h in r.get('holdings') or []],
+            'accounts': [acct_out(a) for a in r.get('accounts') or []]}
+
+def r_invest_tx(req):
+    """A brokerage account's activity from `start` to today, all pages (Plaid's Investments Transactions, up to 24 months)."""
+    body = {'access_token': access_token(req.get('item_id'))}
+    ids = ids_of(req)
+    start, end = str(req.get('start') or ''), time.strftime('%Y-%m-%d')
+    oldest = time.strftime('%Y-%m-%d', time.localtime(time.time() - 730 * 86400))
+    if not (len(start) == 10 and start[4] == start[7] == '-' and start.replace('-', '').isdigit()): start = oldest
+    start = min(max(start, oldest), end)
+    out, secs, total, offset = [], {}, None, 0
+    while total is None or offset < total:
+        opts = {'count': 500, 'offset': offset}
+        if ids: opts['account_ids'] = ids
+        r = plaid('/investments/transactions/get', {**body, 'start_date': start, 'end_date': end, 'options': opts})
+        secs.update({s.get('security_id'): s for s in r.get('securities') or []})
+        page = r.get('investment_transactions') or []
+        out += page; total = int(r.get('total_investment_transactions') or 0); offset += len(page)
+        if not page or offset > 20000: break
+    return {'transactions': [inv_tx_out(t, secs.get(t.get('security_id')) or {}) for t in out], 'start': start, 'end': end}
+
 def r_remove(req):
     iid = req.get('item_id')
     try: plaid('/item/remove', {'access_token': access_token(iid)})
@@ -410,9 +473,11 @@ def r_items(_):
 
 # Sandbox only: test banks without the window, test transactions, and a bank asking to sign in again
 def r_sb_connect(req):
-    pt = plaid('/sandbox/public_token/create', {'institution_id': req.get('institution_id') or 'ins_109508', 'initial_products': ['transactions'],
-                                                'options': {'override_username': req.get('username') or 'user_transactions_dynamic', 'override_password': 'pass_good',
-                                                            'transactions': {'days_requested': int(req.get('days') or 730)}}})['public_token']
+    prods = [p for p in (req.get('products') or ['transactions']) if p in ('transactions', 'investments')] or ['transactions']
+    opts = {'override_username': req.get('username') or 'user_transactions_dynamic', 'override_password': 'pass_good',
+            'transactions': {'days_requested': int(req.get('days') or 730)}}
+    if isinstance(req.get('custom'), dict): opts.update({'override_username': 'user_custom', 'override_password': json.dumps(req['custom'])})   # a made-up user (its accounts, holdings and activity)
+    pt = plaid('/sandbox/public_token/create', {'institution_id': req.get('institution_id') or 'ins_109508', 'initial_products': prods, 'options': opts})['public_token']
     ex = plaid('/item/public_token/exchange', {'public_token': pt})
     inst = institution_of(ex['access_token'])
     remember_item(ex['item_id'], ex['access_token'], inst)
@@ -428,7 +493,7 @@ def r_sb_reset(req):
     return {'reset': True}
 
 ROUTES = {'/pair': (r_pair, False), '/touchid/challenge': (r_touch_challenge, True), '/touchid/register': (r_touch_register, True), '/link/start': (r_link_start, True), '/link/finish': (r_link_finish, True), '/accounts': (r_accounts, True),
-          '/sync': (r_sync, True), '/remove': (r_remove, True), '/items': (r_items, True)}
+          '/sync': (r_sync, True), '/holdings': (r_holdings, True), '/invest_tx': (r_invest_tx, True), '/remove': (r_remove, True), '/items': (r_items, True)}
 if ENV == 'sandbox':
     ROUTES.update({'/sandbox/connect': (r_sb_connect, True), '/sandbox/add': (r_sb_add, True), '/sandbox/reset_login': (r_sb_reset, True)})
 
