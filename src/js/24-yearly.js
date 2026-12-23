@@ -1,6 +1,7 @@
-/* ================= Year by year: past years' money in and out, then the next three as layers =================
-   The next three years are the Shares page's three. When the first is this year it blends what came in and went out so
-   far with the rest of the year projected; nothing already received is projected again. Layers, each with a switch:
+/* ================= Year by year: past years' money in and out, then the years ahead as layers =================
+   The years ahead are the Shares page's three. After June's pay day those start next year, so this year comes first as
+   well (Deejay, Dec 23: "show the rest of this year"). This year blends what came in and went out so far with the rest
+   of the year projected; nothing already received is projected again. Layers, each with a switch:
    scheduled money in (pay), the yearly bonus, share payments from awards held and hoped for, and spending. The bonus and
    share payments belong to the shares' owner, so the whose-money menu leaves them out when it leaves that person out. */
 const YEARLY_LAYERS = ['income', 'bonus', 'held', 'hoped', 'spending'];
@@ -40,9 +41,9 @@ function yearAhead(year, now = today()) {
 }
 
 function yearByYear(now = today()) {
-  const win = shareWindow(state.shares, now);
-  const years = [...new Set(state.transactions.map(t => yearOfISO(t.date)).filter(y => Number.isFinite(y) && y < win[0]))].sort((a, b) => a - b);
-  const ahead = win.map(y => yearAhead(y, now)), drops = [];
+  const win = shareWindow(state.shares, now), cur = yearOfISO(now), aheadYears = win[0] > cur ? [cur, ...win] : win;
+  const years = [...new Set(state.transactions.map(t => yearOfISO(t.date)).filter(y => Number.isFinite(y) && y < aheadYears[0]))].sort((a, b) => a - b);
+  const ahead = aheadYears.map(y => yearAhead(y, now)), drops = [];
   for (let i = 1; i < ahead.length; i++) {   // a drop: less money coming in than the year before (not spending growing with inflation)
     const change = round2(ahead[i].left - ahead[i - 1].left);
     if (round2(ahead[i].moneyIn - ahead[i - 1].moneyIn) < 0 && change < 0) drops.push({ year: ahead[i].year, change });

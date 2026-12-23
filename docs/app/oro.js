@@ -1469,9 +1469,10 @@ function shareCashEvents(from, to, useLens = false) {
     .map(p => ({ date: p.date, amount: round2(p.amount * (1 - shareTaxRate(S, p.year))), name: `${shareLabel(p.kind, S)} (estimate)`, id: `share-${p.awardId}-${p.date}`, share: true }));
 }
 
-/* ================= Year by year: past years' money in and out, then the next three as layers =================
-   The next three years are the Shares page's three. When the first is this year it blends what came in and went out so
-   far with the rest of the year projected; nothing already received is projected again. Layers, each with a switch:
+/* ================= Year by year: past years' money in and out, then the years ahead as layers =================
+   The years ahead are the Shares page's three. After June's pay day those start next year, so this year comes first as
+   well (Deejay, Dec 23: "show the rest of this year"). This year blends what came in and went out so far with the rest
+   of the year projected; nothing already received is projected again. Layers, each with a switch:
    scheduled money in (pay), the yearly bonus, share payments from awards held and hoped for, and spending. The bonus and
    share payments belong to the shares' owner, so the whose-money menu leaves them out when it leaves that person out. */
 const YEARLY_LAYERS = ['income', 'bonus', 'held', 'hoped', 'spending'];
@@ -1511,9 +1512,9 @@ function yearAhead(year, now = today()) {
 }
 
 function yearByYear(now = today()) {
-  const win = shareWindow(state.shares, now);
-  const years = [...new Set(state.transactions.map(t => yearOfISO(t.date)).filter(y => Number.isFinite(y) && y < win[0]))].sort((a, b) => a - b);
-  const ahead = win.map(y => yearAhead(y, now)), drops = [];
+  const win = shareWindow(state.shares, now), cur = yearOfISO(now), aheadYears = win[0] > cur ? [cur, ...win] : win;
+  const years = [...new Set(state.transactions.map(t => yearOfISO(t.date)).filter(y => Number.isFinite(y) && y < aheadYears[0]))].sort((a, b) => a - b);
+  const ahead = aheadYears.map(y => yearAhead(y, now)), drops = [];
   for (let i = 1; i < ahead.length; i++) {   // a drop: less money coming in than the year before (not spending growing with inflation)
     const change = round2(ahead[i].left - ahead[i - 1].left);
     if (round2(ahead[i].moneyIn - ahead[i - 1].moneyIn) < 0 && change < 0) drops.push({ year: ahead[i].year, change });
@@ -5887,7 +5888,7 @@ function acctOptions(sel, filter, emptyLabel) {
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
 const amt = (n, opts) => `<span class="num ${signClass(n)}">${money(n, opts)}</span>`;
-const ORO_BUILD = '90ce67e';
+const ORO_BUILD = 'b25ea93';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -7242,7 +7243,7 @@ function yearByYearPanel() {
   const sw = (k, label) => `<label class="check"><input type="checkbox" data-yearly="layers.${k}" ${Y.layers[k] !== false ? 'checked' : ''}> ${label}</label>`;
   const box = (path, label, v, ph, help = '') => `<label class="field"><span>${label}</span><input data-yearly="${path}" inputmode="decimal" value="${v == null ? '' : esc(String(v))}" placeholder="${esc(String(ph ?? ''))}" autocomplete="off">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
   return `<section class="panel yearly-panel">
-    <header class="panel-head"><h2>Year by year</h2><span class="muted small">Past years as they happened, then the next three built up in layers</span></header>
+    <header class="panel-head"><h2>Year by year</h2><span class="muted small">Past years as they happened, then ${R.ahead.length > 3 ? 'the rest of this year and the next three' : 'the next three'}, built up in layers</span></header>
     ${chartHost({ type: 'bars', stacked: true, h: 230, label: 'Money in and out, year by year', labels: cols.map(c => String(c.year)), series, zero: true,
       tip: i => { const c = cols[i], inn = c.past ? c.past.income : c.ahead.moneyIn, out = c.past ? c.past.spending : c.ahead.moneyOut; return `<strong>${c.year}</strong><br>In ${m0(inn)}<br>Out ${m0(out)}<br>Left over <span class="${signClass(inn - out)}">${m0(inn - out)}</span>`; } })}
     <p class="legend">${series.map(x => `<span><i class="${x.soft ? 'soft' : ''}" style="background:${x.color}"></i>${esc(x.name)}</span>`).join('')}</p>
@@ -7262,7 +7263,7 @@ function yearByYearPanel() {
     ${R.drops.map(d => `<p class="share-gap"><strong>${d.year}:</strong> ${m0(-d.change)} less left over than ${d.year - 1}.</p>`).join('')}
     ${!owner ? `<p class="muted small">The bonus and share payments are ${esc(ownerName)}’s, so this whose-money choice leaves them out.</p>` : `<p class="muted small">${esc(SHARE_NOT_GUARANTEED)}</p>`}
     <div class="yearly-switches"><span class="muted small">Count</span>${sw('income', 'Pay')}${sw('bonus', 'Bonus')}${sw('held', 'Shares you hold')}${sw('hoped', 'If awards continue')}${sw('spending', 'Spending')}</div>
-    <div class="yearly-settings"><h3 class="yearly-settings-head">What goes into the next three years</h3>
+    <div class="yearly-settings"><h3 class="yearly-settings-head">What goes into the years ahead</h3>
       <h4>Scheduled money in</h4>
       ${recs.length ? `<p class="muted small">Each is counted for a whole year, kept flat. Untick one that is really a bonus or share payment, so it isn’t counted twice.</p>
         ${recs.map(r => `<label class="check"><input type="checkbox" data-yearly-skip="${esc(r.id)}" ${Y.skip[r.id] ? '' : 'checked'}> ${esc(r.name)}, ${money(r.amount)} ${esc((FREQS[r.freq] || '').toLowerCase())}</label>`).join('')}`
