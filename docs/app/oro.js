@@ -209,6 +209,49 @@ function defaultCategories() {
 function defaultPlan() {
   return { age: null, retireAge: 62, endAge: 95, spending: null, payrollSavings: 0, otherIncome: 0, otherIncomeAge: 67, inflation: 2.5, includePrivate: true, includeRental: true, cma: null, sims: 2000, target: 90, debtExtra: 500, debtMethod: 'avalanche', includeMortgages: false };
 }
+/* Work share awards (24-shares.js, 57-shares.js). Blank guesses and no future awards until they're typed on a device:
+   the figures are the household's own and never ship in the code. */
+function defaultShares() {
+  return {
+    owner: 'you', labels: { yearly: '', thirds: '', atEnd: '' }, awards: [], payments: [], earnings: {},
+    guess: { perShare: null, byYear: {}, taxRate: null, juneInterest: 1, future: { default: { yearly: 0, thirds: 0, atEnd: 0 }, byYear: {} }, hoped: true, hopedFrom: null, payDays: { march: '03-10', june: '06-12' } },
+    cash: { inForecast: false },
+  };
+}
+/* Cash flow › Year by year (24-yearly.js): which layers count, scheduled money in left out, the yearly bonus, a typed spending figure. */
+function defaultYearly() {
+  return { layers: { income: true, bonus: true, held: true, hoped: true, spending: true }, skip: {}, bonus: { amount: null, month: 12, byYear: {} }, spending: null };
+}
+const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const wholeItems = list => (Array.isArray(list) ? list : []).filter((x, i, all) => plainObj(x) && typeof x.id === 'string' && x.id && all.findIndex(y => plainObj(y) && y.id === x.id) === i);
+const objOr = v => (plainObj(v) ? v : {});
+/* A saved shares or year-by-year object with any part missing gets that part back; what it has is kept. */
+/* A stored award's year and share counts are numbers (a damaged or hand-edited file can hold text). */
+function shareAwardNumbers(a) {
+  const num = v => (v === null || v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+  const out = { ...a, start: num(a.start) == null ? null : Math.round(num(a.start)), shares: num(a.shares) ?? 0 };
+  if ('thirds' in a) out.thirds = Array.isArray(a.thirds) ? a.thirds.map(t => num(t) ?? 0) : null;
+  return out;
+}
+/* The shares belong to someone in the household: if not (the person was deleted, or the household's people have their own
+   ids), the first adult, else Joint. */
+function fixShareOwner(s) {
+  const ms = s.settings?.members || [];
+  if (ms.some(m => m.id === s.shares?.owner && m.id !== 'joint')) return;
+  const adult = ms.find(m => m.id !== 'joint' && (!m.role || m.role === 'adult'));
+  s.shares.owner = adult ? adult.id : 'joint';
+}
+function migrateShares(v) {
+  const d = defaultShares(), x = objOr(v), g = objOr(x.guess), f = objOr(g.future);
+  return {
+    ...d, ...x, labels: { ...d.labels, ...objOr(x.labels) }, awards: wholeItems(x.awards).map(shareAwardNumbers), payments: wholeItems(x.payments), earnings: objOr(x.earnings), cash: { ...d.cash, ...objOr(x.cash) },
+    guess: { ...d.guess, ...g, byYear: objOr(g.byYear), payDays: { ...d.guess.payDays, ...objOr(g.payDays) }, future: { ...d.guess.future, ...f, default: { ...d.guess.future.default, ...objOr(f.default) }, byYear: objOr(f.byYear) } },
+  };
+}
+function migrateYearly(v) {
+  const d = defaultYearly(), x = objOr(v), b = objOr(x.bonus);
+  return { ...d, ...x, layers: { ...d.layers, ...objOr(x.layers) }, skip: objOr(x.skip), bonus: { ...d.bonus, ...b, byYear: objOr(b.byYear) } };
+}
 function defaultState() {
   const now = new Date().toISOString();
   return {
@@ -218,6 +261,7 @@ function defaultState() {
     accounts: [], transactions: [], categories: defaultCategories(), rules: [],
     holdings: [], recurring: [], snapshots: {}, reviews: {}, goals: [], plan: defaultPlan(), tax: {}, banks: { items: [], price: null },
     paystubs: [],   // pay stubs typed in or read from a PDF (29-paystubs.js); numbers and row labels only
+    shares: defaultShares(), yearly: defaultYearly(),
   };
 }
 function migrate(s) {
@@ -251,6 +295,7 @@ function migrate(s) {
     }
     s.version = 2;
   }
+  s.shares = migrateShares(s.shares); fixShareOwner(s); s.yearly = migrateYearly(s.yearly);
   tidyPayees(s);
   return s;
 }
@@ -1134,6 +1179,7 @@ function forecast(days = 90, useLens = false) {
     const startBal = round2(sum(forecastAccounts(useLens).map(accountValue)));
     const events = [];
     for (const r of state.recurring) if (!useLens || recurringInLens(r)) for (const d of occurrences(r, addDays(start, 1), end)) events.push({ date: d, amount: Number(r.amount) || 0, name: r.name, id: r.id });
+    events.push(...shareCashEvents(addDays(start, 1), end, useLens));   // only when switched on, on Shares
     events.sort((a, b) => a.date.localeCompare(b.date));
     const series = []; let bal = startBal, i = 0, low = { y: startBal, x: start };
     for (let k = 0; k <= days; k++) {
@@ -1148,6 +1194,7 @@ function forecast(days = 90, useLens = false) {
 function upcoming(days = 14, useLens = false) {
   const from = today(), to = addDays(from, days), out = [];
   for (const r of state.recurring) if (!useLens || recurringInLens(r)) for (const d of occurrences(r, from, to)) out.push({ date: d, name: r.name, amount: Number(r.amount) || 0, id: r.id });
+  for (const e of shareCashEvents(from, to, useLens)) out.push({ date: e.date, name: e.name, amount: e.amount, id: e.id, share: true });
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -1277,6 +1324,201 @@ function priceChanges() {
     }
     return out.sort((a, b) => Math.abs(b.now - b.was) - Math.abs(a.now - a.was));
   });
+}
+
+/* ================= Work share awards: the three kinds and what they could pay =================
+   Plain names only: a kind is `yearly` (pays each year of its three), `thirds` (vests a third each year, paid each
+   June with what it earned since the start) or `atEnd` (pays once after its two years). The household types its own
+   names for them (state.shares.labels); these defaults show until it does. */
+const SHARE_KINDS = ['yearly', 'thirds', 'atEnd'];
+const SHARE_DEFAULT_LABELS = { yearly: 'Paid every year', thirds: 'Vests in thirds', atEnd: 'Paid at the end' };
+function shareLabel(kind, S = state.shares) { return String(S?.labels?.[kind] || '').trim() || SHARE_DEFAULT_LABELS[kind] || kind; }
+
+/* The rules, for an award starting Jan 1 of year Y with N shares, where E(y) is what each share earns in year y:
+   - yearly: a March payment in Y+1, Y+2 and Y+3 of N × E(the year before)
+   - thirds (t0, t1, t2): a third vests each Dec 31 of Y, Y+1, Y+2. June of y+1 pays the thirds already vested E(y),
+     and the third vesting that Dec 31 everything since Y; then the June add-on (about 1%) on the whole payment
+   - atEnd: one March payment in Y+2 of N × (E(Y) + E(Y+1))
+   Good and bad years net out inside one payment; a payment is never below $0 and a shortfall isn't carried. */
+const shareNum = v => (v === null || v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+const yearOfISO = iso => +String(iso).slice(0, 4);
+function splitThirds(n) { n = Math.max(0, Math.round(Number(n) || 0)); const b = Math.floor(n / 3); return [n - 2 * b, b, b]; }
+function shareGuess(year, S) { return shareNum(S.guess?.byYear?.[year]) ?? shareNum(S.guess?.perShare) ?? 0; }
+/* What each share earns in a year: a whole-year figure, or the quarters published so far plus the guess for the rest. */
+function shareEPS(year, S) {
+  const e = S.earnings?.[year], guess = shareGuess(year, S);
+  if (plainObj(e) && shareNum(e.year) != null) { const v = shareNum(e.year); return { value: v, earned: v, quarters: 4, estimated: 0, whole: true }; }
+  if (Array.isArray(e)) {
+    const nums = e.slice(0, 4).map(shareNum).filter(x => x != null), earned = nums.reduce((a, b) => a + b, 0), estimated = (guess / 4) * (4 - nums.length);
+    return { value: earned + estimated, earned, quarters: nums.length, estimated, whole: nums.length === 4 };
+  }
+  return { value: guess, earned: 0, quarters: 0, estimated: guess, whole: false };
+}
+function awardPayments(a, S) {
+  const Y = shareNum(a.start) == null ? NaN : Math.round(Number(a.start)), out = [], g = S.guess || {}, pd = { march: '03-10', june: '06-12', ...(g.payDays || {}) }, N = Number(a.shares) || 0;
+  if (!Number.isFinite(Y)) return out;
+  const E = y => shareEPS(y, S).value;
+  const pay = (year, month, amt) => out.push({ date: `${year}-${pd[month]}`, year, month, kind: a.kind, awardId: a.id, hoped: !!a.hoped, amount: round2(Math.max(0, amt)) });
+  if (a.kind === 'yearly') for (let y = Y; y <= Y + 2; y++) pay(y + 1, 'march', N * E(y));
+  else if (a.kind === 'atEnd') pay(Y + 2, 'march', N * (E(Y) + E(Y + 1)));
+  else if (a.kind === 'thirds') {
+    const t = Array.isArray(a.thirds) && a.thirds.length === 3 ? a.thirds.map(x => Number(x) || 0) : splitThirds(N), up = 1 + (shareNum(g.juneInterest) ?? 0) / 100;
+    let since = 0;
+    for (let k = 0; k <= 2; k++) {
+      const y = Y + k; since += E(y);
+      let amt = t[k] * since;
+      for (let j = 0; j < k; j++) amt += t[j] * E(y);
+      pay(y + 1, 'june', Math.max(0, amt) * up);
+    }
+  }
+  return out;
+}
+/* The newest award year typed (an award told about counts, even before it starts); every year up to it is known. */
+function knownThrough(S) { const ys = (S.awards || []).map(a => shareNum(a.start)).filter(v => v != null); return ys.length ? Math.max(...ys) : null; }
+function hopedFirst(S, now) { const kt = knownThrough(S); return Math.max(kt == null ? -Infinity : kt + 1, yearOfISO(now) + 1); }   // never a year whose awards are already known
+function hopedFrom(S, now) { const first = hopedFirst(S, now), typed = shareNum(S.guess?.hopedFrom); return typed != null ? Math.max(first, Math.round(typed)) : first; }
+function hopedShares(S, year, kind) { const f = S.guess?.future || {}; return Math.max(0, Math.round(shareNum(f.byYear?.[year]?.[kind]) ?? shareNum(f.default?.[kind]) ?? 0)); }
+function hopedAwards(S, now, toYear) {
+  if (S.guess?.hoped === false) return [];
+  const out = [];
+  for (let y = hopedFrom(S, now); y <= toYear; y++) for (const kind of SHARE_KINDS) {
+    const n = hopedShares(S, y, kind);
+    if (n > 0) out.push({ id: `hope-${y}-${kind}`, kind, start: y, shares: n, thirds: kind === 'thirds' ? splitThirds(n) : null, hoped: true });
+  }
+  return out;
+}
+function sharePayments(S, now, { toYear = shareWindow(S, now)[2], hoped = S.guess?.hoped !== false } = {}) {
+  const held = (S.awards || []).flatMap(a => awardPayments(a, S));
+  const hope = hoped ? hopedAwards(S, now, toYear).flatMap(a => awardPayments(a, S)) : [];
+  return [...held, ...hope].sort((a, b) => a.date.localeCompare(b.date));
+}
+/* The next three years: this year and the next two while a payment of this year is still to come, else from next year. */
+function shareWindow(S, now) {
+  const Y = yearOfISO(now), june = `${Y}-${S.guess?.payDays?.june || '06-12'}`, y0 = now < june ? Y : Y + 1;
+  return [y0, y0 + 1, y0 + 2];
+}
+/* One calendar year's payments (hoped-for awards through the year before, the last that can pay in it), and after `after`. */
+function shareYear(year, S, now, rate, { after } = {}) {
+  const ps = sharePayments(S, now, { toYear: year - 1 }).filter(p => p.year === year && (!after || p.date > after));
+  const add = f => round2(ps.filter(f).reduce((a, p) => a + p.amount, 0));
+  const held = add(p => !p.hoped), hoped = add(p => p.hoped), total = round2(held + hoped);
+  const heldNet = round2(held * (1 - rate)), hopedNet = round2(hoped * (1 - rate)), net = round2(heldNet + hopedNet);
+  return { year, march: add(p => p.month === 'march'), june: add(p => p.month === 'june'), held, hoped, total, tax: round2(total - net), net, heldNet, hopedNet,
+    byKind: Object.fromEntries(SHARE_KINDS.map(k => [k, add(p => p.kind === k)])) };
+}
+/* A kind counts for gaps only if it's one he gets: held in the last three known years, or expected (a default above 0).
+   Known gaps: a known year with no award of that kind. Hoped-for gaps: a hoped-for year set to none. */
+function shareGaps(S, now) {
+  const kt = knownThrough(S), awards = S.awards || [], out = [];
+  const gets = SHARE_KINDS.filter(k => hopedShares(S, null, k) > 0 || (kt != null && awards.some(a => a.kind === k && a.start >= kt - 2 && a.start <= kt)));
+  if (kt != null) {
+    const first = Math.max(kt - 2, Math.min(...awards.map(a => shareNum(a.start)).filter(v => v != null)));
+    for (let y = first; y <= kt; y++) for (const k of gets) if (!awards.some(a => a.kind === k && Number(a.start) === y)) out.push({ year: y, kind: k, known: true });
+  }
+  if (S.guess?.hoped !== false) { const from = hopedFrom(S, now); for (let y = from; y <= from + 2; y++) for (const k of gets) if (!hopedShares(S, y, k)) out.push({ year: y, kind: k, known: false }); }
+  return out;
+}
+/* Window years that come in below the year before, with the gaps whose payments would have landed in them. */
+function shareDrops(S, now, rate) {
+  const gaps = shareGaps(S, now), out = [];
+  for (const y of shareWindow(S, now)) {
+    const change = round2(shareYear(y, S, now, rate).net - shareYear(y - 1, S, now, rate).net);
+    if (change < 0) out.push({ year: y, change, causes: gaps.filter(g => (g.kind === 'atEnd' ? g.year === y - 2 : g.year >= y - 3 && g.year <= y - 1)).map(g => ({ year: g.year, kind: g.kind })) });
+  }
+  return out;
+}
+/* "Share count changed": 3, ×3, x3, 7/6 or 1.5. */
+function parseMultiplier(text) {
+  const t = String(text ?? '').trim().replace(/^[×xX*]\s*/, ''), m = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(t);
+  const v = m ? Number(m[1]) / Number(m[2]) : /^\d+(?:\.\d+)?$/.test(t) ? Number(t) : NaN;
+  return Number.isFinite(v) && v > 0 ? v : NaN;
+}
+/* Every share becomes m shares: held awards (each third rounded to whole shares) and future-award counts × m; every
+   figure for what a share earns ÷ m. Typed past payments are dollars and stay as they are. */
+function applyShareCount(S, m) {
+  for (const a of S.awards || []) {
+    if (Array.isArray(a.thirds) && a.thirds.length === 3) { a.thirds = a.thirds.map(t => Math.round((Number(t) || 0) * m)); a.shares = a.thirds.reduce((x, y) => x + y, 0); }
+    else a.shares = Math.round((Number(a.shares) || 0) * m);
+  }
+  const f = S.guess.future, times = row => { for (const k of SHARE_KINDS) if (shareNum(row?.[k]) != null) row[k] = Math.round(Number(row[k]) * m); };
+  times(f.default); Object.values(f.byYear || {}).forEach(times);
+  const div = v => (shareNum(v) != null ? Number(v) / m : v);
+  for (const [y, e] of Object.entries(S.earnings || {})) S.earnings[y] = Array.isArray(e) ? e.map(div) : plainObj(e) ? { ...e, year: div(e.year) } : e;
+  S.guess.perShare = div(S.guess.perShare);
+  for (const y of Object.keys(S.guess.byYear || {})) S.guess.byYear[y] = div(S.guess.byYear[y]);
+}
+/* The rate taken off future share payments: the one typed on the Shares page, else this person's top rate on Taxes,
+   else the usual flat withholding on bonuses (22% federal, Illinois, Social Security and Medicare). */
+function shareTaxRate(S = state.shares, year = new Date().getFullYear()) {
+  const typed = shareNum(S?.guess?.taxRate);
+  if (typed != null) return typed / 100;
+  const y0 = Math.min(year, new Date().getFullYear());
+  for (const y of [y0, y0 - 1]) {   // this year's pay on Taxes (typed or from stubs), else last year's; a year with no pay would give Social Security and Medicare alone
+    try { const e = taxEstimate(y); if (e.H?.entered && e.top.all > 0) return e.top.all; } catch (e) { /* no tax figures yet */ }
+  }
+  return BONUS_FED_WH + IL_RATE + 0.0765;
+}
+
+/* Expected payments from awards held, after tax, for the 90-day forecast, coming up and the bill calendar. Nothing
+   unless the switch on Shares is on; under the whose-money menu, only when the shares' owner is in it. */
+function shareCashEvents(from, to, useLens = false) {
+  const S = state.shares;
+  if (!S?.cash?.inForecast || (useLens && !inLens(S.owner))) return [];
+  return (S.awards || []).flatMap(a => awardPayments(a, S)).filter(p => p.date >= from && p.date <= to && p.amount > 0)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map(p => ({ date: p.date, amount: round2(p.amount * (1 - shareTaxRate(S, p.year))), name: `${shareLabel(p.kind, S)} (estimate)`, id: `share-${p.awardId}-${p.date}`, share: true }));
+}
+
+/* ================= Year by year: past years' money in and out, then the next three as layers =================
+   The next three years are the Shares page's three. When the first is this year it blends what came in and went out so
+   far with the rest of the year projected; nothing already received is projected again. Layers, each with a switch:
+   scheduled money in (pay), the yearly bonus, share payments from awards held and hoped for, and spending. The bonus and
+   share payments belong to the shares' owner, so the whose-money menu leaves them out when it leaves that person out. */
+const YEARLY_LAYERS = ['income', 'bonus', 'held', 'hoped', 'spending'];
+
+/* Money out over the last 12 whole months, under the whose-money menu. */
+function spendingBase(now = today()) {
+  const mk = now.slice(0, 7);
+  return round2(flowSummary(lensed(txInRange(`${addMonths(mk, -12)}-01`, monthEnd(addMonths(mk, -1))))).spending);
+}
+
+/* A past calendar year from its transactions. `shares` is what was typed on the Shares page as paid that year: it is
+   already inside the money in, so it is shown for reference and never added. */
+function yearPast(year, now = today()) {
+  const txs = lensed(txInRange(`${year}-01-01`, `${year}-12-31`)), f = flowSummary(txs);
+  const first = txs.reduce((m, t) => (t.date < m ? t.date : m), '9999-99-99'), S = state.shares;
+  const shares = inLens(S.owner) ? round2(sum(S.payments.filter(p => yearOfISO(p.date) === year).map(p => Number(p.amount) || 0))) : 0;
+  return { year, income: round2(f.income), spending: round2(f.spending), net: round2(f.income - f.spending), partial: year >= yearOfISO(now) || first > `${year}-01-31`, shares };
+}
+
+/* One of the next three years. Each layer is rounded on its own; a layer that is switched off is 0. */
+function yearAhead(year, now = today()) {
+  const Y = state.yearly, on = Y.layers, S = state.shares, cur = yearOfISO(now), owner = inLens(S.owner);
+  const from = year === cur ? addDays(now, 1) : `${year}-01-01`, to = `${year}-12-31`;
+  const income = on.income ? round2(sum(state.recurring.filter(r => Number(r.amount) > 0 && recurringInLens(r) && !Y.skip[r.id]).map(r => Number(r.amount) * occurrences(r, from, to).length))) : 0;
+  const rate = shareTaxRate(S, year), bAmt = shareNum(Y.bonus.byYear?.[year]) ?? shareNum(Y.bonus.amount) ?? 0;
+  const bDate = `${year}-${pad2(Math.min(12, Math.max(1, Math.round(Number(Y.bonus.month) || 12))))}-15`;
+  const bonus = on.bonus && owner && bDate > now ? round2(Math.max(0, bAmt) * (1 - rate)) : 0;
+  const sy = owner ? shareYear(year, S, now, rate, { after: now }) : null;
+  const held = on.held && sy ? round2(sy.heldNet) : 0, hoped = on.hoped && sy ? round2(sy.hopedNet) : 0;
+  const base = shareNum(Y.spending) ?? spendingBase(now) * Math.pow(1 + (shareNum(state.plan?.inflation) ?? 0) / 100, year - cur);
+  const part = year === cur ? daysBetween(now, to) / daysBetween(`${year - 1}-12-31`, to) : 1;
+  const spending = on.spending ? round2(Math.max(0, base) * part) : 0;
+  const a = year === cur ? flowSummary(lensed(txInRange(`${year}-01-01`, now))) : null;
+  const actual = a ? { income: round2(a.income), spending: round2(a.spending) } : null;
+  const moneyIn = round2((actual?.income || 0) + income + bonus + held + hoped), moneyOut = round2((actual?.spending || 0) + spending);
+  return { year, actual, layers: { income, bonus, held, hoped, spending }, moneyIn, moneyOut, left: round2(moneyIn - moneyOut) };
+}
+
+function yearByYear(now = today()) {
+  const win = shareWindow(state.shares, now);
+  const years = [...new Set(state.transactions.map(t => yearOfISO(t.date)).filter(y => Number.isFinite(y) && y < win[0]))].sort((a, b) => a - b);
+  const ahead = win.map(y => yearAhead(y, now)), drops = [];
+  for (let i = 1; i < ahead.length; i++) {   // a drop: less money coming in than the year before (not spending growing with inflation)
+    const change = round2(ahead[i].left - ahead[i - 1].left);
+    if (round2(ahead[i].moneyIn - ahead[i - 1].moneyIn) < 0 && change < 0) drops.push({ year: ahead[i].year, change });
+  }
+  return { past: years.map(y => yearPast(y, now)), ahead, drops };
 }
 
 /* ================= planning, tax and analytics engines ================= */
@@ -2798,21 +3040,27 @@ function svgBars(spec, W) {
   const { H, P, iw, ih } = layout(spec, W);
   const n = spec.labels.length;
   if (!n) return `<div class="chart-empty">${esc(spec.empty || 'Nothing to show yet.')}</div>`;
-  const all = spec.series.flatMap(s => s.values);
+  const stacked = !!spec.stacked;   // one bar per label: positive series stack up from zero, negative ones down
+  const tops = spec.labels.map((_, i) => sum(spec.series.map(s => Math.max(0, s.values[i] || 0)))), bots = spec.labels.map((_, i) => sum(spec.series.map(s => Math.min(0, s.values[i] || 0))));
+  const all = stacked ? [...tops, ...bots] : spec.series.flatMap(s => s.values);
   const ticks = niceTicks(Math.min(0, ...all), Math.max(0, ...all), spec.ticks || 4);
   const y0 = ticks[0], y1 = ticks[ticks.length - 1];
   const Y = v => P.t + ih - ((v - y0) / (y1 - y0 || 1)) * ih;
-  const band = iw / n, k = spec.series.length, bw = Math.max(3, Math.min(26, (band * 0.72) / k));
+  const band = iw / n, k = stacked ? 1 : spec.series.length, bw = Math.max(3, Math.min(stacked ? 40 : 26, (band * 0.72) / k));
   const X = i => P.l + band * i + band / 2;
-  spec._geom = { X, Y, n, P, iw, ih, H, band, ys: [spec.labels.map((_, i) => Y(Math.max(0, ...spec.series.map(s => s.values[i] || 0))))] };
+  spec._geom = { X, Y, n, P, iw, ih, H, band, ys: [spec.labels.map((_, i) => Y(stacked ? tops[i] : Math.max(0, ...spec.series.map(s => s.values[i] || 0))))] };
   let g = '';
   for (const t of ticks) g += `<line class="grid" x1="${P.l}" x2="${P.l + iw}" y1="${Y(t)}" y2="${Y(t)}"/><text class="tick" x="${P.l - 8}" y="${Y(t) + 4}" text-anchor="end">${esc(moneyCompact(t))}</text>`;
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 46))));
   spec.labels.forEach((l, i) => { if (i % every === 0) g += `<text class="tick" x="${X(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`; });
   g += `<rect class="guide-band" x="0" y="${P.t}" width="${band}" height="${ih}" rx="4" style="opacity:0"/>`;
+  const up = spec.labels.map(() => 0), down = spec.labels.map(() => 0);
   spec.series.forEach((s, j) => s.values.forEach((v, i) => {
-    const x = X(i) - (bw * k) / 2 + j * bw, y = Y(Math.max(0, v)), h = Math.abs(Y(v) - Y(0));
-    g += `<rect class="bar${v < 0 ? ' down' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(3, (bw - 1) / 2)}" style="fill:${s.color};--i:${i}"/>`;
+    if (stacked && !v) return;
+    const from = !stacked ? 0 : v >= 0 ? up[i] : down[i], to = from + v;
+    if (stacked) { if (v >= 0) up[i] = to; else down[i] = to; }
+    const x = stacked ? X(i) - bw / 2 : X(i) - (bw * k) / 2 + j * bw, y = Y(Math.max(from, to)), h = Math.abs(Y(to) - Y(from));
+    g += `<rect class="bar${v < 0 ? ' down' : ''}${s.soft ? ' soft' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(stacked ? 2 : 3, (bw - 1) / 2)}" style="fill:${s.color};--i:${i}"/>`;
   }));
   g += `<line class="zero" x1="${P.l}" x2="${P.l + iw}" y1="${Y(0)}" y2="${Y(0)}"/>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="chart-tip" hidden></div>`;
@@ -5276,7 +5524,7 @@ try { UI.mode = localStorage.getItem('keel.mode') || 'detailed'; UI.lens = sessi
 const PAGES = [
   ['overview', 'Overview', ''], ['checkin', 'Check-in', ''], ['transactions', 'Transactions', ''], ['budget', 'Budget', ''], ['cashflow', 'Cash flow', ''],
   ['accounts', 'Accounts', 'Wealth'], ['balance', 'Balance sheet', 'Wealth'], ['investments', 'Investments', 'Wealth'], ['property', 'Property', 'Wealth'],
-  ['reports', 'Reports', 'Plan'], ['planning', 'Planning', 'Plan'], ['taxes', 'Taxes', 'Plan'], ['review', 'Monthly review', 'Plan'],
+  ['reports', 'Reports', 'Plan'], ['planning', 'Planning', 'Plan'], ['shares', 'Shares', 'Plan'], ['taxes', 'Taxes', 'Plan'], ['review', 'Monthly review', 'Plan'],
   ['data', 'Settings', 'end'],
 ];
 /* The whose-money menu filters these pages; Simple/Detailed changes these. Each shows only where it does something. */
@@ -5639,7 +5887,7 @@ function acctOptions(sel, filter, emptyLabel) {
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
 const amt = (n, opts) => `<span class="num ${signClass(n)}">${money(n, opts)}</span>`;
-const ORO_BUILD = 'c9277c0';
+const ORO_BUILD = '90ce67e';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -6669,6 +6917,7 @@ VIEWS.cashflow = () => {
       xFmt: x => dateLabel(x), markers: lowIdx > 0 ? [{ i: lowIdx, y: f.low.y, label: `Low ${moneyCompact(f.low.y)}`, below: true }] : [],
       tip: i => { const p = f.series[i]; const ev = f.events.filter(e => e.date === p.x); return `<strong>${dateLabel(p.x)}</strong><br>${money(p.y, { cents: false })}${ev.map(e => `<br><span class="muted">${esc(e.name)} ${money(e.amount, { cents: false, sign: true })}</span>`).join('')}`; } })
       : `<p class="muted">Add your paychecks, mortgage or rent, and other regular bills to project your cash balance day by day.</p>`}
+    ${shareForecastNote()}
     <label class="field inline"><span>Warn me below</span><input id="low-cash" data-setting="lowCash" inputmode="decimal" value="${low}" style="width:8em"></label>
   </section>
 
@@ -6696,19 +6945,21 @@ VIEWS.cashflow = () => {
     ${chartHost({ type: 'bars', h: 200, label: 'Income and spending by month', labels: months.map(m => MON[+m.slice(5) - 1]), series: [{ name: 'Money in', values: flows.map(x => x.income), color: 'var(--c1)' }, { name: 'Money out', values: flows.map(x => x.spending), color: 'var(--c4)' }], pick: i => drillMonth(months[i]), pickLabel: 'Open the month', ranges: months.length > 6 ? [['6 months', 6], ['A year', 0]] : null, rangeKey: 'cf-months',
       tip: i => `<strong>${monthLabel(months[i])}</strong><br>In ${money(flows[i].income, { cents: false })}<br>Out ${money(flows[i].spending, { cents: false })}<br>Left over <span class="${signClass(flows[i].net)}">${money(flows[i].net, { cents: false })}</span>` })}
     <p class="legend"><span><i style="background:var(--c1)"></i>Money in</span><span><i style="background:var(--c4)"></i>Money out</span></p>
-  </section>`;
+  </section>
+  ${yearByYearPanel()}`;
 };
 
 function billCalendar(mk) {
   const first = fromISO(`${mk}-01`), startDow = first.getDay(), dim = +monthEnd(mk).slice(8);
   const ev = {};
   for (const r of state.recurring) if (recurringInLens(r)) for (const d of occurrences(r, `${mk}-01`, monthEnd(mk))) (ev[d] = ev[d] || []).push(r);
+  for (const e of shareCashEvents(`${mk}-01`, monthEnd(mk), true)) (ev[e.date] = ev[e.date] || []).push(e);   // expected share payments open Shares
   const totalOut = sum(Object.values(ev).flat().filter(r => r.amount < 0).map(r => r.amount)), totalIn = sum(Object.values(ev).flat().filter(r => r.amount > 0).map(r => r.amount));
   let cells = '';
   for (let i = 0; i < startDow; i++) cells += '<div class="cal-cell empty"></div>';
   for (let dd = 1; dd <= dim; dd++) {
     const iso = `${mk}-${pad2(dd)}`, list = ev[iso] || [];
-    cells += `<div class="cal-cell ${iso === today() ? 'today' : ''} ${iso < today() ? 'past' : ''}"><span class="cal-day">${dd}</span>${list.map(r => `<button class="cal-ev ${r.amount >= 0 ? 'in' : 'out'}" data-edit-rec="${r.id}" title="${esc(r.name)} ${money(r.amount)}"><span>${esc(r.name)}</span><span class="num">${moneyCompact(r.amount)}</span></button>`).join('')}</div>`;
+    cells += `<div class="cal-cell ${iso === today() ? 'today' : ''} ${iso < today() ? 'past' : ''}"><span class="cal-day">${dd}</span>${list.map(r => r.share ? `<a class="cal-ev in share-ev" href="#/shares" title="${esc(r.name)} ${money(r.amount)}"><span>${esc(r.name)}</span><span class="num">${moneyCompact(r.amount)}</span></a>` : `<button class="cal-ev ${r.amount >= 0 ? 'in' : 'out'}" data-edit-rec="${r.id}" title="${esc(r.name)} ${money(r.amount)}"><span>${esc(r.name)}</span><span class="num">${moneyCompact(r.amount)}</span></button>`).join('')}</div>`;
   }
   return `<section class="panel calendar">
     <header class="panel-head"><h2>Bill calendar</h2><div class="month-nav"><button class="icon-btn" data-month="${addMonths(mk, -1)}" data-param="cm" aria-label="Previous month">‹</button><span class="month-label">${monthLabel(mk)}</span><button class="icon-btn" data-month="${addMonths(mk, 1)}" data-param="cm" aria-label="Next month">›</button></div></header>
@@ -6952,6 +7203,89 @@ document.addEventListener('click', e => {
   toast(`${sym} counts as a stock or bond: no fund fee.`, { label: 'Undo', fn: undo });
 });
 
+/* ================= Cash flow › Year by year (the numbers are in 24-yearly.js) ================= */
+const YEARLY_COLORS = { actual: 'var(--c6)', income: 'var(--c1)', bonus: 'var(--c5)', held: 'var(--c2)', hoped: 'var(--c2)', out: 'var(--c4)' };
+
+/* A box or switch in the panel: `path` is a dotted path under state.yearly. Returns false for junk (nothing changes). */
+function setYearlyPath(path, el) {
+  const keys = path.split('.'), last = keys.pop();
+  let o = state.yearly;
+  for (const k of keys) { if (!plainObj(o[k])) o[k] = {}; o = o[k]; }
+  if (el.type === 'checkbox') { o[last] = el.checked; return true; }
+  const raw = String(el.value ?? '').trim();
+  if (path === 'bonus.month') { const m = Math.round(Number(raw)); if (!(m >= 1 && m <= 12)) return false; o[last] = m; return true; }
+  if (raw === '') { if (keys.includes('byYear')) delete o[last]; else o[last] = null; return true; }
+  const v = parseAmount(raw);
+  if (!Number.isFinite(v) || v < 0) return false;
+  o[last] = round2(v);
+  return true;
+}
+
+function yearByYearPanel() {
+  const now = today(), cur = yearOfISO(now), Y = state.yearly, S = state.shares, R = yearByYear(now), m0 = n => money(n, { cents: false });
+  const owner = inLens(S.owner), ownerName = memberName(S.owner), rate = shareTaxRate(S, R.ahead[0]?.year ?? cur);
+  const cols = [...R.past.map(p => ({ year: p.year, past: p })), ...R.ahead.map(a => ({ year: a.year, ahead: a }))];
+  const head = c => `${c.year}${c.past?.partial ? `<div class="muted small">${c.year === cur ? 'so far' : 'part of the year'}</div>` : c.ahead?.actual ? '<div class="muted small">so far, then the rest</div>' : ''}`;
+  const cell = (c, f) => { const v = f(c); return `<td class="num${c.past ? ' hide-sm' : ''}">${v == null ? '' : money(v)}</td>`; };
+  const row = (label, f, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th>${cols.map(c => cell(c, f)).join('')}</tr>`;
+  const anyShares = R.past.some(p => p.shares > 0);
+  const series = [
+    { name: 'Money in', values: cols.map(c => c.past ? c.past.income : c.ahead.actual?.income || 0), color: YEARLY_COLORS.actual },
+    { name: 'Pay', values: cols.map(c => c.ahead?.layers.income || 0), color: YEARLY_COLORS.income },
+    { name: 'Bonus', values: cols.map(c => c.ahead?.layers.bonus || 0), color: YEARLY_COLORS.bonus },
+    { name: 'Shares you hold', values: cols.map(c => c.ahead?.layers.held || 0), color: YEARLY_COLORS.held },
+    { name: 'If awards continue', values: cols.map(c => c.ahead?.layers.hoped || 0), color: YEARLY_COLORS.hoped, soft: true },
+    { name: 'Money out', values: cols.map(c => -(c.past ? c.past.spending : c.ahead.moneyOut)), color: YEARLY_COLORS.out },
+  ].filter(x => x.values.some(v => v));
+  const recs = state.recurring.filter(r => Number(r.amount) > 0 && recurringInLens(r));
+  const base = spendingBase(now), infl = shareNum(state.plan?.inflation) ?? 0;
+  const sw = (k, label) => `<label class="check"><input type="checkbox" data-yearly="layers.${k}" ${Y.layers[k] !== false ? 'checked' : ''}> ${label}</label>`;
+  const box = (path, label, v, ph, help = '') => `<label class="field"><span>${label}</span><input data-yearly="${path}" inputmode="decimal" value="${v == null ? '' : esc(String(v))}" placeholder="${esc(String(ph ?? ''))}" autocomplete="off">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
+  return `<section class="panel yearly-panel">
+    <header class="panel-head"><h2>Year by year</h2><span class="muted small">Past years as they happened, then the next three built up in layers</span></header>
+    ${chartHost({ type: 'bars', stacked: true, h: 230, label: 'Money in and out, year by year', labels: cols.map(c => String(c.year)), series, zero: true,
+      tip: i => { const c = cols[i], inn = c.past ? c.past.income : c.ahead.moneyIn, out = c.past ? c.past.spending : c.ahead.moneyOut; return `<strong>${c.year}</strong><br>In ${m0(inn)}<br>Out ${m0(out)}<br>Left over <span class="${signClass(inn - out)}">${m0(inn - out)}</span>`; } })}
+    <p class="legend">${series.map(x => `<span><i class="${x.soft ? 'soft' : ''}" style="background:${x.color}"></i>${esc(x.name)}</span>`).join('')}</p>
+    ${R.past.length ? '<p class="muted small sm-note">Past years are in the chart above.</p>' : ''}
+    <div class="scroll-table"><table class="ledger compact yearly-table"><thead><tr><th></th>${cols.map(c => `<th class="num${c.past ? ' hide-sm' : ''}">${head(c)}</th>`).join('')}</tr></thead><tbody>
+      ${row('Money in', c => c.past ? c.past.income : c.ahead.moneyIn, 'total')}
+      ${row('Money out', c => c.past ? c.past.spending : c.ahead.moneyOut)}
+      ${row('Left over', c => c.past ? c.past.net : c.ahead.left, 'total')}
+      ${anyShares ? row('of which share payments (before tax)', c => (c.past ? c.past.shares : null), 'sub hide-sm') : ''}
+      ${R.ahead.some(a => a.actual) ? row('Came in so far', c => c.ahead?.actual ? c.ahead.actual.income : null, 'sub') + row('Went out so far', c => c.ahead?.actual ? c.ahead.actual.spending : null, 'sub') : ''}
+      ${row('Pay (scheduled)', c => c.ahead ? c.ahead.layers.income : null, 'sub')}
+      ${row('Bonus, after tax', c => c.ahead ? c.ahead.layers.bonus : null, 'sub')}
+      ${row('Shares you hold, after tax', c => c.ahead ? c.ahead.layers.held : null, 'sub')}
+      ${row('If awards continue, after tax', c => c.ahead ? c.ahead.layers.hoped : null, 'sub')}
+      ${row('Spending (projected)', c => c.ahead ? c.ahead.layers.spending : null, 'sub')}
+    </tbody></table></div>
+    ${R.drops.map(d => `<p class="share-gap"><strong>${d.year}:</strong> ${m0(-d.change)} less left over than ${d.year - 1}.</p>`).join('')}
+    ${!owner ? `<p class="muted small">The bonus and share payments are ${esc(ownerName)}’s, so this whose-money choice leaves them out.</p>` : `<p class="muted small">${esc(SHARE_NOT_GUARANTEED)}</p>`}
+    <div class="yearly-switches"><span class="muted small">Count</span>${sw('income', 'Pay')}${sw('bonus', 'Bonus')}${sw('held', 'Shares you hold')}${sw('hoped', 'If awards continue')}${sw('spending', 'Spending')}</div>
+    <div class="yearly-settings"><h3 class="yearly-settings-head">What goes into the next three years</h3>
+      <h4>Scheduled money in</h4>
+      ${recs.length ? `<p class="muted small">Each is counted for a whole year, kept flat. Untick one that is really a bonus or share payment, so it isn’t counted twice.</p>
+        ${recs.map(r => `<label class="check"><input type="checkbox" data-yearly-skip="${esc(r.id)}" ${Y.skip[r.id] ? '' : 'checked'}> ${esc(r.name)}, ${money(r.amount)} ${esc((FREQS[r.freq] || '').toLowerCase())}</label>`).join('')}`
+        : '<p class="muted small">Add your paychecks as bills and paychecks above to count them here.</p>'}
+      <h4>Bonus</h4>
+      <div class="form-grid four">
+        ${box('bonus.amount', 'Each year, before tax', Y.bonus.amount, 'e.g. 10,000')}
+        <label class="field"><span>Paid in</span><select data-yearly="bonus.month">${MONTHS.map((m, i) => `<option value="${i + 1}" ${i + 1 === (Number(Y.bonus.month) || 12) ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+        ${R.ahead.map(a => box(`bonus.byYear.${a.year}`, `In ${a.year}`, Y.bonus.byYear?.[a.year], Y.bonus.amount ?? '')).join('')}
+      </div>
+      <p class="muted small">Counted for ${esc(ownerName)}, with ${pct(rate, 1)} tax taken off (the rate on Shares).</p>
+      <h4>Spending</h4>
+      <div class="form-grid four">${box('spending', 'Money out each year', Y.spending, Math.round(base), `Blank uses the last 12 months (${m0(base)}), up ${infl}% a year`)}</div>
+    </div>
+  </section>`;
+}
+
+/* Beside Cash flow's forecast while expected share payments are counted in it (the switch on Shares). */
+function shareForecastNote() {
+  if (!state.shares?.cash?.inForecast) return '';
+  return `<p class="notice small share-fc-note">Expected share payments from awards you hold are counted here, after tax (<a href="#/shares">Shares</a>). ${SHARE_TWICE_NOTE}</p>`;
+}
+
 /* ================= Balance sheet =================
    An eMoney-style net worth statement: every account in a column for its owner (you, your spouse, joint, a revocable
    trust) with a total, grouped the way an advisor would read it, assets then liabilities, then net worth. Out of estate
@@ -7034,6 +7368,343 @@ VIEWS.balance = p => {
   ${bsTable(outA, owners, { simple, totalLabel: 'Total out of estate' })}
   <p class="muted small bs-note">Owners outside your estate: children, irrevocable trusts, charities and donor-advised funds, and anyone else. Change who’s who in <a href="#/data">Settings › Household</a>.</p>`;
 };
+
+/* ================= Shares: what work share awards could pay, the next three years =================
+   The numbers come from 24-shares.js. Nothing here is counted in net worth, retirement or goals: these are payments
+   that may come, and the page says so. */
+const SHARE_NOT_GUARANTEED = 'Not guaranteed. Payments depend on the company’s results and on staying employed; future awards may not come.';
+const SHARE_TWICE_NOTE = 'If share payments are already set up as repeating money in, turn those off or delete them, or they’ll count twice.';
+const SHARE_COLORS = { yearly: 'var(--c1)', thirds: 'var(--c2)', atEnd: 'var(--c3)' };
+const shareYearsList = ys => (ys.length < 2 ? String(ys[0] ?? '') : `${ys.slice(0, -1).join(', ')} or ${ys[ys.length - 1]}`);
+
+/* A typed box on the Shares page: `path` is a dotted path under state.shares. Returns true, or false for junk, or a message
+   saying why (nothing changes). */
+function setSharePath(path, el) {
+  const keys = path.split('.'), last = keys.pop();
+  let o = state.shares;
+  for (const k of keys) { if (!plainObj(o[k])) o[k] = {}; o = o[k]; }
+  if (el.type === 'checkbox') { o[last] = el.checked; return true; }
+  const raw = String(el.value ?? '').trim();
+  if (path === 'owner') { o[last] = el.value; return true; }
+  if (keys[0] === 'labels') { o[last] = raw.slice(0, 40); return true; }
+  const byYear = keys.includes('byYear');
+  if (raw === '') {
+    if (byYear) { delete o[last]; if (keys[keys.length - 1] !== 'byYear' && !Object.keys(o).length) delete walkPath(state.shares, keys.slice(0, -1))[keys[keys.length - 1]]; }
+    else o[last] = walkPath(defaultShares(), [...keys, last]) ?? null;
+    return true;
+  }
+  const v = parseAmount(raw);
+  if (!Number.isFinite(v)) return false;
+  if (keys[1] === 'payDays') {
+    const day = Math.round(v), most = last === 'march' ? 31 : 30;
+    if (day < 1 || day > most) return false;
+    o[last] = `${last === 'march' ? '03' : '06'}-${pad2(day)}`; return true;
+  }
+  if (keys[1] === 'future') { o[last] = Math.max(0, Math.round(v)); return true; }
+  if (last === 'hopedFrom') {
+    const first = hopedFirst(state.shares, today());
+    if (v < 2000 || v > 2100) return false;
+    if (Math.round(v) < first) return `Hoped-for awards can start in ${first} at the earliest: the years before are the awards you hold.`;
+    o[last] = Math.round(v); return true;
+  }
+  if (last === 'taxRate') { if (v < 0 || v > 100) return false; o[last] = v; return true; }
+  if (last === 'juneInterest') { if (v < 0 || v > 20) return false; o[last] = v; return true; }
+  o[last] = v;
+  return true;
+}
+
+/* "No Beta award for 2026 or 2027." for the gaps behind a drop. */
+function shareGapWords(causes, gaps) {
+  const out = [];
+  for (const kind of SHARE_KINDS) {
+    const known = causes.filter(c => c.kind === kind && gaps.some(g => g.known && g.year === c.year && g.kind === kind)).map(c => c.year);
+    const chosen = causes.filter(c => c.kind === kind && !known.includes(c.year)).map(c => c.year);
+    if (known.length) out.push(`No ${shareLabel(kind)} award for ${shareYearsList(known)}.`);
+    if (chosen.length) out.push(`You’ve set no ${shareLabel(kind)} award for ${shareYearsList(chosen)}.`);
+  }
+  return out;
+}
+
+VIEWS.shares = p => {
+  const S = state.shares, now = today(), tab = ['ahead', 'awards', 'past', 'earnings'].includes(p.t) ? p.t : 'ahead';
+  const head = pageHead('Shares', 'What your work share awards could pay, year by year.', '<button class="btn primary" data-act="add-share-award">Add an award</button>')
+    + `<p class="share-warn">${SHARE_NOT_GUARANTEED}</p>`
+    + tabs('t', tab, [['ahead', 'Next three years'], ['awards', 'Awards'], ['past', 'Past payments'], ['earnings', 'What each share earns']]);
+  if (tab !== 'ahead') return head + shareTabBody(tab, S, now);
+  if (!S.awards.length) return head + emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares. Then type what you think each share will earn, and Ọrọ̀ works out what could come in each year.', '<button class="btn primary" data-act="add-share-award">Add an award</button>') + shareGuessesPanel(S, now);
+  return head + shareAheadBody(S, now, p.y === '6' ? 6 : 3) + shareGuessesPanel(S, now) + shareHowItWorks(S);
+};
+
+function shareAheadBody(S, now, span) {
+  const win = shareWindow(S, now), rate = shareTaxRate(S, yearOfISO(now)), hoped = S.guess.hoped !== false;
+  const years = Array.from({ length: span }, (_, i) => win[0] + i);
+  const Y = Object.fromEntries([win[0] - 1, ...years].map(y => [y, shareYear(y, S, now, rate)]));
+  const drops = shareDrops(S, now, rate), gaps = shareGaps(S, now), m0 = n => money(n, { cents: false });
+  const card = y => {
+    const c = Y[y], change = round2(c.net - Y[y - 1].net), drop = drops.find(d => d.year === y);
+    return `<article class="kpi share-year${drop ? ' dip' : ''}">
+      <span class="kpi-label">${y}</span>
+      <span class="kpi-value num">${m0(c.net)}</span>
+      <span class="share-sub muted">after tax, ${m0(c.total)} before</span>
+      <dl class="share-split"><div><dt>From awards you hold</dt><dd class="num">${m0(c.heldNet)}</dd></div>${hoped ? `<div><dt>If awards continue</dt><dd class="num">${m0(c.hopedNet)}</dd></div>` : ''}</dl>
+      <p class="share-change">${Math.abs(change) < 0.5 ? `Same as ${y - 1}` : `${m0(Math.abs(change))} ${change < 0 ? 'less' : 'more'} than ${y - 1}`}</p>
+      ${drop ? shareGapWords(drop.causes, gaps).map(w => `<p class="share-gap">${esc(w)}</p>`).join('') : ''}
+    </article>`;
+  };
+  const pays = y => sharePayments(S, now, { toYear: y - 1 }).filter(x => x.year === y);
+  const series = SHARE_KINDS.map(k => ({ name: shareLabel(k), values: years.map(y => round2(pays(y).filter(x => !x.hoped && x.kind === k).reduce((a, x) => a + x.amount, 0))), color: SHARE_COLORS[k] }))
+    .filter(s => s.values.some(v => v > 0));
+  if (hoped) series.push({ name: 'If awards continue', values: years.map(y => Y[y].hoped), color: 'var(--c1)', soft: true });
+  const row = (label, f, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th>${years.map(y => `<td class="num">${money(f(Y[y]))}</td>`).join('')}</tr>`;
+  return `<div class="share-years">${win.map(card).join('')}</div>
+  <section class="panel">
+    <header class="panel-head"><h2>Year by year, before tax</h2>${tabs('y', span === 6 ? '6' : '3', [['3', 'Three years'], ['6', 'Six years']])}</header>
+    ${series.length ? chartHost({ type: 'bars', stacked: true, h: 210, label: 'Share payments by year, before tax', labels: years.map(String), series,
+      tip: i => { const c = Y[years[i]]; return `<strong>${years[i]}</strong><br>Before tax ${m0(c.total)}<br>After tax ${m0(c.net)}${hoped && c.hoped ? `<br><span class="muted">If awards continue ${m0(c.hoped)}</span>` : ''}`; } }) : ''}
+    <p class="legend">${series.map(s => `<span><i class="${s.soft ? 'soft' : ''}" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</p>
+    <div class="scroll-table"><table class="ledger compact share-table"><thead><tr><th></th>${years.map(y => `<th class="num">${y}</th>`).join('')}</tr></thead><tbody>
+      ${row('March', c => c.march)}${row('June', c => c.june)}${row('Before tax', c => c.total, 'total')}${row(`Tax (${pct(rate, 1)})`, c => -c.tax)}${row('After tax', c => c.net, 'total')}
+    </tbody></table></div>
+  </section>`;
+}
+
+function shareGuessesPanel(S, now) {
+  const g = S.guess, win = shareWindow(S, now), from = hopedFrom(S, now), rateTaxes = (() => { const t = g.taxRate; g.taxRate = null; const r = shareTaxRate(S, yearOfISO(now)); g.taxRate = t; return r; })();
+  const val = v => (v === null || v === undefined ? '' : esc(String(v)));
+  const box = (path, label, v, ph, help = '', mode = 'decimal') => `<label class="field"><span>${label}</span><input data-share="${path}" inputmode="${mode}" value="${val(v)}" placeholder="${esc(String(ph ?? ''))}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
+  const eps = y => { const e = shareEPS(y, S); return e.quarters && !e.whole ? `${money(e.earned)} earned so far, the rest your guess` : ''; };
+  const hopeYears = [from, from + 1, from + 2];
+  return `<section class="panel share-guesses">
+    <header class="panel-head"><h2>Your guesses</h2><span class="muted small">Change any of these to see what it does</span></header>
+    <div class="form-grid four">
+      ${box('guess.perShare', 'What each share earns in a year', g.perShare, 'e.g. 7', 'Your guess for any year with nothing published')}
+      ${[win[0] - 1, win[0], win[0] + 1].filter(y => !shareEPS(y, S).whole).map(y => box(`guess.byYear.${y}`, `In ${y}, paid in ${y + 1}`, g.byYear?.[y], shareGuess(y, S) || '', eps(y))).join('')}
+    </div>
+    <div class="form-grid four">
+      ${box('guess.taxRate', 'Tax taken off (%)', g.taxRate, (rateTaxes * 100).toFixed(1), 'Blank uses your top rate from Taxes')}
+      ${box('guess.juneInterest', `June add-on to ${esc(shareLabel('thirds'))} (%)`, g.juneInterest, '1')}
+      ${box('guess.payDays.march', 'March payments, around the', +String(g.payDays.march).slice(3), '10', '', 'numeric')}
+      ${box('guess.payDays.june', 'June payments, around the', +String(g.payDays.june).slice(3), '12', '', 'numeric')}
+    </div>
+    <h3>Awards you hope for</h3>
+    <label class="check"><input type="checkbox" data-share="guess.hoped" ${g.hoped !== false ? 'checked' : ''}> Count awards you hope for</label>
+    <p class="muted small">Awards come each December. Set a year to 0 to see what skipping it would do.</p>
+    <div class="scroll-table"><table class="ledger compact share-hope"><thead><tr><th></th>${SHARE_KINDS.map(k => `<th class="num">${esc(shareLabel(k))}</th>`).join('')}</tr></thead><tbody>
+      <tr><th scope="row">Each year</th>${SHARE_KINDS.map(k => `<td class="num"><input data-share="guess.future.default.${k}" inputmode="numeric" value="${val(g.future.default[k])}" placeholder="0" aria-label="${esc(shareLabel(k))} each year"></td>`).join('')}</tr>
+      ${hopeYears.map(y => `<tr><th scope="row">${y}</th>${SHARE_KINDS.map(k => `<td class="num"><input data-share="guess.future.byYear.${y}.${k}" inputmode="numeric" value="${val(g.future.byYear?.[y]?.[k])}" placeholder="${hopedShares(S, null, k)}" aria-label="${esc(shareLabel(k))} in ${y}"></td>`).join('')}</tr>`).join('')}
+    </tbody></table></div>
+    <div class="form-grid four">
+      ${box('guess.hopedFrom', 'Hoped-for awards start in', g.hopedFrom, from, '', 'numeric')}
+      <label class="field"><span>Whose shares</span><select data-share="owner">${members().filter(m => m.id !== 'joint').map(m => `<option value="${esc(m.id)}" ${m.id === S.owner ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+    </div>
+    <h3>Cash flow</h3>
+    <label class="check"><input type="checkbox" data-share="cash.inForecast" ${S.cash?.inForecast ? 'checked' : ''}> Count expected share payments in the 90-day forecast</label>
+    <p class="muted small">Payments from awards you hold, after tax, then show in Cash flow’s forecast, its bill calendar and Check-in. Off to start.</p>
+    ${S.cash?.inForecast ? `<p class="notice small">${SHARE_TWICE_NOTE}</p>` : ''}
+  </section>`;
+}
+
+function shareHowItWorks(S) {
+  return `<details class="panel share-how"><summary><h2>How it works</h2></summary>
+    <p>Awards are given in December and start on January 1. What each share earns in a year is the four quarters’ figures added up; for a year still under way, Ọrọ̀ adds your guess for the quarters not out yet.</p>
+    <ul>
+      <li><strong>${esc(shareLabel('yearly', S))}</strong>: each March for three years, every share is paid what it earned the year before.</li>
+      <li><strong>${esc(shareLabel('thirds', S))}</strong>: a third vests each December 31. Each June, the thirds already vested are paid what a share earned that year, and the third that just vested is paid everything it earned since the award began, plus the June add-on.</li>
+      <li><strong>${esc(shareLabel('atEnd', S))}</strong>: one payment in March after its two years.</li>
+    </ul>
+    <p class="muted small">A year that comes out below zero takes away from the other years in the same payment, but no payment goes below $0. Not worked out here: what happens if you leave or retire, and a weak January to March lowering a June payment.</p>
+  </details>`;
+}
+
+/* ---------- the Awards, Past payments and What each share earns tabs ---------- */
+const shareCount = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const shareSharesText = a => (a.kind === 'thirds' && Array.isArray(a.thirds) && a.thirds.length === 3 ? a.thirds.map(shareCount).join(' · ') : shareCount(a.shares));
+/* The years an award is paid on (what each share earns in them), and which of those have ended with nothing typed. */
+const shareAwardYears = a => { const Y = Math.round(Number(a.start)); return a.kind === 'atEnd' ? [Y, Y + 1] : [Y, Y + 1, Y + 2]; };
+const shareMissingYears = (a, S, now) => shareAwardYears(a).filter(y => y < yearOfISO(now) && S.earnings?.[y] === undefined);
+
+function shareTabBody(tab, S, now) {
+  if (tab === 'awards') return shareAwardsTab(S, now);
+  if (tab === 'past') return sharePastTab(S);
+  return shareEarningsTab(S, now);
+}
+
+function shareAwardsTab(S, now) {
+  const gaps = shareGaps(S, now), m0 = n => money(n, { cents: false });
+  const gapLines = known => SHARE_KINDS.map(k => [k, gaps.filter(g => g.known === known && g.kind === k).map(g => g.year)]).filter(([, ys]) => ys.length);
+  const knownGaps = gapLines(true), hopedGaps = gapLines(false);
+  const names = `<div class="form-grid three share-names">${SHARE_KINDS.map(k => `<label class="field"><span>Name for “${esc(SHARE_DEFAULT_LABELS[k])}”</span><input data-share="labels.${k}" value="${esc(S.labels?.[k] || '')}" placeholder="${esc(SHARE_DEFAULT_LABELS[k])}" maxlength="40" autocomplete="off"></label>`).join('')}</div>
+    <p class="muted small">Give each kind the name you know it by. The names stay on your devices.</p>`;
+  const gapBox = knownGaps.length || hopedGaps.length ? `<div class="notice share-gaps">
+      ${knownGaps.map(([k, ys]) => `<p>No ${esc(shareLabel(k))} award for ${shareYearsList(ys)}.</p>`).join('')}
+      ${hopedGaps.length ? `<p class="muted">You’ve set none for: ${hopedGaps.map(([k, ys]) => `${esc(shareLabel(k))} in ${shareYearsList(ys)}`).join('; ')}.</p>` : ''}
+    </div>` : '';
+  const awards = [...S.awards].sort((a, b) => b.start - a.start || SHARE_KINDS.indexOf(a.kind) - SHARE_KINDS.indexOf(b.kind));
+  const list = awards.length ? `<div class="scroll-table"><table class="ledger compact share-awards"><thead><tr><th>Award</th><th class="num">Shares</th><th class="num">Paid so far (worked out)</th><th class="num">Could still pay</th></tr></thead><tbody>
+    ${awards.map(a => {
+      const pays = awardPayments(a, S), done = pays.filter(x => x.date <= now), left = pays.filter(x => x.date > now), missing = shareMissingYears(a, S, now);
+      return `<tr class="share-award"><th scope="row"><button class="linklike" data-share-award="${esc(a.id)}">${esc(shareLabel(a.kind))}</button><div class="muted small">${a.start == null ? 'Start year missing' : `Starts ${esc(String(a.start))}`}${a.note ? `, ${esc(a.note)}` : ''}</div>
+        ${missing.map(y => `<button class="linklike small share-missing" data-share-eps="${y}">Add what each share earned in ${y}</button>`).join('')}</th>
+        <td class="num">${shareSharesText(a)}</td><td class="num">${m0(sum(done.map(x => x.amount)))}</td><td class="num">${m0(sum(left.map(x => x.amount)))}</td></tr>`;
+    }).join('')}</tbody></table></div>`
+    : emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares.', '<button class="btn primary" data-act="add-share-award">Add an award</button>');
+  return `<section class="panel"><header class="panel-head"><h2>Awards you hold</h2><span class="muted small">Worked out from what each share earns</span></header>${gapBox}${list}</section>
+    <section class="panel"><header class="panel-head"><h2>Names</h2></header>${names}</section>`;
+}
+
+function sharePastTab(S) {
+  const pays = [...S.payments].filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x.date))).sort((a, b) => b.date.localeCompare(a.date));
+  const head = '<div class="actions share-past-acts"><button class="btn" data-act="add-share-payment">Add a payment</button></div>';
+  if (!pays.length) return head + emptyState('No past payments yet', 'Add the share payments you’ve had, from your pay stubs or statements, to see them year by year.', '<button class="btn primary" data-act="add-share-payment">Add a payment</button>');
+  const years = [...new Set(pays.map(x => yearOfISO(x.date)))].sort((a, b) => b - a), asc = [...years].reverse();
+  const tot = (y, k) => round2(sum(pays.filter(x => yearOfISO(x.date) === y && (!k || x.kind === k)).map(x => Number(x.amount) || 0)));
+  const series = SHARE_KINDS.map(k => ({ name: shareLabel(k), values: asc.map(y => tot(y, k)), color: SHARE_COLORS[k] })).filter(x => x.values.some(v => v > 0));
+  return head + `<section class="panel">
+    <header class="panel-head"><h2>Paid each year</h2><span class="muted small share-alltime">All time ${money(sum(pays.map(x => Number(x.amount) || 0)))}</span></header>
+    ${chartHost({ type: 'bars', stacked: true, h: 190, label: 'Share payments by year', labels: asc.map(String), series, tip: i => `<strong>${asc[i]}</strong><br>${money(tot(asc[i]), { cents: false })}` })}
+    <p class="legend">${series.map(x => `<span><i style="background:${x.color}"></i>${esc(x.name)}</span>`).join('')}</p>
+  </section>
+  ${years.map(y => `<section class="panel share-past-year"><header class="panel-head"><h2>${y}</h2><span class="num">${money(tot(y))}</span></header>
+    <div class="scroll-table"><table class="ledger compact"><thead><tr><th>Date</th><th>Kind</th><th class="num">Amount</th></tr></thead><tbody>
+    ${pays.filter(x => yearOfISO(x.date) === y).map(x => `<tr><td class="nowrap"><button class="linklike" data-share-pay="${esc(x.id)}">${dateLabel(x.date)}</button></td><td>${esc(shareLabel(x.kind))}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td class="num">${money(x.amount)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><th scope="row" colspan="2">Total for ${y}</th><td class="num total">${money(tot(y))}</td></tr></tfoot></table></div></section>`).join('')}`;
+}
+
+function shareEarningsTab(S, now) {
+  const win = shareWindow(S, now), starts = [...S.awards.map(a => shareNum(a.start)), ...Object.keys(S.earnings || {}).map(Number)].filter(v => v != null && Number.isFinite(v) && v >= 2000);
+  const first = starts.length ? Math.min(...starts) : win[0] - 1, years = [];
+  for (let y = win[2]; y >= first; y--) years.push(y);
+  const row = y => {
+    const e = S.earnings?.[y], r = shareEPS(y, S), q = Array.isArray(e) ? e : [];
+    const qText = i => (shareNum(q[i]) != null ? money(q[i]) : '–');
+    const cells = plainObj(e) ? '<td class="num muted hide-sm" colspan="4">The whole year</td>' : [0, 1, 2, 3].map(i => `<td class="num hide-sm">${shareNum(q[i]) != null ? money(q[i]) : '<span class="muted">–</span>'}</td>`).join('');
+    const small = plainObj(e) ? 'The whole year' : q.some(x => shareNum(x) != null) ? [0, 1, 2, 3].map(qText).join(', ') : '';
+    const note = r.whole ? '' : r.quarters ? `${money(r.earned)} earned so far, ${money(r.estimated)} estimate` : 'Your guess';
+    return `<tr class="share-eps-row"><th scope="row"><button class="linklike" data-share-eps="${y}">${y}</button>${small ? `<div class="muted small sm-only">${small}</div>` : ''}</th>${cells}<td class="num"><strong>${money(r.value)}</strong>${note ? `<div class="muted small">${note}</div>` : ''}</td></tr>`;
+  };
+  return `<section class="panel"><header class="panel-head"><h2>What each share earns</h2><span class="muted small">Tap a year to type its figures</span></header>
+    <p class="muted small">Each quarter’s figure, or one for the whole year. Where nothing is typed, Ọrọ̀ uses your guess on Next three years.</p>
+    <div class="scroll-table"><table class="ledger compact share-eps"><thead><tr><th>Year</th><th class="num hide-sm">Jan–Mar</th><th class="num hide-sm">Apr–Jun</th><th class="num hide-sm">Jul–Sep</th><th class="num hide-sm">Oct–Dec</th><th class="num">For the year</th></tr></thead>
+    <tbody>${years.map(row).join('')}</tbody></table></div>
+  </section>
+  <section class="panel"><header class="panel-head"><h2>Share count changed?</h2></header>
+    <p class="muted small">If the company splits or combines shares, change every award and every figure at once.</p>
+    <button class="btn" data-act="share-count">Share count changed</button></section>`;
+}
+
+/* ---------- windows ---------- */
+const shareKindOptions = cur => SHARE_KINDS.map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(shareLabel(k))}</option>`).join('');
+const shareWhole = raw => { const v = parseAmount(String(raw ?? '').trim()); return Number.isFinite(v) && v === Math.round(v) ? v : NaN; };
+
+function shareAwardModal(id) {
+  const a = id ? state.shares.awards.find(x => x.id === id) : null;
+  const v = a || { kind: 'yearly', start: new Date().getFullYear() + 1, shares: '', thirds: null, note: '' };
+  const t = Array.isArray(v.thirds) && v.thirds.length === 3 ? v.thirds : splitThirds(v.shares);
+  let edited = !!a && Array.isArray(a.thirds) && JSON.stringify(a.thirds) !== JSON.stringify(splitThirds(a.shares));
+  openModal({
+    title: a ? `${shareLabel(a.kind)} ${a.start}` : 'Add an award',
+    body: `<form id="f" class="form-grid">
+      <label class="field"><span>Kind</span><select name="kind">${shareKindOptions(v.kind)}</select></label>
+      <label class="field"><span>The year it starts</span><input name="start" inputmode="numeric" value="${esc(v.start)}" autocomplete="off"><small class="muted">Awarded in December, starting January 1</small></label>
+      <label class="field"><span>Shares</span><input name="shares" inputmode="numeric" value="${esc(v.shares)}" autocomplete="off"></label>
+      <fieldset class="field wide share-thirds"><legend>The three parts (one vests each year)</legend><div class="share-thirds-row">
+        ${[0, 1, 2].map(i => `<label><input name="third${i}" inputmode="numeric" value="${esc(String(t[i] ?? ''))}" aria-label="Part ${i + 1}"></label>`).join('')}</div></fieldset>
+      <label class="field wide"><span>Note</span><input name="note" value="${esc(v.note || '')}" placeholder="Optional" autocomplete="off"></label>
+    </form>`,
+    actions: `${a ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${a ? 'Save' : 'Add award'}</button>`,
+  });
+  const f = $('#f'), kind = f.elements.kind, parts = [0, 1, 2].map(i => f.elements[`third${i}`]);
+  const showParts = () => { $('.share-thirds', f).hidden = kind.value !== 'thirds'; };
+  kind.onchange = showParts; showParts();
+  f.elements.shares.addEventListener('input', () => { if (edited) return; const n = shareWhole(f.elements.shares.value); if (Number.isFinite(n) && n > 0) splitThirds(n).forEach((x, i) => { parts[i].value = x; }); });
+  parts.forEach(p => p.addEventListener('input', () => { edited = true; }));
+  $('#save').onclick = () => {
+    const d = formData(f), start = shareWhole(d.start), shares = shareWhole(d.shares);
+    if (!(start >= 2000 && start <= 2100)) return toast('Type the year it starts, like 2026.');
+    if (!(shares > 0)) return toast('Type how many shares, as a whole number above 0.');
+    let thirds = null;
+    if (d.kind === 'thirds') {
+      thirds = [0, 1, 2].map(i => shareWhole(d[`third${i}`]));
+      if (thirds.some(x => !(x >= 0))) return toast('Type each part as a whole number.');
+      const total = thirds.reduce((x, y) => x + y, 0);
+      if (total !== shares) return toast(`The three parts add up to ${shareCount(total)}, not ${shareCount(shares)}.`);
+    }
+    const rec = { kind: d.kind, start, shares, thirds, note: d.note.trim().slice(0, 120) };
+    if (a) Object.assign(a, rec); else state.shares.awards.push({ id: uid(), ...rec });
+    closeModal(); commit();
+  };
+  if (a) $('#del').onclick = () => { state.shares.awards = state.shares.awards.filter(x => x.id !== a.id); closeModal(); commit(); toast('Award deleted.', { label: 'Undo', fn: undo }); };
+}
+
+function sharePaymentModal(id) {
+  const x = id ? state.shares.payments.find(p => p.id === id) : null;
+  const v = x || { date: today(), kind: 'yearly', amount: '', note: '' };
+  openModal({
+    title: x ? `${shareLabel(x.kind)}, ${dateLabel(x.date)}` : 'Add a past payment',
+    body: `<form id="f" class="form-grid">
+      <label class="field"><span>Date paid</span><input type="date" name="date" value="${esc(v.date)}"></label>
+      <label class="field"><span>Kind</span><select name="kind">${shareKindOptions(v.kind)}</select></label>
+      <label class="field"><span>Amount before tax</span><input name="amount" inputmode="decimal" value="${esc(v.amount)}" autocomplete="off"></label>
+      <label class="field"><span>Note</span><input name="note" value="${esc(v.note || '')}" placeholder="Optional" autocomplete="off"></label>
+    </form>`,
+    actions: `${x ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${x ? 'Save' : 'Add payment'}</button>`,
+  });
+  $('#save').onclick = () => {
+    const d = formData($('#f')), amt = parseAmount(d.amount);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return toast('Pick the date it was paid.');
+    if (!(Number.isFinite(amt) && amt > 0)) return toast('Type the amount, above $0.');
+    const rec = { date: d.date, kind: d.kind, amount: round2(amt), note: d.note.trim().slice(0, 120) };
+    if (x) Object.assign(x, rec); else state.shares.payments.push({ id: uid(), ...rec });
+    closeModal(); commit();
+  };
+  if (x) $('#del').onclick = () => { state.shares.payments = state.shares.payments.filter(p => p.id !== x.id); closeModal(); commit(); toast('Payment deleted.', { label: 'Undo', fn: undo }); };
+}
+
+function shareEarningsModal(year) {
+  year = Math.round(Number(year));
+  const e = state.shares.earnings?.[year], whole = plainObj(e), q = Array.isArray(e) ? e : [];
+  const val = n => (shareNum(n) == null ? '' : esc(String(n)));
+  openModal({
+    title: `What each share earned in ${year}`,
+    body: `<form id="f" class="form-grid">
+      <label class="field wide"><span>Type it as</span><select name="how"><option value="q" ${whole ? '' : 'selected'}>Each quarter</option><option value="year" ${whole ? 'selected' : ''}>The whole year</option></select></label>
+      ${['Jan–Mar', 'Apr–Jun', 'Jul–Sep', 'Oct–Dec'].map((l, i) => `<label class="field eps-q"><span>${l}</span><input name="q${i + 1}" inputmode="decimal" value="${val(q[i])}" autocomplete="off"></label>`).join('')}
+      <label class="field wide eps-y"><span>For the year</span><input name="year" inputmode="decimal" value="${whole ? val(e.year) : ''}" autocomplete="off"></label>
+      <p class="muted small wide">Leave a quarter blank until it’s out; Ọrọ̀ uses your guess for it.</p>
+    </form>`,
+    actions: '<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">Save</button>',
+  });
+  const f = $('#f'), sync = () => { const y = f.elements.how.value === 'year'; $$('.eps-q', f).forEach(el => { el.hidden = y; }); $('.eps-y', f).hidden = !y; };
+  f.elements.how.onchange = sync; sync();
+  $('#save').onclick = () => {
+    const d = formData(f), read = raw => { const t = String(raw ?? '').trim(); if (t === '') return null; const v = parseAmount(t); return Number.isFinite(v) ? v : NaN; };
+    let next;
+    if (d.how === 'year') { const v = read(d.year); if (Number.isNaN(v)) return toast('Type a number, like 7 or 7.50.'); next = v == null ? undefined : { year: v }; }
+    else { const qs = [1, 2, 3, 4].map(i => read(d[`q${i}`])); if (qs.some(Number.isNaN)) return toast('Type a number, like 1.75.'); next = qs.every(v => v == null) ? undefined : qs; }
+    if (next === undefined) delete state.shares.earnings[year]; else state.shares.earnings[year] = next;
+    closeModal(); commit();
+  };
+}
+
+function shareCountModal() {
+  const fmt = n => String(Math.round(n * 10000) / 10000);
+  const say = m => (!Number.isFinite(m) ? 'Type how many new shares each old one became, like 3, or 1/2 if two became one.'
+    : m >= 1 ? `Every award’s shares ×${fmt(m)}; what each share earns ÷${fmt(m)}. What could be paid stays the same.`
+      : `Every award’s shares ÷${fmt(1 / m)}; what each share earns ×${fmt(1 / m)}. What could be paid stays the same.`);
+  openModal({
+    title: 'Share count changed',
+    body: `<form id="f" class="form-grid"><label class="field wide"><span>Each old share became</span><input name="mult" inputmode="decimal" placeholder="e.g. 3" autocomplete="off"></label>
+      <p class="wide small" id="mult-say">${esc(say(NaN))}</p></form>`,
+    actions: '<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">Change them</button>',
+  });
+  const inp = $('#f').elements.mult; inp.addEventListener('input', () => { $('#mult-say').textContent = say(parseMultiplier(inp.value)); });
+  $('#save').onclick = () => {
+    const m = parseMultiplier(inp.value);
+    if (!Number.isFinite(m) || m === 1) return toast('Type how many new shares each old one became, like 3.');
+    applyShareCount(state.shares, m); closeModal(); commit();
+    toast('Share counts changed.', { label: 'Undo', fn: undo });
+  };
+}
 
 /* ================= Reports ================= */
 const PERIODS = [['m', 'This month'], ['lm', 'Last month'], ['ytd', 'This year'], ['12m', 'Last 12 months'], ['ly', 'Last year'], ['custom', 'Custom']];
@@ -7522,7 +8193,7 @@ VIEWS.data = () => {
 
   <section class="panel">
     <header class="panel-head"><h2>Keyboard shortcuts</h2></header>
-    <dl class="shortcuts">${[['⌘K', 'Search or jump anywhere'], ['N', 'New transaction'], ['I', 'Import'], ['/', 'Search transactions'], ['G then O, T, B, C, A, I, P, R, L, X, M, S', 'Go to a page'], ['⇧P', 'Hide or show amounts'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['?', 'Show shortcuts']].map(([k, l]) => `<div><dt><kbd>${k}</kbd></dt><dd>${l}</dd></div>`).join('')}</dl>
+    <dl class="shortcuts">${[['⌘K', 'Search or jump anywhere'], ['N', 'New transaction'], ['I', 'Import'], ['/', 'Search transactions'], ['G then O, T, B, C, A, I, P, R, L, X, M, S, H', 'Go to a page'], ['⇧P', 'Hide or show amounts'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['?', 'Show shortcuts']].map(([k, l]) => `<div><dt><kbd>${k}</kbd></dt><dd>${l}</dd></div>`).join('')}</dl>
   </section>
 
   <section class="panel">
@@ -8615,7 +9286,7 @@ function openPalette() {
   PAL.sel = 0; paint(); inp.focus();
 }
 function showShortcuts() {
-  openModal({ title: 'Keyboard shortcuts', body: `<dl class="shortcuts">${[['⌘K', 'Search or jump anywhere'], ['T', 'Talk: change things by saying them'], ['N', 'New transaction'], ['I', 'Import'], ['/', 'Search transactions'], ['G, O', 'Overview'], ['G, T', 'Transactions'], ['G, B', 'Budget'], ['G, C', 'Cash flow'], ['G, A', 'Accounts'], ['G, I', 'Investments'], ['G, P', 'Property'], ['G, R', 'Reports'], ['G, L', 'Planning'], ['G, X', 'Taxes'], ['G, M', 'Monthly review'], ['G, S', 'Settings'], ['⇧P', 'Hide or show amounts'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['← →', 'Move through a Money date']].map(([k, l]) => `<div><dt><kbd>${k}</kbd></dt><dd>${l}</dd></div>`).join('')}</dl>` });
+  openModal({ title: 'Keyboard shortcuts', body: `<dl class="shortcuts">${[['⌘K', 'Search or jump anywhere'], ['T', 'Talk: change things by saying them'], ['N', 'New transaction'], ['I', 'Import'], ['/', 'Search transactions'], ['G, O', 'Overview'], ['G, T', 'Transactions'], ['G, B', 'Budget'], ['G, C', 'Cash flow'], ['G, A', 'Accounts'], ['G, I', 'Investments'], ['G, P', 'Property'], ['G, R', 'Reports'], ['G, L', 'Planning'], ['G, H', 'Shares'], ['G, X', 'Taxes'], ['G, M', 'Monthly review'], ['G, S', 'Settings'], ['⇧P', 'Hide or show amounts'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['← →', 'Move through a Money date']].map(([k, l]) => `<div><dt><kbd>${k}</kbd></dt><dd>${l}</dd></div>`).join('')}</dl>` });
 }
 function setMode(m) { UI.mode = m; try { localStorage.setItem('keel.mode', m); } catch (e) { /* ignore */ } render(); }
 
@@ -8666,6 +9337,9 @@ const ACTIONS = {
   'add-cat': () => catModal(),
   'add-rule': () => ruleModal(),
   'add-goal': () => goalModal(),
+  'add-share-award': () => shareAwardModal(),
+  'add-share-payment': () => sharePaymentModal(),
+  'share-count': () => shareCountModal(),
   'palette': () => openPalette(),
   'more-pages': () => morePagesSheet(),
   'loan-detail': el => loanModal(el.dataset.id),
@@ -8987,9 +9661,12 @@ document.addEventListener('click', e => {
   if (d.editCat) return catModal(d.editCat);
   if (d.editRule) return ruleModal(d.editRule);
   if (d.editGoal) return goalModal(d.editGoal);
+  if (d.shareAward) return shareAwardModal(d.shareAward);
+  if (d.sharePay) return sharePaymentModal(d.sharePay);
+  if (d.shareEps) return shareEarningsModal(d.shareEps);
   if (d.addRep) { const r = detectRepeating()[+d.addRep]; if (r) recModal(null, { name: r.payee, amount: -r.monthly, freq: 'monthly', nextDate: nextOccurrence(r.lastDate, 'monthly'), categoryId: r.categoryId }); return; }
   if (d.more) return setParam('limit', d.more);
-  if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); if (UI.lens === id) UI.lens = ''; commit(); return; }
+  if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); if (UI.lens === id) UI.lens = ''; fixShareOwner(state); commit(); return; }
   if (d.restore) {
     (async () => {
       const b = (await listBackups()).find(x => x.name === d.restore); if (!b) return;
@@ -9046,6 +9723,9 @@ document.addEventListener('change', e => {
     else { const raw = el.value.trim(); state.plan[k] = raw === '' ? null : parseAmount(raw); if (state.plan[k] != null && !isFinite(state.plan[k])) state.plan[k] = null; }
     commit({ silent: true }); setTimeout(render, 0); return;
   }
+  if (d.yearly) { if (!setYearlyPath(d.yearly, el)) toast('Type a number, like 10,000.'); else commit({ silent: true }); setTimeout(render, 0); return; }
+  if (d.yearlySkip) { if (el.checked) delete state.yearly.skip[d.yearlySkip]; else state.yearly.skip[d.yearlySkip] = true; commit({ silent: true }); setTimeout(render, 0); return; }
+  if (d.share) { const r = setSharePath(d.share, el); if (r !== true) toast(typeof r === 'string' ? r : 'Type a number, like 7 or 7.50.'); else commit({ silent: true }); setTimeout(render, 0); return; }
   if (d.taxint) { const v = parseAmount(el.value || ''); ((state.tax[d.taxint] = state.tax[d.taxint] || {})[d.year] = state.tax[d.taxint][d.year] || {}).interest = isFinite(v) ? round2(v) : null; commit({ silent: true }); setTimeout(render, 0); return; }
   if (d.taxh || d.taxp || d.taxa) {   // Taxes › What you keep after tax: filing, each person's pay, other income, actual taxes
     const H = ((state.tax.household = state.tax.household || {})[d.year] = state.tax.household[d.year] || {});
@@ -9073,7 +9753,7 @@ document.addEventListener('input', e => {
 
 /* ---------- keyboard ---------- */
 let _gPending = 0;
-const GO_KEYS = { o: 'overview', t: 'transactions', b: 'budget', c: 'cashflow', a: 'accounts', i: 'investments', p: 'property', r: 'reports', l: 'planning', x: 'taxes', m: 'review', s: 'data' };
+const GO_KEYS = { o: 'overview', t: 'transactions', b: 'budget', c: 'cashflow', a: 'accounts', i: 'investments', p: 'property', r: 'reports', l: 'planning', x: 'taxes', m: 'review', s: 'data', h: 'shares' };
 document.addEventListener('keydown', e => {
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   const mod = e.metaKey || e.ctrlKey;
@@ -9085,7 +9765,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape') return mdAction('close');
   }
   if (e.key === 'Escape' && $('#modal')) { closeModal(); return; }
-  if (e.key === 'Enter' && (e.target.matches?.('.budget-input') || e.target.matches?.('[data-setting]') || e.target.matches?.('[data-plan]'))) { e.target.blur(); return; }
+  if (e.key === 'Enter' && (e.target.matches?.('.budget-input') || e.target.matches?.('[data-setting]') || e.target.matches?.('[data-plan]') || e.target.matches?.('[data-share]') || e.target.matches?.('[data-yearly]'))) { e.target.blur(); return; }
   if (typing || $('#modal') || $('#present')) return;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (mod || e.altKey) return;
@@ -9711,12 +10391,15 @@ function opLabel(o, target) {
   if (o.path[0] === 'reviews' && /^y\d{4}$/.test(o.path[1] || o.k || '')) return `Our year ${(o.path[1] || o.k).slice(1)}: what you wrote down`;
   if (o.path[0] === 'tax' && o.path[1] === 'whatif') return `taxes: What if… for ${o.path[2] || 'the year'}`;
   if (o.path[0] === 'tax' && o.path[1] === 'payInfo') return 'taxes: how often someone is paid, a birth year or what an HSA covers';
+  if (o.path[0] === 'shares' && o.path[1] !== 'awards' && o.path[1] !== 'payments') return { guess: 'shares: your guesses', labels: 'shares: the names you gave them', owner: 'shares: whose they are', earnings: `shares: what each share earned${o.path[2] ? ` in ${o.path[2]}` : ''}`, cash: 'shares: the forecast switch' }[o.path[1]] || 'shares';
+  if (o.path[0] === 'yearly') return 'cash flow: year by year';
   const v = o.v || (o.op === 'del' ? null : undefined);
-  const where = { transactions: 'transaction', accounts: 'account', categories: 'category', goals: 'goal', holdings: 'holding', recurring: 'recurring item', rules: 'rule', paystubs: 'pay stub' }[o.path[0]] || o.path.join(' › ');
+  const where = o.path[0] === 'shares' ? (o.path[1] === 'awards' ? 'share award' : 'share payment') : { transactions: 'transaction', accounts: 'account', categories: 'category', goals: 'goal', holdings: 'holding', recurring: 'recurring item', rules: 'rule', paystubs: 'pay stub' }[o.path[0]] || o.path.join(' › ');
   if (o.op === 'put' || o.op === 'del') {
     const list = walkPath(target, o.path);
     const item = (Array.isArray(list) ? list.find(x => x.id === o.id) : null) || v || {};   // name it as it stands where it was kept
-    const name = (o.path[0] === 'paystubs' && item.date ? stubName(item) : '') || item.payee || item.name || item.text || item.symbol || o.id;   // "Acme, Nov 20"
+    const share = o.path[0] === 'shares' && item.kind ? (o.path[1] === 'awards' ? `${shareLabel(item.kind)} ${item.start}` : `${shareLabel(item.kind)}, ${dateLabel(item.date)}`) : '';
+    const name = share || (o.path[0] === 'paystubs' && item.date ? stubName(item) : '') || item.payee || item.name || item.text || item.symbol || o.id;   // "Acme, Nov 20"
     return `${where} “${name}”`;
   }
   return o.path.join(' › ');
@@ -9812,6 +10495,8 @@ async function syncLoad() {
     if (SYNC.rec) for (const copy of [SYNC.rec.base, SYNC.rec.sentSnap]) {   // match what migrate() does, so it isn't counted as a change
       tidyPayees(copy);
       if (copy && !Array.isArray(copy.paystubs)) copy.paystubs = [];   // a copy from before pay stubs: a stub added here is then sent as one item
+      if (copy && !copy.shares) copy.shares = defaultShares();   // a copy from before shares: an award added here goes as one item
+      if (copy && !copy.yearly) copy.yearly = defaultYearly();
     }
   } catch (e) { SYNC.rec = null; }
 }

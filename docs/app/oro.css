@@ -1897,3 +1897,51 @@ p.stub-from { margin: 0; }
 .md-callouts .md-fig em { font-style: normal; color: var(--muted); font-size: 14px; text-align: left; }
 .md-month span { white-space: nowrap; }
 @media (max-width: 760px) { .md-callouts { grid-template-columns: minmax(0, 1fr); gap: 10px; } .md-callouts .md-fig { flex-direction: column; align-items: flex-start; } }
+
+/* ---------- Shares (57-shares.js) ---------- */
+.share-warn { margin: -4px 0 14px; font-size: 13.5px; color: var(--muted); max-width: 70ch; }
+.share-years { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
+.kpi.share-year { display: flex; flex-direction: column; gap: 2px; }
+.share-year .kpi-value { overflow-wrap: anywhere; }
+.share-sub { font-size: 12.5px; }
+.share-split { margin: 8px 0 2px; display: grid; gap: 2px; font-size: 13px; }
+.share-split div { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.share-split dt { color: var(--muted); }
+.share-split dd { margin: 0; }
+.share-change, .share-gap { margin: 6px 0 0; font-size: 13px; }
+.share-gap { margin-top: 2px; }
+.share-year.dip { border-left: 3px solid var(--warn); }
+.share-year.dip .share-change { font-weight: 600; }
+.share-guesses .form-grid { align-items: start; }
+.chart-host .bar.soft, .legend i.soft { opacity: .42; }
+.share-table th, .share-hope th { white-space: nowrap; }
+.share-hope td { width: 30%; }
+.share-hope input { width: 100%; max-width: 7em; min-width: 3.6em; text-align: right; }
+.share-guesses h3 { margin: 6px 0 4px; }
+.share-how summary { cursor: pointer; }
+.share-how summary h2 { display: inline; font-size: inherit; }
+.share-thirds { border: 0; padding: 0; margin: 0; min-width: 0; }
+.share-thirds legend { font-size: 13px; color: var(--muted); margin-bottom: 4px; padding: 0; }
+.share-thirds-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.share-thirds-row input { width: 100%; }
+.share-missing { display: block; margin-top: 2px; text-align: left; color: var(--warn); }
+.share-gaps p { margin: 2px 0; }
+.share-past-acts { margin: 0 0 14px; }
+.share-eps td .small { white-space: nowrap; }
+.share-eps .sm-only { display: none; }
+@media (max-width: 640px) { .share-eps .sm-only { display: block; white-space: nowrap; } .share-awards .muted.small { white-space: nowrap; } }
+@media (max-width: 640px) { .share-years { grid-template-columns: 1fr; gap: 10px; } }
+
+/* ---------- Cash flow › Year by year (56-yearly.js) ---------- */
+.yearly-table th[scope=row] { white-space: nowrap; }
+.yearly-table tr.sub th, .yearly-table tr.sub td { font-size: 12.5px; color: var(--muted); }
+.yearly-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 12px 0 4px; }
+.yearly-settings { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 10px; }
+.yearly-settings-head { margin: 0 0 6px; }
+.yearly-settings h4 { margin: 14px 0 4px; font-size: 13.5px; }
+.yearly-settings .check { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
+.yearly-panel .share-gap { margin: 8px 0 0; }
+.yearly-panel .sm-note { display: none; }
+@media (max-width: 640px) { .yearly-panel .sm-note { display: block; margin: 4px 0; } }
+.cal-ev.share-ev { text-decoration: none; }
+.cal-ev.share-ev:hover { text-decoration: none; filter: brightness(.97); }
