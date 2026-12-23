@@ -400,6 +400,8 @@ document.addEventListener('change', e => {
     else { const raw = el.value.trim(); state.plan[k] = raw === '' ? null : parseAmount(raw); if (state.plan[k] != null && !isFinite(state.plan[k])) state.plan[k] = null; }
     commit({ silent: true }); setTimeout(render, 0); return;
   }
+  if (d.yearly) { if (!setYearlyPath(d.yearly, el)) toast('Type a number, like 10,000.'); else commit({ silent: true }); setTimeout(render, 0); return; }
+  if (d.yearlySkip) { if (el.checked) delete state.yearly.skip[d.yearlySkip]; else state.yearly.skip[d.yearlySkip] = true; commit({ silent: true }); setTimeout(render, 0); return; }
   if (d.share) { if (!setSharePath(d.share, el)) toast('Type a number, like 7 or 7.50.'); else commit({ silent: true }); setTimeout(render, 0); return; }
   if (d.taxint) { const v = parseAmount(el.value || ''); ((state.tax[d.taxint] = state.tax[d.taxint] || {})[d.year] = state.tax[d.taxint][d.year] || {}).interest = isFinite(v) ? round2(v) : null; commit({ silent: true }); setTimeout(render, 0); return; }
   if (d.taxh || d.taxp || d.taxa) {   // Taxes › What you keep after tax: filing, each person's pay, other income, actual taxes
@@ -440,7 +442,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape') return mdAction('close');
   }
   if (e.key === 'Escape' && $('#modal')) { closeModal(); return; }
-  if (e.key === 'Enter' && (e.target.matches?.('.budget-input') || e.target.matches?.('[data-setting]') || e.target.matches?.('[data-plan]') || e.target.matches?.('[data-share]'))) { e.target.blur(); return; }
+  if (e.key === 'Enter' && (e.target.matches?.('.budget-input') || e.target.matches?.('[data-setting]') || e.target.matches?.('[data-plan]') || e.target.matches?.('[data-share]') || e.target.matches?.('[data-yearly]'))) { e.target.blur(); return; }
   if (typing || $('#modal') || $('#present')) return;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (mod || e.altKey) return;
