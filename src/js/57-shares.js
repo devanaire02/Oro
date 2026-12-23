@@ -119,6 +119,9 @@ function shareGuessesPanel(S, now) {
       ${box('guess.hopedFrom', 'Hoped-for awards start in', g.hopedFrom, from, '', 'numeric')}
       <label class="field"><span>Whose shares</span><select data-share="owner">${members().filter(m => m.id !== 'joint').map(m => `<option value="${esc(m.id)}" ${m.id === S.owner ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
     </div>
+    <h3>Cash flow</h3>
+    <label class="check"><input type="checkbox" data-share="cash.inForecast" ${S.cash?.inForecast ? 'checked' : ''}> Count expected share payments in the 90-day forecast</label>
+    <p class="muted small">Payments from awards you hold, after tax, then show in Cash flow’s forecast, its bill calendar and Check-in. Off to start.</p>
   </section>`;
 }
 

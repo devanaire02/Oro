@@ -255,6 +255,7 @@ function forecast(days = 90, useLens = false) {
     const startBal = round2(sum(forecastAccounts(useLens).map(accountValue)));
     const events = [];
     for (const r of state.recurring) if (!useLens || recurringInLens(r)) for (const d of occurrences(r, addDays(start, 1), end)) events.push({ date: d, amount: Number(r.amount) || 0, name: r.name, id: r.id });
+    events.push(...shareCashEvents(addDays(start, 1), end, useLens));   // only when switched on, on Shares
     events.sort((a, b) => a.date.localeCompare(b.date));
     const series = []; let bal = startBal, i = 0, low = { y: startBal, x: start };
     for (let k = 0; k <= days; k++) {
@@ -269,6 +270,7 @@ function forecast(days = 90, useLens = false) {
 function upcoming(days = 14, useLens = false) {
   const from = today(), to = addDays(from, days), out = [];
   for (const r of state.recurring) if (!useLens || recurringInLens(r)) for (const d of occurrences(r, from, to)) out.push({ date: d, name: r.name, amount: Number(r.amount) || 0, id: r.id });
+  for (const e of shareCashEvents(from, to, useLens)) out.push({ date: e.date, name: e.name, amount: e.amount, id: e.id, share: true });
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 

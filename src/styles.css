@@ -1943,3 +1943,5 @@ p.stub-from { margin: 0; }
 .yearly-panel .share-gap { margin: 8px 0 0; }
 .yearly-panel .sm-note { display: none; }
 @media (max-width: 640px) { .yearly-panel .sm-note { display: block; margin: 4px 0; } }
+.cal-ev.share-ev { text-decoration: none; }
+.cal-ev.share-ev:hover { text-decoration: none; filter: brightness(.97); }

@@ -127,3 +127,13 @@ function shareTaxRate(S = state.shares, year = new Date().getFullYear()) {
   try { top = taxEstimate(Math.min(year, new Date().getFullYear())).top.all; } catch (e) { /* no tax figures yet */ }
   return Number.isFinite(top) && top > 0 ? top : BONUS_FED_WH + IL_RATE + 0.0765;
 }
+
+/* Expected payments from awards held, after tax, for the 90-day forecast, coming up and the bill calendar. Nothing
+   unless the switch on Shares is on; under the whose-money menu, only when the shares' owner is in it. */
+function shareCashEvents(from, to, useLens = false) {
+  const S = state.shares;
+  if (!S?.cash?.inForecast || (useLens && !inLens(S.owner))) return [];
+  return (S.awards || []).flatMap(a => awardPayments(a, S)).filter(p => p.date >= from && p.date <= to && p.amount > 0)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map(p => ({ date: p.date, amount: round2(p.amount * (1 - shareTaxRate(S, p.year))), name: `${shareLabel(p.kind, S)} (estimate)`, id: `share-${p.awardId}-${p.date}`, share: true }));
+}
