@@ -134,5 +134,192 @@ function shareHowItWorks(S) {
   </details>`;
 }
 
-/* The Awards, Past payments and What each share earns tabs. */
-function shareTabBody(tab, S, now) { return `<p class="muted">${tab === 'awards' ? 'Your awards' : tab === 'past' ? 'Past payments' : 'What each share earns'} will show here.</p>`; }
+/* ---------- the Awards, Past payments and What each share earns tabs ---------- */
+const shareCount = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const shareSharesText = a => (a.kind === 'thirds' && Array.isArray(a.thirds) && a.thirds.length === 3 ? a.thirds.map(shareCount).join(' · ') : shareCount(a.shares));
+/* The years an award is paid on (what each share earns in them), and which of those have ended with nothing typed. */
+const shareAwardYears = a => { const Y = Math.round(Number(a.start)); return a.kind === 'atEnd' ? [Y, Y + 1] : [Y, Y + 1, Y + 2]; };
+const shareMissingYears = (a, S, now) => shareAwardYears(a).filter(y => y < yearOfISO(now) && S.earnings?.[y] === undefined);
+
+function shareTabBody(tab, S, now) {
+  if (tab === 'awards') return shareAwardsTab(S, now);
+  if (tab === 'past') return sharePastTab(S);
+  return shareEarningsTab(S, now);
+}
+
+function shareAwardsTab(S, now) {
+  const gaps = shareGaps(S, now), m0 = n => money(n, { cents: false });
+  const gapLines = known => SHARE_KINDS.map(k => [k, gaps.filter(g => g.known === known && g.kind === k).map(g => g.year)]).filter(([, ys]) => ys.length);
+  const knownGaps = gapLines(true), hopedGaps = gapLines(false);
+  const names = `<div class="form-grid three share-names">${SHARE_KINDS.map(k => `<label class="field"><span>Name for “${esc(SHARE_DEFAULT_LABELS[k])}”</span><input data-share="labels.${k}" value="${esc(S.labels?.[k] || '')}" placeholder="${esc(SHARE_DEFAULT_LABELS[k])}" maxlength="40" autocomplete="off"></label>`).join('')}</div>
+    <p class="muted small">Give each kind the name you know it by. The names stay on your devices.</p>`;
+  const gapBox = knownGaps.length || hopedGaps.length ? `<div class="notice share-gaps">
+      ${knownGaps.map(([k, ys]) => `<p>No ${esc(shareLabel(k))} award for ${shareYearsList(ys)}.</p>`).join('')}
+      ${hopedGaps.length ? `<p class="muted">You’ve set none for: ${hopedGaps.map(([k, ys]) => `${esc(shareLabel(k))} in ${shareYearsList(ys)}`).join('; ')}.</p>` : ''}
+    </div>` : '';
+  const awards = [...S.awards].sort((a, b) => b.start - a.start || SHARE_KINDS.indexOf(a.kind) - SHARE_KINDS.indexOf(b.kind));
+  const list = awards.length ? `<div class="scroll-table"><table class="ledger compact share-awards"><thead><tr><th>Award</th><th class="num">Shares</th><th class="num">Paid so far (worked out)</th><th class="num">Could still pay</th></tr></thead><tbody>
+    ${awards.map(a => {
+      const pays = awardPayments(a, S), done = pays.filter(x => x.date <= now), left = pays.filter(x => x.date > now), missing = shareMissingYears(a, S, now);
+      return `<tr class="share-award"><th scope="row"><button class="linklike" data-share-award="${esc(a.id)}">${esc(shareLabel(a.kind))}</button><div class="muted small">Starts ${a.start}${a.note ? `, ${esc(a.note)}` : ''}</div>
+        ${missing.map(y => `<button class="linklike small share-missing" data-share-eps="${y}">Add what each share earned in ${y}</button>`).join('')}</th>
+        <td class="num">${shareSharesText(a)}</td><td class="num">${m0(sum(done.map(x => x.amount)))}</td><td class="num">${m0(sum(left.map(x => x.amount)))}</td></tr>`;
+    }).join('')}</tbody></table></div>`
+    : emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares.', '<button class="btn primary" data-act="add-share-award">Add an award</button>');
+  return `<section class="panel"><header class="panel-head"><h2>Awards you hold</h2><span class="muted small">Worked out from what each share earns</span></header>${gapBox}${list}</section>
+    <section class="panel"><header class="panel-head"><h2>Names</h2></header>${names}</section>`;
+}
+
+function sharePastTab(S) {
+  const pays = [...S.payments].filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x.date))).sort((a, b) => b.date.localeCompare(a.date));
+  const head = '<div class="actions share-past-acts"><button class="btn" data-act="add-share-payment">Add a payment</button></div>';
+  if (!pays.length) return head + emptyState('No past payments yet', 'Add the share payments you’ve had, from your pay stubs or statements, to see them year by year.', '<button class="btn primary" data-act="add-share-payment">Add a payment</button>');
+  const years = [...new Set(pays.map(x => yearOfISO(x.date)))].sort((a, b) => b - a), asc = [...years].reverse();
+  const tot = (y, k) => round2(sum(pays.filter(x => yearOfISO(x.date) === y && (!k || x.kind === k)).map(x => Number(x.amount) || 0)));
+  const series = SHARE_KINDS.map(k => ({ name: shareLabel(k), values: asc.map(y => tot(y, k)), color: SHARE_COLORS[k] })).filter(x => x.values.some(v => v > 0));
+  return head + `<section class="panel">
+    <header class="panel-head"><h2>Paid each year</h2><span class="muted small share-alltime">All time ${money(sum(pays.map(x => Number(x.amount) || 0)))}</span></header>
+    ${chartHost({ type: 'bars', stacked: true, h: 190, label: 'Share payments by year', labels: asc.map(String), series, tip: i => `<strong>${asc[i]}</strong><br>${money(tot(asc[i]), { cents: false })}` })}
+    <p class="legend">${series.map(x => `<span><i style="background:${x.color}"></i>${esc(x.name)}</span>`).join('')}</p>
+  </section>
+  ${years.map(y => `<section class="panel share-past-year"><header class="panel-head"><h2>${y}</h2><span class="num">${money(tot(y))}</span></header>
+    <div class="scroll-table"><table class="ledger compact"><thead><tr><th>Date</th><th>Kind</th><th class="num">Amount</th></tr></thead><tbody>
+    ${pays.filter(x => yearOfISO(x.date) === y).map(x => `<tr><td class="nowrap"><button class="linklike" data-share-pay="${esc(x.id)}">${dateLabel(x.date)}</button></td><td>${esc(shareLabel(x.kind))}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td class="num">${money(x.amount)}</td></tr>`).join('')}
+    </tbody><tfoot><tr><th scope="row" colspan="2">Total for ${y}</th><td class="num total">${money(tot(y))}</td></tr></tfoot></table></div></section>`).join('')}`;
+}
+
+function shareEarningsTab(S, now) {
+  const win = shareWindow(S, now), starts = [...S.awards.map(a => Number(a.start)), ...Object.keys(S.earnings || {}).map(Number)].filter(Number.isFinite);
+  const first = starts.length ? Math.min(...starts) : win[0] - 1, years = [];
+  for (let y = win[2]; y >= first; y--) years.push(y);
+  const row = y => {
+    const e = S.earnings?.[y], r = shareEPS(y, S), q = Array.isArray(e) ? e : [];
+    const qText = i => (shareNum(q[i]) != null ? money(q[i]) : '–');
+    const cells = plainObj(e) ? '<td class="num muted hide-sm" colspan="4">The whole year</td>' : [0, 1, 2, 3].map(i => `<td class="num hide-sm">${shareNum(q[i]) != null ? money(q[i]) : '<span class="muted">–</span>'}</td>`).join('');
+    const small = plainObj(e) ? 'The whole year' : q.some(x => shareNum(x) != null) ? [0, 1, 2, 3].map(qText).join(', ') : '';
+    const note = r.whole ? '' : r.quarters ? `${money(r.earned)} earned so far, ${money(r.estimated)} estimate` : 'Your guess';
+    return `<tr class="share-eps-row"><th scope="row"><button class="linklike" data-share-eps="${y}">${y}</button>${small ? `<div class="muted small sm-only">${small}</div>` : ''}</th>${cells}<td class="num"><strong>${money(r.value)}</strong>${note ? `<div class="muted small">${note}</div>` : ''}</td></tr>`;
+  };
+  return `<section class="panel"><header class="panel-head"><h2>What each share earns</h2><span class="muted small">Tap a year to type its figures</span></header>
+    <p class="muted small">Each quarter’s figure, or one for the whole year. Where nothing is typed, Ọrọ̀ uses your guess on Next three years.</p>
+    <div class="scroll-table"><table class="ledger compact share-eps"><thead><tr><th>Year</th><th class="num hide-sm">Jan–Mar</th><th class="num hide-sm">Apr–Jun</th><th class="num hide-sm">Jul–Sep</th><th class="num hide-sm">Oct–Dec</th><th class="num">For the year</th></tr></thead>
+    <tbody>${years.map(row).join('')}</tbody></table></div>
+  </section>
+  <section class="panel"><header class="panel-head"><h2>Share count changed?</h2></header>
+    <p class="muted small">If the company splits or combines shares, change every award and every figure at once.</p>
+    <button class="btn" data-act="share-count">Share count changed</button></section>`;
+}
+
+/* ---------- windows ---------- */
+const shareKindOptions = cur => SHARE_KINDS.map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(shareLabel(k))}</option>`).join('');
+const shareWhole = raw => { const v = parseAmount(String(raw ?? '').trim()); return Number.isFinite(v) && v === Math.round(v) ? v : NaN; };
+
+function shareAwardModal(id) {
+  const a = id ? state.shares.awards.find(x => x.id === id) : null;
+  const v = a || { kind: 'yearly', start: new Date().getFullYear() + 1, shares: '', thirds: null, note: '' };
+  const t = Array.isArray(v.thirds) && v.thirds.length === 3 ? v.thirds : splitThirds(v.shares);
+  let edited = !!a && Array.isArray(a.thirds) && JSON.stringify(a.thirds) !== JSON.stringify(splitThirds(a.shares));
+  openModal({
+    title: a ? `${shareLabel(a.kind)} ${a.start}` : 'Add an award',
+    body: `<form id="f" class="form-grid">
+      <label class="field"><span>Kind</span><select name="kind">${shareKindOptions(v.kind)}</select></label>
+      <label class="field"><span>The year it starts</span><input name="start" inputmode="numeric" value="${esc(v.start)}" autocomplete="off"><small class="muted">Awarded in December, starting January 1</small></label>
+      <label class="field"><span>Shares</span><input name="shares" inputmode="numeric" value="${esc(v.shares)}" autocomplete="off"></label>
+      <fieldset class="field wide share-thirds"><legend>The three parts (one vests each year)</legend><div class="share-thirds-row">
+        ${[0, 1, 2].map(i => `<label><input name="third${i}" inputmode="numeric" value="${esc(String(t[i] ?? ''))}" aria-label="Part ${i + 1}"></label>`).join('')}</div></fieldset>
+      <label class="field wide"><span>Note</span><input name="note" value="${esc(v.note || '')}" placeholder="Optional" autocomplete="off"></label>
+    </form>`,
+    actions: `${a ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${a ? 'Save' : 'Add award'}</button>`,
+  });
+  const f = $('#f'), kind = f.elements.kind, parts = [0, 1, 2].map(i => f.elements[`third${i}`]);
+  const showParts = () => { $('.share-thirds', f).hidden = kind.value !== 'thirds'; };
+  kind.onchange = showParts; showParts();
+  f.elements.shares.addEventListener('input', () => { if (edited) return; const n = shareWhole(f.elements.shares.value); if (Number.isFinite(n) && n > 0) splitThirds(n).forEach((x, i) => { parts[i].value = x; }); });
+  parts.forEach(p => p.addEventListener('input', () => { edited = true; }));
+  $('#save').onclick = () => {
+    const d = formData(f), start = shareWhole(d.start), shares = shareWhole(d.shares);
+    if (!(start >= 2000 && start <= 2100)) return toast('Type the year it starts, like 2026.');
+    if (!(shares > 0)) return toast('Type how many shares, as a whole number above 0.');
+    let thirds = null;
+    if (d.kind === 'thirds') {
+      thirds = [0, 1, 2].map(i => shareWhole(d[`third${i}`]));
+      if (thirds.some(x => !(x >= 0))) return toast('Type each part as a whole number.');
+      const total = thirds.reduce((x, y) => x + y, 0);
+      if (total !== shares) return toast(`The three parts add up to ${shareCount(total)}, not ${shareCount(shares)}.`);
+    }
+    const rec = { kind: d.kind, start, shares, thirds, note: d.note.trim().slice(0, 120) };
+    if (a) Object.assign(a, rec); else state.shares.awards.push({ id: uid(), ...rec });
+    closeModal(); commit();
+  };
+  if (a) $('#del').onclick = () => { state.shares.awards = state.shares.awards.filter(x => x.id !== a.id); closeModal(); commit(); toast('Award deleted.', { label: 'Undo', fn: undo }); };
+}
+
+function sharePaymentModal(id) {
+  const x = id ? state.shares.payments.find(p => p.id === id) : null;
+  const v = x || { date: today(), kind: 'yearly', amount: '', note: '' };
+  openModal({
+    title: x ? `${shareLabel(x.kind)}, ${dateLabel(x.date)}` : 'Add a past payment',
+    body: `<form id="f" class="form-grid">
+      <label class="field"><span>Date paid</span><input type="date" name="date" value="${esc(v.date)}"></label>
+      <label class="field"><span>Kind</span><select name="kind">${shareKindOptions(v.kind)}</select></label>
+      <label class="field"><span>Amount before tax</span><input name="amount" inputmode="decimal" value="${esc(v.amount)}" autocomplete="off"></label>
+      <label class="field"><span>Note</span><input name="note" value="${esc(v.note || '')}" placeholder="Optional" autocomplete="off"></label>
+    </form>`,
+    actions: `${x ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${x ? 'Save' : 'Add payment'}</button>`,
+  });
+  $('#save').onclick = () => {
+    const d = formData($('#f')), amt = parseAmount(d.amount);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return toast('Pick the date it was paid.');
+    if (!(Number.isFinite(amt) && amt > 0)) return toast('Type the amount, above $0.');
+    const rec = { date: d.date, kind: d.kind, amount: round2(amt), note: d.note.trim().slice(0, 120) };
+    if (x) Object.assign(x, rec); else state.shares.payments.push({ id: uid(), ...rec });
+    closeModal(); commit();
+  };
+  if (x) $('#del').onclick = () => { state.shares.payments = state.shares.payments.filter(p => p.id !== x.id); closeModal(); commit(); toast('Payment deleted.', { label: 'Undo', fn: undo }); };
+}
+
+function shareEarningsModal(year) {
+  year = Math.round(Number(year));
+  const e = state.shares.earnings?.[year], whole = plainObj(e), q = Array.isArray(e) ? e : [];
+  const val = n => (shareNum(n) == null ? '' : esc(String(n)));
+  openModal({
+    title: `What each share earned in ${year}`,
+    body: `<form id="f" class="form-grid">
+      <label class="field wide"><span>Type it as</span><select name="how"><option value="q" ${whole ? '' : 'selected'}>Each quarter</option><option value="year" ${whole ? 'selected' : ''}>The whole year</option></select></label>
+      ${['Jan–Mar', 'Apr–Jun', 'Jul–Sep', 'Oct–Dec'].map((l, i) => `<label class="field eps-q"><span>${l}</span><input name="q${i + 1}" inputmode="decimal" value="${val(q[i])}" autocomplete="off"></label>`).join('')}
+      <label class="field wide eps-y"><span>For the year</span><input name="year" inputmode="decimal" value="${whole ? val(e.year) : ''}" autocomplete="off"></label>
+      <p class="muted small wide">Leave a quarter blank until it’s out; Ọrọ̀ uses your guess for it.</p>
+    </form>`,
+    actions: '<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">Save</button>',
+  });
+  const f = $('#f'), sync = () => { const y = f.elements.how.value === 'year'; $$('.eps-q', f).forEach(el => { el.hidden = y; }); $('.eps-y', f).hidden = !y; };
+  f.elements.how.onchange = sync; sync();
+  $('#save').onclick = () => {
+    const d = formData(f), read = raw => { const t = String(raw ?? '').trim(); if (t === '') return null; const v = parseAmount(t); return Number.isFinite(v) ? v : NaN; };
+    let next;
+    if (d.how === 'year') { const v = read(d.year); if (Number.isNaN(v)) return toast('Type a number, like 7 or 7.50.'); next = v == null ? undefined : { year: v }; }
+    else { const qs = [1, 2, 3, 4].map(i => read(d[`q${i}`])); if (qs.some(Number.isNaN)) return toast('Type a number, like 1.75.'); next = qs.every(v => v == null) ? undefined : qs; }
+    if (next === undefined) delete state.shares.earnings[year]; else state.shares.earnings[year] = next;
+    closeModal(); commit();
+  };
+}
+
+function shareCountModal() {
+  const fmt = n => String(Math.round(n * 10000) / 10000);
+  const say = m => (!Number.isFinite(m) ? 'Type how many new shares each old one became, like 3, or 1/2 if two became one.'
+    : m >= 1 ? `Every award’s shares ×${fmt(m)}; what each share earns ÷${fmt(m)}. What could be paid stays the same.`
+      : `Every award’s shares ÷${fmt(1 / m)}; what each share earns ×${fmt(1 / m)}. What could be paid stays the same.`);
+  openModal({
+    title: 'Share count changed',
+    body: `<form id="f" class="form-grid"><label class="field wide"><span>Each old share became</span><input name="mult" inputmode="decimal" placeholder="e.g. 3" autocomplete="off"></label>
+      <p class="wide small" id="mult-say">${esc(say(NaN))}</p></form>`,
+    actions: '<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">Change them</button>',
+  });
+  const inp = $('#f').elements.mult; inp.addEventListener('input', () => { $('#mult-say').textContent = say(parseMultiplier(inp.value)); });
+  $('#save').onclick = () => {
+    const m = parseMultiplier(inp.value);
+    if (!Number.isFinite(m) || m === 1) return toast('Type how many new shares each old one became, like 3.');
+    applyShareCount(state.shares, m); closeModal(); commit();
+    toast('Share counts changed.', { label: 'Undo', fn: undo });
+  };
+}

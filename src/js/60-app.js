@@ -14,6 +14,9 @@ const ACTIONS = {
   'add-cat': () => catModal(),
   'add-rule': () => ruleModal(),
   'add-goal': () => goalModal(),
+  'add-share-award': () => shareAwardModal(),
+  'add-share-payment': () => sharePaymentModal(),
+  'share-count': () => shareCountModal(),
   'palette': () => openPalette(),
   'more-pages': () => morePagesSheet(),
   'loan-detail': el => loanModal(el.dataset.id),
@@ -335,6 +338,9 @@ document.addEventListener('click', e => {
   if (d.editCat) return catModal(d.editCat);
   if (d.editRule) return ruleModal(d.editRule);
   if (d.editGoal) return goalModal(d.editGoal);
+  if (d.shareAward) return shareAwardModal(d.shareAward);
+  if (d.sharePay) return sharePaymentModal(d.sharePay);
+  if (d.shareEps) return shareEarningsModal(d.shareEps);
   if (d.addRep) { const r = detectRepeating()[+d.addRep]; if (r) recModal(null, { name: r.payee, amount: -r.monthly, freq: 'monthly', nextDate: nextOccurrence(r.lastDate, 'monthly'), categoryId: r.categoryId }); return; }
   if (d.more) return setParam('limit', d.more);
   if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); if (UI.lens === id) UI.lens = ''; commit(); return; }
