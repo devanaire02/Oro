@@ -2,10 +2,12 @@
    The numbers come from 24-shares.js. Nothing here is counted in net worth, retirement or goals: these are payments
    that may come, and the page says so. */
 const SHARE_NOT_GUARANTEED = 'Not guaranteed. Payments depend on the company’s results and on staying employed; future awards may not come.';
+const SHARE_TWICE_NOTE = 'If share payments are already set up as repeating money in, turn those off or delete them, or they’ll count twice.';
 const SHARE_COLORS = { yearly: 'var(--c1)', thirds: 'var(--c2)', atEnd: 'var(--c3)' };
 const shareYearsList = ys => (ys.length < 2 ? String(ys[0] ?? '') : `${ys.slice(0, -1).join(', ')} or ${ys[ys.length - 1]}`);
 
-/* A typed box on the Shares page: `path` is a dotted path under state.shares. Returns false for junk (nothing changes). */
+/* A typed box on the Shares page: `path` is a dotted path under state.shares. Returns true, or false for junk, or a message
+   saying why (nothing changes). */
 function setSharePath(path, el) {
   const keys = path.split('.'), last = keys.pop();
   let o = state.shares;
@@ -28,7 +30,12 @@ function setSharePath(path, el) {
     o[last] = `${last === 'march' ? '03' : '06'}-${pad2(day)}`; return true;
   }
   if (keys[1] === 'future') { o[last] = Math.max(0, Math.round(v)); return true; }
-  if (last === 'hopedFrom') { if (v < 2000 || v > 2100) return false; o[last] = Math.round(v); return true; }
+  if (last === 'hopedFrom') {
+    const first = hopedFirst(state.shares, today());
+    if (v < 2000 || v > 2100) return false;
+    if (Math.round(v) < first) return `Hoped-for awards can start in ${first} at the earliest: the years before are the awards you hold.`;
+    o[last] = Math.round(v); return true;
+  }
   if (last === 'taxRate') { if (v < 0 || v > 100) return false; o[last] = v; return true; }
   if (last === 'juneInterest') { if (v < 0 || v > 20) return false; o[last] = v; return true; }
   o[last] = v;
@@ -100,7 +107,7 @@ function shareGuessesPanel(S, now) {
     <header class="panel-head"><h2>Your guesses</h2><span class="muted small">Change any of these to see what it does</span></header>
     <div class="form-grid four">
       ${box('guess.perShare', 'What each share earns in a year', g.perShare, 'e.g. 7', 'Your guess for any year with nothing published')}
-      ${win.map(y => box(`guess.byYear.${y}`, `In ${y}`, g.byYear?.[y], shareGuess(y, S) || '', eps(y))).join('')}
+      ${[win[0] - 1, win[0], win[0] + 1].filter(y => !shareEPS(y, S).whole).map(y => box(`guess.byYear.${y}`, `In ${y}, paid in ${y + 1}`, g.byYear?.[y], shareGuess(y, S) || '', eps(y))).join('')}
     </div>
     <div class="form-grid four">
       ${box('guess.taxRate', 'Tax taken off (%)', g.taxRate, (rateTaxes * 100).toFixed(1), 'Blank uses your top rate from Taxes')}
@@ -122,6 +129,7 @@ function shareGuessesPanel(S, now) {
     <h3>Cash flow</h3>
     <label class="check"><input type="checkbox" data-share="cash.inForecast" ${S.cash?.inForecast ? 'checked' : ''}> Count expected share payments in the 90-day forecast</label>
     <p class="muted small">Payments from awards you hold, after tax, then show in Cash flow’s forecast, its bill calendar and Check-in. Off to start.</p>
+    ${S.cash?.inForecast ? `<p class="notice small">${SHARE_TWICE_NOTE}</p>` : ''}
   </section>`;
 }
 
@@ -164,7 +172,7 @@ function shareAwardsTab(S, now) {
   const list = awards.length ? `<div class="scroll-table"><table class="ledger compact share-awards"><thead><tr><th>Award</th><th class="num">Shares</th><th class="num">Paid so far (worked out)</th><th class="num">Could still pay</th></tr></thead><tbody>
     ${awards.map(a => {
       const pays = awardPayments(a, S), done = pays.filter(x => x.date <= now), left = pays.filter(x => x.date > now), missing = shareMissingYears(a, S, now);
-      return `<tr class="share-award"><th scope="row"><button class="linklike" data-share-award="${esc(a.id)}">${esc(shareLabel(a.kind))}</button><div class="muted small">Starts ${a.start}${a.note ? `, ${esc(a.note)}` : ''}</div>
+      return `<tr class="share-award"><th scope="row"><button class="linklike" data-share-award="${esc(a.id)}">${esc(shareLabel(a.kind))}</button><div class="muted small">${a.start == null ? 'Start year missing' : `Starts ${esc(String(a.start))}`}${a.note ? `, ${esc(a.note)}` : ''}</div>
         ${missing.map(y => `<button class="linklike small share-missing" data-share-eps="${y}">Add what each share earned in ${y}</button>`).join('')}</th>
         <td class="num">${shareSharesText(a)}</td><td class="num">${m0(sum(done.map(x => x.amount)))}</td><td class="num">${m0(sum(left.map(x => x.amount)))}</td></tr>`;
     }).join('')}</tbody></table></div>`
@@ -192,7 +200,7 @@ function sharePastTab(S) {
 }
 
 function shareEarningsTab(S, now) {
-  const win = shareWindow(S, now), starts = [...S.awards.map(a => Number(a.start)), ...Object.keys(S.earnings || {}).map(Number)].filter(Number.isFinite);
+  const win = shareWindow(S, now), starts = [...S.awards.map(a => shareNum(a.start)), ...Object.keys(S.earnings || {}).map(Number)].filter(v => v != null && Number.isFinite(v) && v >= 2000);
   const first = starts.length ? Math.min(...starts) : win[0] - 1, years = [];
   for (let y = win[2]; y >= first; y--) years.push(y);
   const row = y => {

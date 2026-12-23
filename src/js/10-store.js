@@ -78,10 +78,25 @@ const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const wholeItems = list => (Array.isArray(list) ? list : []).filter((x, i, all) => plainObj(x) && typeof x.id === 'string' && x.id && all.findIndex(y => plainObj(y) && y.id === x.id) === i);
 const objOr = v => (plainObj(v) ? v : {});
 /* A saved shares or year-by-year object with any part missing gets that part back; what it has is kept. */
+/* A stored award's year and share counts are numbers (a damaged or hand-edited file can hold text). */
+function shareAwardNumbers(a) {
+  const num = v => (v === null || v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+  const out = { ...a, start: num(a.start) == null ? null : Math.round(num(a.start)), shares: num(a.shares) ?? 0 };
+  if ('thirds' in a) out.thirds = Array.isArray(a.thirds) ? a.thirds.map(t => num(t) ?? 0) : null;
+  return out;
+}
+/* The shares belong to someone in the household: if not (the person was deleted, or the household's people have their own
+   ids), the first adult, else Joint. */
+function fixShareOwner(s) {
+  const ms = s.settings?.members || [];
+  if (ms.some(m => m.id === s.shares?.owner && m.id !== 'joint')) return;
+  const adult = ms.find(m => m.id !== 'joint' && (!m.role || m.role === 'adult'));
+  s.shares.owner = adult ? adult.id : 'joint';
+}
 function migrateShares(v) {
   const d = defaultShares(), x = objOr(v), g = objOr(x.guess), f = objOr(g.future);
   return {
-    ...d, ...x, labels: { ...d.labels, ...objOr(x.labels) }, awards: wholeItems(x.awards), payments: wholeItems(x.payments), earnings: objOr(x.earnings), cash: { ...d.cash, ...objOr(x.cash) },
+    ...d, ...x, labels: { ...d.labels, ...objOr(x.labels) }, awards: wholeItems(x.awards).map(shareAwardNumbers), payments: wholeItems(x.payments), earnings: objOr(x.earnings), cash: { ...d.cash, ...objOr(x.cash) },
     guess: { ...d.guess, ...g, byYear: objOr(g.byYear), payDays: { ...d.guess.payDays, ...objOr(g.payDays) }, future: { ...d.guess.future, ...f, default: { ...d.guess.future.default, ...objOr(f.default) }, byYear: objOr(f.byYear) } },
   };
 }
@@ -132,7 +147,7 @@ function migrate(s) {
     }
     s.version = 2;
   }
-  s.shares = migrateShares(s.shares); s.yearly = migrateYearly(s.yearly);
+  s.shares = migrateShares(s.shares); fixShareOwner(s); s.yearly = migrateYearly(s.yearly);
   tidyPayees(s);
   return s;
 }

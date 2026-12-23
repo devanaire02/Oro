@@ -43,6 +43,9 @@ function yearByYear(now = today()) {
   const win = shareWindow(state.shares, now);
   const years = [...new Set(state.transactions.map(t => yearOfISO(t.date)).filter(y => Number.isFinite(y) && y < win[0]))].sort((a, b) => a - b);
   const ahead = win.map(y => yearAhead(y, now)), drops = [];
-  for (let i = 1; i < ahead.length; i++) { const change = round2(ahead[i].left - ahead[i - 1].left); if (change < 0) drops.push({ year: ahead[i].year, change }); }
+  for (let i = 1; i < ahead.length; i++) {   // a drop: less money coming in than the year before (not spending growing with inflation)
+    const change = round2(ahead[i].left - ahead[i - 1].left);
+    if (round2(ahead[i].moneyIn - ahead[i - 1].moneyIn) < 0 && change < 0) drops.push({ year: ahead[i].year, change });
+  }
   return { past: years.map(y => yearPast(y, now)), ahead, drops };
 }

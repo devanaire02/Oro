@@ -27,7 +27,7 @@ function shareEPS(year, S) {
   return { value: guess, earned: 0, quarters: 0, estimated: guess, whole: false };
 }
 function awardPayments(a, S) {
-  const Y = Math.round(Number(a.start)), out = [], g = S.guess || {}, pd = { march: '03-10', june: '06-12', ...(g.payDays || {}) }, N = Number(a.shares) || 0;
+  const Y = shareNum(a.start) == null ? NaN : Math.round(Number(a.start)), out = [], g = S.guess || {}, pd = { march: '03-10', june: '06-12', ...(g.payDays || {}) }, N = Number(a.shares) || 0;
   if (!Number.isFinite(Y)) return out;
   const E = y => shareEPS(y, S).value;
   const pay = (year, month, amt) => out.push({ date: `${year}-${pd[month]}`, year, month, kind: a.kind, awardId: a.id, hoped: !!a.hoped, amount: round2(Math.max(0, amt)) });
@@ -46,8 +46,9 @@ function awardPayments(a, S) {
   return out;
 }
 /* The newest award year typed (an award told about counts, even before it starts); every year up to it is known. */
-function knownThrough(S) { const ys = (S.awards || []).map(a => Number(a.start)).filter(Number.isFinite); return ys.length ? Math.max(...ys) : null; }
-function hopedFrom(S, now) { const typed = shareNum(S.guess?.hopedFrom); if (typed != null) return Math.round(typed); const kt = knownThrough(S); return Math.max(kt == null ? -Infinity : kt + 1, yearOfISO(now) + 1); }
+function knownThrough(S) { const ys = (S.awards || []).map(a => shareNum(a.start)).filter(v => v != null); return ys.length ? Math.max(...ys) : null; }
+function hopedFirst(S, now) { const kt = knownThrough(S); return Math.max(kt == null ? -Infinity : kt + 1, yearOfISO(now) + 1); }   // never a year whose awards are already known
+function hopedFrom(S, now) { const first = hopedFirst(S, now), typed = shareNum(S.guess?.hopedFrom); return typed != null ? Math.max(first, Math.round(typed)) : first; }
 function hopedShares(S, year, kind) { const f = S.guess?.future || {}; return Math.max(0, Math.round(shareNum(f.byYear?.[year]?.[kind]) ?? shareNum(f.default?.[kind]) ?? 0)); }
 function hopedAwards(S, now, toYear) {
   if (S.guess?.hoped === false) return [];
@@ -83,7 +84,7 @@ function shareGaps(S, now) {
   const kt = knownThrough(S), awards = S.awards || [], out = [];
   const gets = SHARE_KINDS.filter(k => hopedShares(S, null, k) > 0 || (kt != null && awards.some(a => a.kind === k && a.start >= kt - 2 && a.start <= kt)));
   if (kt != null) {
-    const first = Math.max(kt - 2, Math.min(...awards.map(a => Number(a.start)).filter(Number.isFinite)));
+    const first = Math.max(kt - 2, Math.min(...awards.map(a => shareNum(a.start)).filter(v => v != null)));
     for (let y = first; y <= kt; y++) for (const k of gets) if (!awards.some(a => a.kind === k && Number(a.start) === y)) out.push({ year: y, kind: k, known: true });
   }
   if (S.guess?.hoped !== false) { const from = hopedFrom(S, now); for (let y = from; y <= from + 2; y++) for (const k of gets) if (!hopedShares(S, y, k)) out.push({ year: y, kind: k, known: false }); }
@@ -123,9 +124,11 @@ function applyShareCount(S, m) {
 function shareTaxRate(S = state.shares, year = new Date().getFullYear()) {
   const typed = shareNum(S?.guess?.taxRate);
   if (typed != null) return typed / 100;
-  let top = NaN;
-  try { top = taxEstimate(Math.min(year, new Date().getFullYear())).top.all; } catch (e) { /* no tax figures yet */ }
-  return Number.isFinite(top) && top > 0 ? top : BONUS_FED_WH + IL_RATE + 0.0765;
+  const y0 = Math.min(year, new Date().getFullYear());
+  for (const y of [y0, y0 - 1]) {   // this year's pay on Taxes (typed or from stubs), else last year's; a year with no pay would give Social Security and Medicare alone
+    try { const e = taxEstimate(y); if (e.H?.entered && e.top.all > 0) return e.top.all; } catch (e) { /* no tax figures yet */ }
+  }
+  return BONUS_FED_WH + IL_RATE + 0.0765;
 }
 
 /* Expected payments from awards held, after tax, for the 90-day forecast, coming up and the bill calendar. Nothing

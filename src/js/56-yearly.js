@@ -78,5 +78,5 @@ function yearByYearPanel() {
 /* Beside Cash flow's forecast while expected share payments are counted in it (the switch on Shares). */
 function shareForecastNote() {
   if (!state.shares?.cash?.inForecast) return '';
-  return `<p class="notice small share-fc-note">Expected share payments from awards you hold are counted here, after tax (<a href="#/shares">Shares</a>). If share payments are already set up as repeating money in, turn those off or delete them, or they’ll count twice.</p>`;
+  return `<p class="notice small share-fc-note">Expected share payments from awards you hold are counted here, after tax (<a href="#/shares">Shares</a>). ${SHARE_TWICE_NOTE}</p>`;
 }

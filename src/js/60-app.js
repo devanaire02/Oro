@@ -343,7 +343,7 @@ document.addEventListener('click', e => {
   if (d.shareEps) return shareEarningsModal(d.shareEps);
   if (d.addRep) { const r = detectRepeating()[+d.addRep]; if (r) recModal(null, { name: r.payee, amount: -r.monthly, freq: 'monthly', nextDate: nextOccurrence(r.lastDate, 'monthly'), categoryId: r.categoryId }); return; }
   if (d.more) return setParam('limit', d.more);
-  if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); if (UI.lens === id) UI.lens = ''; commit(); return; }
+  if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); if (UI.lens === id) UI.lens = ''; fixShareOwner(state); commit(); return; }
   if (d.restore) {
     (async () => {
       const b = (await listBackups()).find(x => x.name === d.restore); if (!b) return;
@@ -402,7 +402,7 @@ document.addEventListener('change', e => {
   }
   if (d.yearly) { if (!setYearlyPath(d.yearly, el)) toast('Type a number, like 10,000.'); else commit({ silent: true }); setTimeout(render, 0); return; }
   if (d.yearlySkip) { if (el.checked) delete state.yearly.skip[d.yearlySkip]; else state.yearly.skip[d.yearlySkip] = true; commit({ silent: true }); setTimeout(render, 0); return; }
-  if (d.share) { if (!setSharePath(d.share, el)) toast('Type a number, like 7 or 7.50.'); else commit({ silent: true }); setTimeout(render, 0); return; }
+  if (d.share) { const r = setSharePath(d.share, el); if (r !== true) toast(typeof r === 'string' ? r : 'Type a number, like 7 or 7.50.'); else commit({ silent: true }); setTimeout(render, 0); return; }
   if (d.taxint) { const v = parseAmount(el.value || ''); ((state.tax[d.taxint] = state.tax[d.taxint] || {})[d.year] = state.tax[d.taxint][d.year] || {}).interest = isFinite(v) ? round2(v) : null; commit({ silent: true }); setTimeout(render, 0); return; }
   if (d.taxh || d.taxp || d.taxa) {   // Taxes › What you keep after tax: filing, each person's pay, other income, actual taxes
     const H = ((state.tax.household = state.tax.household || {})[d.year] = state.tax.household[d.year] || {});
