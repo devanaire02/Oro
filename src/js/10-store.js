@@ -61,6 +61,34 @@ function defaultCategories() {
 function defaultPlan() {
   return { age: null, retireAge: 62, endAge: 95, spending: null, payrollSavings: 0, otherIncome: 0, otherIncomeAge: 67, inflation: 2.5, includePrivate: true, includeRental: true, cma: null, sims: 2000, target: 90, debtExtra: 500, debtMethod: 'avalanche', includeMortgages: false };
 }
+/* Work share awards (24-shares.js, 57-shares.js). Blank guesses and no future awards until they're typed on a device:
+   the figures are the household's own and never ship in the code. */
+function defaultShares() {
+  return {
+    owner: 'you', labels: { yearly: '', thirds: '', atEnd: '' }, awards: [], payments: [], earnings: {},
+    guess: { perShare: null, byYear: {}, taxRate: null, juneInterest: 1, future: { default: { yearly: 0, thirds: 0, atEnd: 0 }, byYear: {} }, hoped: true, hopedFrom: null, payDays: { march: '03-10', june: '06-12' } },
+    cash: { inForecast: false },
+  };
+}
+/* Cash flow › Year by year (24-yearly.js): which layers count, scheduled money in left out, the yearly bonus, a typed spending figure. */
+function defaultYearly() {
+  return { layers: { income: true, bonus: true, held: true, hoped: true, spending: true }, skip: {}, bonus: { amount: null, month: 12, byYear: {} }, spending: null };
+}
+const plainObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const wholeItems = list => (Array.isArray(list) ? list : []).filter((x, i, all) => plainObj(x) && typeof x.id === 'string' && x.id && all.findIndex(y => plainObj(y) && y.id === x.id) === i);
+const objOr = v => (plainObj(v) ? v : {});
+/* A saved shares or year-by-year object with any part missing gets that part back; what it has is kept. */
+function migrateShares(v) {
+  const d = defaultShares(), x = objOr(v), g = objOr(x.guess), f = objOr(g.future);
+  return {
+    ...d, ...x, labels: { ...d.labels, ...objOr(x.labels) }, awards: wholeItems(x.awards), payments: wholeItems(x.payments), earnings: objOr(x.earnings), cash: { ...d.cash, ...objOr(x.cash) },
+    guess: { ...d.guess, ...g, byYear: objOr(g.byYear), payDays: { ...d.guess.payDays, ...objOr(g.payDays) }, future: { ...d.guess.future, ...f, default: { ...d.guess.future.default, ...objOr(f.default) }, byYear: objOr(f.byYear) } },
+  };
+}
+function migrateYearly(v) {
+  const d = defaultYearly(), x = objOr(v), b = objOr(x.bonus);
+  return { ...d, ...x, layers: { ...d.layers, ...objOr(x.layers) }, skip: objOr(x.skip), bonus: { ...d.bonus, ...b, byYear: objOr(b.byYear) } };
+}
 function defaultState() {
   const now = new Date().toISOString();
   return {
@@ -70,6 +98,7 @@ function defaultState() {
     accounts: [], transactions: [], categories: defaultCategories(), rules: [],
     holdings: [], recurring: [], snapshots: {}, reviews: {}, goals: [], plan: defaultPlan(), tax: {}, banks: { items: [], price: null },
     paystubs: [],   // pay stubs typed in or read from a PDF (29-paystubs.js); numbers and row labels only
+    shares: defaultShares(), yearly: defaultYearly(),
   };
 }
 function migrate(s) {
@@ -103,6 +132,7 @@ function migrate(s) {
     }
     s.version = 2;
   }
+  s.shares = migrateShares(s.shares); s.yearly = migrateYearly(s.yearly);
   tidyPayees(s);
   return s;
 }

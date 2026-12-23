@@ -74,12 +74,15 @@ function opLabel(o, target) {
   if (o.path[0] === 'reviews' && /^y\d{4}$/.test(o.path[1] || o.k || '')) return `Our year ${(o.path[1] || o.k).slice(1)}: what you wrote down`;
   if (o.path[0] === 'tax' && o.path[1] === 'whatif') return `taxes: What if… for ${o.path[2] || 'the year'}`;
   if (o.path[0] === 'tax' && o.path[1] === 'payInfo') return 'taxes: how often someone is paid, a birth year or what an HSA covers';
+  if (o.path[0] === 'shares' && o.path[1] !== 'awards' && o.path[1] !== 'payments') return { guess: 'shares: your guesses', labels: 'shares: the names you gave them', owner: 'shares: whose they are', earnings: `shares: what each share earned${o.path[2] ? ` in ${o.path[2]}` : ''}`, cash: 'shares: the forecast switch' }[o.path[1]] || 'shares';
+  if (o.path[0] === 'yearly') return 'cash flow: year by year';
   const v = o.v || (o.op === 'del' ? null : undefined);
-  const where = { transactions: 'transaction', accounts: 'account', categories: 'category', goals: 'goal', holdings: 'holding', recurring: 'recurring item', rules: 'rule', paystubs: 'pay stub' }[o.path[0]] || o.path.join(' › ');
+  const where = o.path[0] === 'shares' ? (o.path[1] === 'awards' ? 'share award' : 'share payment') : { transactions: 'transaction', accounts: 'account', categories: 'category', goals: 'goal', holdings: 'holding', recurring: 'recurring item', rules: 'rule', paystubs: 'pay stub' }[o.path[0]] || o.path.join(' › ');
   if (o.op === 'put' || o.op === 'del') {
     const list = walkPath(target, o.path);
     const item = (Array.isArray(list) ? list.find(x => x.id === o.id) : null) || v || {};   // name it as it stands where it was kept
-    const name = (o.path[0] === 'paystubs' && item.date ? stubName(item) : '') || item.payee || item.name || item.text || item.symbol || o.id;   // "Acme, Nov 20"
+    const share = o.path[0] === 'shares' && item.kind ? (o.path[1] === 'awards' ? `${shareLabel(item.kind)} ${item.start}` : `${shareLabel(item.kind)}, ${dateLabel(item.date)}`) : '';
+    const name = share || (o.path[0] === 'paystubs' && item.date ? stubName(item) : '') || item.payee || item.name || item.text || item.symbol || o.id;   // "Acme, Nov 20"
     return `${where} “${name}”`;
   }
   return o.path.join(' › ');
@@ -175,6 +178,8 @@ async function syncLoad() {
     if (SYNC.rec) for (const copy of [SYNC.rec.base, SYNC.rec.sentSnap]) {   // match what migrate() does, so it isn't counted as a change
       tidyPayees(copy);
       if (copy && !Array.isArray(copy.paystubs)) copy.paystubs = [];   // a copy from before pay stubs: a stub added here is then sent as one item
+      if (copy && !copy.shares) copy.shares = defaultShares();   // a copy from before shares: an award added here goes as one item
+      if (copy && !copy.yearly) copy.yearly = defaultYearly();
     }
   } catch (e) { SYNC.rec = null; }
 }
