@@ -485,7 +485,7 @@ VIEWS.data = () => {
 
   <section class="panel">
     <header class="panel-head"><h2>Keyboard shortcuts</h2></header>
-    <dl class="shortcuts">${[['⌘K', 'Search or jump anywhere'], ['N', 'New transaction'], ['I', 'Import'], ['/', 'Search transactions'], ['G then O, T, B, C, A, I, P, R, L, X, M, S', 'Go to a page'], ['⇧P', 'Hide or show amounts'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['?', 'Show shortcuts']].map(([k, l]) => `<div><dt><kbd>${k}</kbd></dt><dd>${l}</dd></div>`).join('')}</dl>
+    <dl class="shortcuts">${[['⌘K', 'Search or jump anywhere'], ['N', 'New transaction'], ['I', 'Import'], ['/', 'Search transactions'], ['G then O, T, B, C, A, I, P, R, L, X, M, S, H', 'Go to a page'], ['⇧P', 'Hide or show amounts'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['?', 'Show shortcuts']].map(([k, l]) => `<div><dt><kbd>${k}</kbd></dt><dd>${l}</dd></div>`).join('')}</dl>
   </section>
 
   <section class="panel">

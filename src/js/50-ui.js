@@ -5,7 +5,7 @@ try { UI.mode = localStorage.getItem('keel.mode') || 'detailed'; UI.lens = sessi
 const PAGES = [
   ['overview', 'Overview', ''], ['checkin', 'Check-in', ''], ['transactions', 'Transactions', ''], ['budget', 'Budget', ''], ['cashflow', 'Cash flow', ''],
   ['accounts', 'Accounts', 'Wealth'], ['balance', 'Balance sheet', 'Wealth'], ['investments', 'Investments', 'Wealth'], ['property', 'Property', 'Wealth'],
-  ['reports', 'Reports', 'Plan'], ['planning', 'Planning', 'Plan'], ['taxes', 'Taxes', 'Plan'], ['review', 'Monthly review', 'Plan'],
+  ['reports', 'Reports', 'Plan'], ['planning', 'Planning', 'Plan'], ['shares', 'Shares', 'Plan'], ['taxes', 'Taxes', 'Plan'], ['review', 'Monthly review', 'Plan'],
   ['data', 'Settings', 'end'],
 ];
 /* The whose-money menu filters these pages; Simple/Detailed changes these. Each shows only where it does something. */

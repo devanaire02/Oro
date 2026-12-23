@@ -394,6 +394,7 @@ document.addEventListener('change', e => {
     else { const raw = el.value.trim(); state.plan[k] = raw === '' ? null : parseAmount(raw); if (state.plan[k] != null && !isFinite(state.plan[k])) state.plan[k] = null; }
     commit({ silent: true }); setTimeout(render, 0); return;
   }
+  if (d.share) { if (!setSharePath(d.share, el)) toast('Type a number, like 7 or 7.50.'); else commit({ silent: true }); setTimeout(render, 0); return; }
   if (d.taxint) { const v = parseAmount(el.value || ''); ((state.tax[d.taxint] = state.tax[d.taxint] || {})[d.year] = state.tax[d.taxint][d.year] || {}).interest = isFinite(v) ? round2(v) : null; commit({ silent: true }); setTimeout(render, 0); return; }
   if (d.taxh || d.taxp || d.taxa) {   // Taxes › What you keep after tax: filing, each person's pay, other income, actual taxes
     const H = ((state.tax.household = state.tax.household || {})[d.year] = state.tax.household[d.year] || {});
@@ -421,7 +422,7 @@ document.addEventListener('input', e => {
 
 /* ---------- keyboard ---------- */
 let _gPending = 0;
-const GO_KEYS = { o: 'overview', t: 'transactions', b: 'budget', c: 'cashflow', a: 'accounts', i: 'investments', p: 'property', r: 'reports', l: 'planning', x: 'taxes', m: 'review', s: 'data' };
+const GO_KEYS = { o: 'overview', t: 'transactions', b: 'budget', c: 'cashflow', a: 'accounts', i: 'investments', p: 'property', r: 'reports', l: 'planning', x: 'taxes', m: 'review', s: 'data', h: 'shares' };
 document.addEventListener('keydown', e => {
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   const mod = e.metaKey || e.ctrlKey;
@@ -433,7 +434,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape') return mdAction('close');
   }
   if (e.key === 'Escape' && $('#modal')) { closeModal(); return; }
-  if (e.key === 'Enter' && (e.target.matches?.('.budget-input') || e.target.matches?.('[data-setting]') || e.target.matches?.('[data-plan]'))) { e.target.blur(); return; }
+  if (e.key === 'Enter' && (e.target.matches?.('.budget-input') || e.target.matches?.('[data-setting]') || e.target.matches?.('[data-plan]') || e.target.matches?.('[data-share]'))) { e.target.blur(); return; }
   if (typing || $('#modal') || $('#present')) return;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (mod || e.altKey) return;

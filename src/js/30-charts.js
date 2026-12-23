@@ -123,21 +123,27 @@ function svgBars(spec, W) {
   const { H, P, iw, ih } = layout(spec, W);
   const n = spec.labels.length;
   if (!n) return `<div class="chart-empty">${esc(spec.empty || 'Nothing to show yet.')}</div>`;
-  const all = spec.series.flatMap(s => s.values);
+  const stacked = !!spec.stacked;   // one bar per label: positive series stack up from zero, negative ones down
+  const tops = spec.labels.map((_, i) => sum(spec.series.map(s => Math.max(0, s.values[i] || 0)))), bots = spec.labels.map((_, i) => sum(spec.series.map(s => Math.min(0, s.values[i] || 0))));
+  const all = stacked ? [...tops, ...bots] : spec.series.flatMap(s => s.values);
   const ticks = niceTicks(Math.min(0, ...all), Math.max(0, ...all), spec.ticks || 4);
   const y0 = ticks[0], y1 = ticks[ticks.length - 1];
   const Y = v => P.t + ih - ((v - y0) / (y1 - y0 || 1)) * ih;
-  const band = iw / n, k = spec.series.length, bw = Math.max(3, Math.min(26, (band * 0.72) / k));
+  const band = iw / n, k = stacked ? 1 : spec.series.length, bw = Math.max(3, Math.min(stacked ? 40 : 26, (band * 0.72) / k));
   const X = i => P.l + band * i + band / 2;
-  spec._geom = { X, Y, n, P, iw, ih, H, band, ys: [spec.labels.map((_, i) => Y(Math.max(0, ...spec.series.map(s => s.values[i] || 0))))] };
+  spec._geom = { X, Y, n, P, iw, ih, H, band, ys: [spec.labels.map((_, i) => Y(stacked ? tops[i] : Math.max(0, ...spec.series.map(s => s.values[i] || 0))))] };
   let g = '';
   for (const t of ticks) g += `<line class="grid" x1="${P.l}" x2="${P.l + iw}" y1="${Y(t)}" y2="${Y(t)}"/><text class="tick" x="${P.l - 8}" y="${Y(t) + 4}" text-anchor="end">${esc(moneyCompact(t))}</text>`;
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 46))));
   spec.labels.forEach((l, i) => { if (i % every === 0) g += `<text class="tick" x="${X(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`; });
   g += `<rect class="guide-band" x="0" y="${P.t}" width="${band}" height="${ih}" rx="4" style="opacity:0"/>`;
+  const up = spec.labels.map(() => 0), down = spec.labels.map(() => 0);
   spec.series.forEach((s, j) => s.values.forEach((v, i) => {
-    const x = X(i) - (bw * k) / 2 + j * bw, y = Y(Math.max(0, v)), h = Math.abs(Y(v) - Y(0));
-    g += `<rect class="bar${v < 0 ? ' down' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(3, (bw - 1) / 2)}" style="fill:${s.color};--i:${i}"/>`;
+    if (stacked && !v) return;
+    const from = !stacked ? 0 : v >= 0 ? up[i] : down[i], to = from + v;
+    if (stacked) { if (v >= 0) up[i] = to; else down[i] = to; }
+    const x = stacked ? X(i) - bw / 2 : X(i) - (bw * k) / 2 + j * bw, y = Y(Math.max(from, to)), h = Math.abs(Y(to) - Y(from));
+    g += `<rect class="bar${v < 0 ? ' down' : ''}${s.soft ? ' soft' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(stacked ? 2 : 3, (bw - 1) / 2)}" style="fill:${s.color};--i:${i}"/>`;
   }));
   g += `<line class="zero" x1="${P.l}" x2="${P.l + iw}" y1="${Y(0)}" y2="${Y(0)}"/>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="chart-tip" hidden></div>`;
