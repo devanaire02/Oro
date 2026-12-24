@@ -3055,17 +3055,21 @@ function svgBars(spec, W) {
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 46))));
   spec.labels.forEach((l, i) => { if (i % every === 0) g += `<text class="tick" x="${X(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`; });
   g += `<rect class="guide-band" x="0" y="${P.t}" width="${band}" height="${ih}" rx="4" style="opacity:0"/>`;
+  const hatch = {};   // a soft series (hoped for, not guaranteed) is filled with stripes of its colour and outlined: never faded, which vanished in dark mode
+  spec.series.forEach((s, j) => { if (s.soft) { hatch[j] = 'h' + uid(); g += `<defs><pattern id="${hatch[j]}" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:${s.color};opacity:.2"/><rect width="2.5" height="6" style="fill:${s.color}"/></pattern></defs>`; } });
   const up = spec.labels.map(() => 0), down = spec.labels.map(() => 0);
   spec.series.forEach((s, j) => s.values.forEach((v, i) => {
     if (stacked && !v) return;
     const from = !stacked ? 0 : v >= 0 ? up[i] : down[i], to = from + v;
     if (stacked) { if (v >= 0) up[i] = to; else down[i] = to; }
     const x = stacked ? X(i) - bw / 2 : X(i) - (bw * k) / 2 + j * bw, y = Y(Math.max(from, to)), h = Math.abs(Y(to) - Y(from));
-    g += `<rect class="bar${v < 0 ? ' down' : ''}${s.soft ? ' soft' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(stacked ? 2 : 3, (bw - 1) / 2)}" style="fill:${s.color};--i:${i}"/>`;
+    g += `<rect class="bar${v < 0 ? ' down' : ''}${s.soft ? ' soft' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(stacked ? 2 : 3, (bw - 1) / 2)}" style="fill:${s.soft ? `url(#${hatch[j]})` : s.color};${s.soft ? `stroke:${s.color};` : ''}--i:${i}"/>`;
   }));
   g += `<line class="zero" x1="${P.l}" x2="${P.l + iw}" y1="${Y(0)}" y2="${Y(0)}"/>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="chart-tip" hidden></div>`;
 }
+/* A chart key's swatch: solid, or striped and outlined like a soft (hoped-for) bar. */
+function legendKey(s) { return s.soft ? `<i class="soft" style="--k:${s.color}"></i>` : `<i style="background:${s.color}"></i>`; }
 /* What a chart says about one point when the page didn't write its own words. */
 function defaultTip(spec, i) {
   const label = spec.labels ? spec.labels[i] : (spec.xFmt || (x => x))(spec.series[0].points[i]?.x);
@@ -5888,7 +5892,7 @@ function acctOptions(sel, filter, emptyLabel) {
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
 const amt = (n, opts) => `<span class="num ${signClass(n)}">${money(n, opts)}</span>`;
-const ORO_BUILD = 'b25ea93';
+const ORO_BUILD = '65b0fec';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -7246,7 +7250,7 @@ function yearByYearPanel() {
     <header class="panel-head"><h2>Year by year</h2><span class="muted small">Past years as they happened, then ${R.ahead.length > 3 ? 'the rest of this year and the next three' : 'the next three'}, built up in layers</span></header>
     ${chartHost({ type: 'bars', stacked: true, h: 230, label: 'Money in and out, year by year', labels: cols.map(c => String(c.year)), series, zero: true,
       tip: i => { const c = cols[i], inn = c.past ? c.past.income : c.ahead.moneyIn, out = c.past ? c.past.spending : c.ahead.moneyOut; return `<strong>${c.year}</strong><br>In ${m0(inn)}<br>Out ${m0(out)}<br>Left over <span class="${signClass(inn - out)}">${m0(inn - out)}</span>`; } })}
-    <p class="legend">${series.map(x => `<span><i class="${x.soft ? 'soft' : ''}" style="background:${x.color}"></i>${esc(x.name)}</span>`).join('')}</p>
+    <p class="legend">${series.map(x => `<span>${legendKey(x)}${esc(x.name)}</span>`).join('')}</p>
     ${R.past.length ? '<p class="muted small sm-note">Past years are in the chart above.</p>' : ''}
     <div class="scroll-table"><table class="ledger compact yearly-table"><thead><tr><th></th>${cols.map(c => `<th class="num${c.past ? ' hide-sm' : ''}">${head(c)}</th>`).join('')}</tr></thead><tbody>
       ${row('Money in', c => c.past ? c.past.income : c.ahead.moneyIn, 'total')}
@@ -7462,7 +7466,7 @@ function shareAheadBody(S, now, span) {
     <header class="panel-head"><h2>Year by year, before tax</h2>${tabs('y', span === 6 ? '6' : '3', [['3', 'Three years'], ['6', 'Six years']])}</header>
     ${series.length ? chartHost({ type: 'bars', stacked: true, h: 210, label: 'Share payments by year, before tax', labels: years.map(String), series,
       tip: i => { const c = Y[years[i]]; return `<strong>${years[i]}</strong><br>Before tax ${m0(c.total)}<br>After tax ${m0(c.net)}${hoped && c.hoped ? `<br><span class="muted">If awards continue ${m0(c.hoped)}</span>` : ''}`; } }) : ''}
-    <p class="legend">${series.map(s => `<span><i class="${s.soft ? 'soft' : ''}" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</p>
+    <p class="legend">${series.map(s => `<span>${legendKey(s)}${esc(s.name)}</span>`).join('')}</p>
     <div class="scroll-table"><table class="ledger compact share-table"><thead><tr><th></th>${years.map(y => `<th class="num">${y}</th>`).join('')}</tr></thead><tbody>
       ${row('March', c => c.march)}${row('June', c => c.june)}${row('Before tax', c => c.total, 'total')}${row(`Tax (${pct(rate, 1)})`, c => -c.tax)}${row('After tax', c => c.net, 'total')}
     </tbody></table></div>

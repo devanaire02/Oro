@@ -40,7 +40,7 @@ function yearByYearPanel() {
     <header class="panel-head"><h2>Year by year</h2><span class="muted small">Past years as they happened, then ${R.ahead.length > 3 ? 'the rest of this year and the next three' : 'the next three'}, built up in layers</span></header>
     ${chartHost({ type: 'bars', stacked: true, h: 230, label: 'Money in and out, year by year', labels: cols.map(c => String(c.year)), series, zero: true,
       tip: i => { const c = cols[i], inn = c.past ? c.past.income : c.ahead.moneyIn, out = c.past ? c.past.spending : c.ahead.moneyOut; return `<strong>${c.year}</strong><br>In ${m0(inn)}<br>Out ${m0(out)}<br>Left over <span class="${signClass(inn - out)}">${m0(inn - out)}</span>`; } })}
-    <p class="legend">${series.map(x => `<span><i class="${x.soft ? 'soft' : ''}" style="background:${x.color}"></i>${esc(x.name)}</span>`).join('')}</p>
+    <p class="legend">${series.map(x => `<span>${legendKey(x)}${esc(x.name)}</span>`).join('')}</p>
     ${R.past.length ? '<p class="muted small sm-note">Past years are in the chart above.</p>' : ''}
     <div class="scroll-table"><table class="ledger compact yearly-table"><thead><tr><th></th>${cols.map(c => `<th class="num${c.past ? ' hide-sm' : ''}">${head(c)}</th>`).join('')}</tr></thead><tbody>
       ${row('Money in', c => c.past ? c.past.income : c.ahead.moneyIn, 'total')}

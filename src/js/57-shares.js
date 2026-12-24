@@ -90,7 +90,7 @@ function shareAheadBody(S, now, span) {
     <header class="panel-head"><h2>Year by year, before tax</h2>${tabs('y', span === 6 ? '6' : '3', [['3', 'Three years'], ['6', 'Six years']])}</header>
     ${series.length ? chartHost({ type: 'bars', stacked: true, h: 210, label: 'Share payments by year, before tax', labels: years.map(String), series,
       tip: i => { const c = Y[years[i]]; return `<strong>${years[i]}</strong><br>Before tax ${m0(c.total)}<br>After tax ${m0(c.net)}${hoped && c.hoped ? `<br><span class="muted">If awards continue ${m0(c.hoped)}</span>` : ''}`; } }) : ''}
-    <p class="legend">${series.map(s => `<span><i class="${s.soft ? 'soft' : ''}" style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</p>
+    <p class="legend">${series.map(s => `<span>${legendKey(s)}${esc(s.name)}</span>`).join('')}</p>
     <div class="scroll-table"><table class="ledger compact share-table"><thead><tr><th></th>${years.map(y => `<th class="num">${y}</th>`).join('')}</tr></thead><tbody>
       ${row('March', c => c.march)}${row('June', c => c.june)}${row('Before tax', c => c.total, 'total')}${row(`Tax (${pct(rate, 1)})`, c => -c.tax)}${row('After tax', c => c.net, 'total')}
     </tbody></table></div>

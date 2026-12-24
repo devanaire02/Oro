@@ -137,17 +137,21 @@ function svgBars(spec, W) {
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 46))));
   spec.labels.forEach((l, i) => { if (i % every === 0) g += `<text class="tick" x="${X(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`; });
   g += `<rect class="guide-band" x="0" y="${P.t}" width="${band}" height="${ih}" rx="4" style="opacity:0"/>`;
+  const hatch = {};   // a soft series (hoped for, not guaranteed) is filled with stripes of its colour and outlined: never faded, which vanished in dark mode
+  spec.series.forEach((s, j) => { if (s.soft) { hatch[j] = 'h' + uid(); g += `<defs><pattern id="${hatch[j]}" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:${s.color};opacity:.2"/><rect width="2.5" height="6" style="fill:${s.color}"/></pattern></defs>`; } });
   const up = spec.labels.map(() => 0), down = spec.labels.map(() => 0);
   spec.series.forEach((s, j) => s.values.forEach((v, i) => {
     if (stacked && !v) return;
     const from = !stacked ? 0 : v >= 0 ? up[i] : down[i], to = from + v;
     if (stacked) { if (v >= 0) up[i] = to; else down[i] = to; }
     const x = stacked ? X(i) - bw / 2 : X(i) - (bw * k) / 2 + j * bw, y = Y(Math.max(from, to)), h = Math.abs(Y(to) - Y(from));
-    g += `<rect class="bar${v < 0 ? ' down' : ''}${s.soft ? ' soft' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(stacked ? 2 : 3, (bw - 1) / 2)}" style="fill:${s.color};--i:${i}"/>`;
+    g += `<rect class="bar${v < 0 ? ' down' : ''}${s.soft ? ' soft' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(stacked ? 2 : 3, (bw - 1) / 2)}" style="fill:${s.soft ? `url(#${hatch[j]})` : s.color};${s.soft ? `stroke:${s.color};` : ''}--i:${i}"/>`;
   }));
   g += `<line class="zero" x1="${P.l}" x2="${P.l + iw}" y1="${Y(0)}" y2="${Y(0)}"/>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="chart-tip" hidden></div>`;
 }
+/* A chart key's swatch: solid, or striped and outlined like a soft (hoped-for) bar. */
+function legendKey(s) { return s.soft ? `<i class="soft" style="--k:${s.color}"></i>` : `<i style="background:${s.color}"></i>`; }
 /* What a chart says about one point when the page didn't write its own words. */
 function defaultTip(spec, i) {
   const label = spec.labels ? spec.labels[i] : (spec.xFmt || (x => x))(spec.series[0].points[i]?.x);
