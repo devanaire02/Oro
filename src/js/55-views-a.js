@@ -162,9 +162,7 @@ function overviewDetailed(sub) {
 }
 
 /* How many characters the longest of these amounts takes: the row's figures are sized to fit it. */
-/* How many digits wide the longest figure is; the heading font's minus is nearly two digits wide. */
-const figWidth = text => text.length + (/[−+]/.test(text) ? 0.75 : 0);
-const longest = (...v) => Math.max(...v.map(x => figWidth(money0(x))));
+const longest = (...v) => Math.max(...v.map(x => money0(x).length));
 
 /* "Good evening", under the day. */
 function greetHead(day, actions) {
@@ -249,7 +247,7 @@ function memoWorthShowing(t) {
 }
 /* What the listed ones add up to, over the list. moved: transfers among them, shown but not counted; null when there are none. */
 function txTotals(inflow, outflow, moved) {
-  const net = round2(inflow + outflow), n = Math.max(...[inflow, outflow, net].map(v => figWidth(money(v))));
+  const net = round2(inflow + outflow), n = Math.max(...[inflow, outflow, net].map(v => money(v).length));
   return `<dl class="tx-totals${moved == null ? '' : ' has-moved'}" style="--n:${n}"><div><dt>Money in</dt><dd class="num">${money(inflow)}</dd></div><div><dt>Money out</dt><dd class="num">${money(outflow)}</dd></div><div><dt>Net</dt><dd class="num ${signClass(net)}">${money(net)}</dd></div>${moved == null ? '' : `<div class="moved"><dt>Transfers, not counted</dt><dd class="num">${money(moved, { sign: true })}</dd></div>`}</dl>`;
 }
 VIEWS.transactions = p => {

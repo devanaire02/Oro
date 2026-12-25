@@ -15,7 +15,7 @@
 .hero-figure { display: flex; flex-direction: column; gap: 4px; }
 .hero-label { color: var(--muted); font-size: var(--fs-note); }
 @classic .hero-num { font-family: var(--serif); font-size: clamp(42px, 5.4vw, 64px); line-height: 1.02; font-weight: 600; letter-spacing: -0.02em; text-align: left; }
-@oro .hero-num { font-family: var(--serif); font-size: clamp(42px, 5.2vw, 64px); line-height: 1.02; font-weight: 700; letter-spacing: -0.01em; text-align: left; }
+@oro .hero-num { font-family: var(--serif); font-size: clamp(42px, 5.2vw, 64px); line-height: 1.02; font-weight: 600; letter-spacing: -0.01em; text-align: left; margin-top: 4px; }
 .hero-delta { font-size: 13.5px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @classic .seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 7px; overflow: hidden; background: var(--sheet); }
 @oro .seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: var(--radius-s); overflow: hidden; background: var(--sheet); }
@@ -104,7 +104,7 @@
   .flows .flows-table thead th { border-bottom: 0; padding-bottom: 0; }
   .flows .flows-table tbody th, .flows .flows-table tbody td { border-bottom: 0; }
   .flows .flows-table tbody tr:first-child th { color: var(--muted); font-weight: 500; vertical-align: bottom; padding-bottom: 12px; }
-  .flows .flows-table tbody tr:first-child td { font: 600 clamp(16px, 4.3vw, 28px) var(--serif); }
+  .flows .flows-table tbody tr:first-child td { font: 600 clamp(16px, 4.3vw, 28px)/1.35 var(--serif); }
   .flows .flows-table:has(tbody tr + tr) tbody tr:first-child td { font-size: clamp(14px, 3.8vw, 28px); }   /* its rows have names, which need the room */
   .flows .flows-table tbody tr + tr th, .flows .flows-table tbody tr + tr td { border-top: 1px solid var(--rule); font-size: 14.5px; font-weight: 400; }
   .flows .flows-table tbody tr:hover > * { background: none; }

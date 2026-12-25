@@ -44,7 +44,7 @@ body.presenting .modal-wrap { z-index: 90; }
 .slide h3 { font-size: 20px; margin-bottom: 12px; }
 .slide-lede { margin: 14px 0 0; font-size: clamp(16px, 1.35vw, 19px); line-height: 1.5; color: var(--muted); max-width: 70ch; text-wrap: pretty; }
 .slide-h2 + .slide-lede { margin-top: -8px; }
-.slide-num { margin: 0 0 8px; font: 600 clamp(44px, 6vw, 84px)/1.05 var(--serif); text-align: left; }
+.slide-num { margin: 8px 0 10px; font: 600 clamp(44px, 6vw, 84px)/1.05 var(--serif); text-align: left; }
 .eyebrow-plain { margin: 0; font-size: var(--fs-lead); color: var(--muted); }
 .slide-narrow { max-width: 760px; }
 .slide-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, 5vw, 72px); align-items: center; }
@@ -56,13 +56,13 @@ body.presenting .modal-wrap { z-index: 90; }
 .slide-bars + .slide-lede { margin: 26px 0 12px; }
 .slide textarea { min-height: 170px; margin-top: 14px; padding: 14px; font-size: var(--fs-lead); }
 .slide .actions { margin-top: 24px; }
-.slide-sign { margin: 30px 0 0; color: var(--muted); font: italic 15px var(--serif); }
+.slide-sign { margin: 30px 0 0; color: var(--muted); font: italic 15px/1.5 var(--serif); }
 .slide-sign .wordmark { font-style: normal; color: var(--ink); }
 .md-start { min-height: 52px; padding: 0 28px; font-size: var(--fs-lead); font-weight: 600; }
 
 /* the first page */
 .md-cover { max-width: 660px; }
-.md-when { margin: 0 0 10px; font-size: 17.5px; color: var(--muted); }
+.md-when { margin: 0 0 16px; font-size: 17.5px; color: var(--muted); }
 .md-month { font-size: clamp(46px, 7.4vw, 104px); line-height: 1; text-wrap: balance; }
 .md-month span { font-size: .5em; font-weight: 400; font-style: italic; color: var(--muted); white-space: nowrap; }
 .md-proverb { margin: 22px 0 0; font-size: 15.5px; color: var(--muted); }
@@ -117,7 +117,7 @@ body.presenting .modal-wrap { z-index: 90; }
 .io-bars { display: grid; gap: 14px; margin: 10px 0 22px; }
 .io-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: var(--fs-lead); text-align: left; cursor: pointer; }
 .io-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.io-row strong { font: 600 23px var(--serif); }
+.io-row strong { font: 600 23px/1.35 var(--serif); }
 .io-track { height: 28px; border-radius: 2px; background: var(--rule); overflow: hidden; }
 .io-track span { display: block; height: 100%; border-radius: 2px; }
 .md-moves { margin-top: 18px; }

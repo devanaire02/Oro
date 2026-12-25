@@ -6032,7 +6032,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const ORO_BUILD = '57b5808';
+const ORO_BUILD = 'e7376bc';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -6716,9 +6716,7 @@ function overviewDetailed(sub) {
 }
 
 /* How many characters the longest of these amounts takes: the row's figures are sized to fit it. */
-/* How many digits wide the longest figure is; the heading font's minus is nearly two digits wide. */
-const figWidth = text => text.length + (/[−+]/.test(text) ? 0.75 : 0);
-const longest = (...v) => Math.max(...v.map(x => figWidth(money0(x))));
+const longest = (...v) => Math.max(...v.map(x => money0(x).length));
 
 /* "Good evening", under the day. */
 function greetHead(day, actions) {
@@ -6803,7 +6801,7 @@ function memoWorthShowing(t) {
 }
 /* What the listed ones add up to, over the list. moved: transfers among them, shown but not counted; null when there are none. */
 function txTotals(inflow, outflow, moved) {
-  const net = round2(inflow + outflow), n = Math.max(...[inflow, outflow, net].map(v => figWidth(money(v))));
+  const net = round2(inflow + outflow), n = Math.max(...[inflow, outflow, net].map(v => money(v).length));
   return `<dl class="tx-totals${moved == null ? '' : ' has-moved'}" style="--n:${n}"><div><dt>Money in</dt><dd class="num">${money(inflow)}</dd></div><div><dt>Money out</dt><dd class="num">${money(outflow)}</dd></div><div><dt>Net</dt><dd class="num ${signClass(net)}">${money(net)}</dd></div>${moved == null ? '' : `<div class="moved"><dt>Transfers, not counted</dt><dd class="num">${money(moved, { sign: true })}</dd></div>`}</dl>`;
 }
 VIEWS.transactions = p => {

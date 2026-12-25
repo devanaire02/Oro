@@ -3,7 +3,7 @@
 .talk[hidden] { display: none; }
 body.talk-open .main-wrap { margin-right: 390px; }
 .talk-head { display: flex; align-items: center; gap: 8px; padding: 14px 14px 10px 18px; border-bottom: 1px solid var(--rule); }
-.talk-title { display: inline-flex; align-items: center; gap: 6px; font: 600 17px var(--serif); }
+.talk-title { display: inline-flex; align-items: center; gap: 6px; font: 600 17px/1.4 var(--serif); }
 .talk-ctx { flex: 1; min-width: 0; overflow: hidden; }
 .talk-ctx .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; font-weight: 500; }
 .talk-head .icon-btn[aria-pressed="true"] { color: var(--ink-accent); }

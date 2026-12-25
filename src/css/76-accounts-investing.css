@@ -22,7 +22,7 @@
 @media (max-width: 360px) { .crypto-prices .coin-price { width: 5.6em; padding: 4px 6px; } .crypto-prices .cur { display: none; } }
 /* ---------- Investments: fees ---------- */
 .fees-panel .fee-form { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
-.fees-panel .fee-head { font: 600 15px var(--serif); margin: 0 0 4px; }
+.fees-panel .fee-head { font: 600 15px/1.4 var(--serif); margin: 0 0 4px; }
 .fees-panel .fee-er-cell { white-space: nowrap; }
 .fees-panel .fee-er { width: 5.5em; text-align: right; padding: 4px 8px; font: inherit; font-variant-numeric: tabular-nums; }
 .fees-panel .cur { color: var(--muted); margin-left: 3px; }
@@ -36,7 +36,7 @@
 .acct-group.out-group table { opacity: .92; }
 /* ---------- Balance sheet ---------- */
 .bs-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 24px; margin: 4px 0 18px; }
-.bs-kpis dd { font: 600 26px var(--serif); margin: 2px 0 0; }
+.bs-kpis dd { font: 600 26px/1.3 var(--serif); margin: 2px 0 0; }
 .bs-kpis dt a { color: inherit; }
 .bs-wrap { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 2px 14px 6px; box-shadow: var(--shadow); }
 .bs-table { min-width: 560px; }
@@ -51,7 +51,7 @@
 .bs-table .bs-sub:not(.flat) th, .bs-table .bs-sub:not(.flat) td { color: var(--ink); background: color-mix(in srgb, var(--pad) 60%, transparent); }
 .bs-table .bs-sub:not(.flat) th { background: color-mix(in srgb, var(--pad) 60%, var(--sheet)); }   /* the same shade, but solid: the column stays put */
 .bs-table .bs-total th, .bs-table .bs-total td { font-weight: 700; border-top: 1px solid var(--rule-strong); }
-.bs-table .bs-nw th, .bs-table .bs-nw td { font: 700 16px var(--serif); border-top: 2px solid var(--ink); border-bottom: 3px double var(--ink); padding-top: 10px; padding-bottom: 10px; }
+.bs-table .bs-nw th, .bs-table .bs-nw td { font: 700 16px/1.5 var(--serif); border-top: 2px solid var(--ink); border-bottom: 3px double var(--ink); padding-top: 10px; padding-bottom: 10px; }
 .bs-table .bs-tot { font-weight: 600; }
 .bs-table tbody th, .bs-table thead th:first-child { position: sticky; left: 0; background: var(--sheet); z-index: 1; }
 .bs-note { margin-top: 10px; }

@@ -7,16 +7,16 @@
 .main { position: relative; min-width: 0; max-width: var(--page-w); margin: 0 auto; padding: 20px var(--gutter) 80px; }
 
 /* the name: Ọrọ̀ with its dots in brass (.bm-ng, drawn), and the plain word for screen readers and Classic (.bm-cl) */
-.brand { display: flex; align-items: center; gap: 10px; font: 700 24px/1 var(--serif); color: var(--ink); }
+.brand { display: flex; align-items: center; gap: 10px; font: 600 24px/1 var(--serif); color: var(--ink); }
 .brand::before { content: ""; flex: none; width: 30px; height: 30px; border-radius: 8px; background: url(__MARK_SVG__) center / cover no-repeat; }
 .brand.big { gap: 12px; margin-bottom: 6px; font-size: 40px; }
 .brand.big::before { width: 38px; height: 38px; border-radius: 10px; }
 .brand-tag { margin: -2px 0 12px 31px; font: italic 14px/1.35 var(--serif); color: var(--muted); }
-.wordmark { font-family: var(--serif); font-weight: 700; }
+.wordmark { font-family: var(--serif); font-weight: 600; }
 .bm-cl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .bm-ng { display: inline-flex; align-items: baseline; line-height: 1; }
 .bm-ng > span { position: relative; display: inline-block; }
-.bm-ng i { position: absolute; left: 50%; top: .93em; width: .13em; height: .13em; margin-left: -.065em; border-radius: 50%; background: var(--margin); }
+.bm-ng i { position: absolute; left: 50%; top: .8em; width: .13em; height: .13em; margin-left: -.065em; border-radius: 50%; background: var(--margin); }
 
 /* the strip: kente, with a slow light passing over it */
 .app::before, .main-wrap::before { display: block; background: var(--kente); }

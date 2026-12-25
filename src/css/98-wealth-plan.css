@@ -133,6 +133,6 @@
 }
 @media (max-width: 360px) { .bs-kpis { gap: 4px 6px; } .bs-kpis dt { font-size: 11.5px; } .bs-kpis dd { font-size: 14.5px; } #main .ins-kpis dd { font-size: 20px; } }
 @oro {
-  #main .bs-table .bs-sect th { font: 600 15.5px var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); }
+  #main .bs-table .bs-sect th { font: 600 15.5px/1.5 var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); }
   .ai-log h4 { text-transform: none; letter-spacing: 0; }
 }
