@@ -54,9 +54,9 @@ VIEWS.reports = p => {
           tip: i => `<strong>${monthLabel(stackMonths[i])}</strong>${topGroups.map(g => { const v = sum(Object.entries(categoryActuals(lensed(txInMonth(stackMonths[i])))).filter(([id, v]) => v > 0 && (catById(id)?.group || 'Uncategorized') === g && (id === '_none' || catById(id)?.kind === 'expense')).map(([, v]) => v)); return v ? `<br>${esc(g)} ${money(v, { cents: false })}` : ''; }).join('')}` })}
         <p class="legend">${topGroups.map(g => `<span><i style="background:var(--c${(groupIdx[g] % 8) + 1})"></i>${esc(g)}</span>`).join('')}</p></section>
     </div>
-    <table class="ledger" data-sort-id="rep-spending"><thead><tr><th>Category</th><th class="hide-sm">Group</th><th class="num">Total</th><th class="num hide-sm">Per month</th><th class="num">Share</th><th class="spark-cell hide-sm" data-nosort>12 months</th></tr></thead>
+    <div class="table-card"><table class="ledger" data-sort-id="rep-spending"><thead><tr><th>Category</th><th class="hide-sm">Group</th><th class="num">Total</th><th class="num hide-sm">Per month</th><th class="num">Share</th><th class="spark-cell hide-sm" data-nosort>12 months</th></tr></thead>
       <tbody>${rows.map(r => `<tr><th scope="row"><a href="#/transactions?m=all&cat=${r.id}">${esc(r.name)}</a></th><td class="hide-sm muted">${esc(r.group)}</td><td class="num">${money(r.value, { cents: false })}</td><td class="num hide-sm">${money(r.value / nM, { cents: false })}</td><td class="num">${pct(r.value / total, 1)}</td><td class="spark-cell hide-sm">${sparkline(trendMonths.map(m => categoryActuals(lensed(txInMonth(m)))[r.id] || 0), { w: 90, h: 22, color: `var(--c${(groupIdx[r.group] % 8) + 1})` })}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><th scope="row">Total</th><td class="hide-sm"></td><td class="num total">${money(total, { cents: false })}</td><td class="num hide-sm">${money(total / nM, { cents: false })}</td><td></td><td class="hide-sm"></td></tr></tfoot></table>`;
+      <tfoot><tr><th scope="row">Total</th><td class="hide-sm"></td><td class="num total">${money(total, { cents: false })}</td><td class="num hide-sm">${money(total / nM, { cents: false })}</td><td></td><td class="hide-sm"></td></tr></tfoot></table></div>`;
   }
 
   if (tab === 'statement') {
@@ -98,9 +98,9 @@ VIEWS.reports = p => {
     <section class="flows"><table class="ledger flows-table"><thead><tr><th></th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Left over</th></tr></thead><tbody>
       <tr><th scope="row">${dateLabel(R.from, true)} to ${dateLabel(R.to, true)}</th><td class="num">${money(f1.income, { cents: false })}</td><td class="num">${money(f1.spending, { cents: false })}</td><td class="num">${money(f1.net, { cents: false })}</td></tr>
       <tr><th scope="row">Same period a year earlier</th><td class="num muted">${money(f0.income, { cents: false })}</td><td class="num muted">${money(f0.spending, { cents: false })}</td><td class="num muted">${money(f0.net, { cents: false })}</td></tr></tbody></table></section>
-    ${rows.length ? `<table class="ledger yoy" data-sort-id="rep-yoy"><thead><tr><th>Category</th><th class="num">A year earlier</th><th class="num">Now</th><th class="num">Change</th><th class="diverge-cell hide-sm"></th></tr></thead><tbody>
-      ${rows.map(r => { const d = r.now - r.then, bad = r.c.kind === 'income' ? d < 0 : d > 0; return `<tr><th scope="row">${esc(r.c.name)} <span class="muted small">${esc(r.c.group)}</span></th><td class="num muted">${money(r.then, { cents: false })}</td><td class="num">${money(r.now, { cents: false })}</td><td class="num ${bad ? 'neg' : 'pos'}">${money(d, { cents: false, sign: true })}${r.then ? `<div class="small">${pct(d / r.then, 0)}</div>` : ''}</td><td class="diverge-cell hide-sm"><div class="diverge"><span class="${bad ? 'bad' : 'good'}" style="${d >= 0 ? 'left:50%' : `right:50%`};width:${Math.abs(d) / maxAbs * 50}%"></span></div></td></tr>`; }).join('')}
-    </tbody></table>` : emptyState('No history to compare yet', 'Year-over-year needs transactions from the same period last year.')}`;
+    ${rows.length ? `<div class="table-card"><table class="ledger yoy" data-sort-id="rep-yoy"><thead><tr><th>Category</th><th class="num">A year earlier</th><th class="num">Now</th><th class="num">Change</th><th class="diverge-cell hide-sm"></th></tr></thead><tbody>
+      ${rows.map(r => { const d = r.now - r.then, same = Math.round(d) === 0, bad = !same && (r.c.kind === 'income' ? d < 0 : d > 0); return `<tr><th scope="row">${esc(r.c.name)} <span class="muted small">${esc(r.c.group)}</span></th><td class="num muted">${money(r.then, { cents: false })}</td><td class="num">${money(r.now, { cents: false })}</td><td class="num ${same ? 'muted' : bad ? 'neg' : 'pos'}">${money(d, { cents: false, sign: true })}${r.then ? `<div class="small">${pct(d / r.then, 0)}</div>` : ''}</td><td class="diverge-cell hide-sm"><div class="diverge"><span class="${bad ? 'bad' : 'good'}" style="${d >= 0 ? 'left:50%' : `right:50%`};width:${Math.abs(d) / maxAbs * 50}%"></span></div></td></tr>`; }).join('')}
+    </tbody></table></div>` : emptyState('No history to compare yet', 'Year-over-year needs transactions from the same period last year.')}`;
   }
 
   if (tab === 'people') {
@@ -116,9 +116,9 @@ VIEWS.reports = p => {
       ${chartHost({ type: 'stack', h: 240, labels: ms.map(m => MON[+m.slice(5) - 1]), series: people().map(m => ({ name: m.name, color: memberColor(m.id), values: ms.map(mm => flowSummary(txInMonth(mm).filter(t => personOf(t) === m.id)).spending) })),
         tip: i => `<strong>${monthLabel(ms[i])}</strong>${people().map(m => `<br>${esc(m.name)} ${money(flowSummary(txInMonth(ms[i]).filter(t => personOf(t) === m.id)).spending, { cents: false })}`).join('')}` })}
       <p class="legend">${people().map(m => `<span><i style="background:${memberColor(m.id)}"></i>${esc(m.name)}</span>`).join('')}</p></section>
-    <table class="ledger" data-sort-id="rep-person"><thead><tr><th>Category</th>${per.map(x => `<th class="num">${esc(x.m.name)}</th>`).join('')}<th class="num">Household</th></tr></thead><tbody>
+    <div class="table-card"><table class="ledger" data-sort-id="rep-person"><thead><tr><th>Category</th>${per.map(x => `<th class="num">${esc(x.m.name)}</th>`).join('')}<th class="num">Household</th></tr></thead><tbody>
       ${cats.map(c => `<tr><th scope="row">${esc(c.name)}</th>${per.map(x => `<td class="num">${x.acts[c.id] > 0 ? money(x.acts[c.id], { cents: false }) : '<span class="muted">—</span>'}</td>`).join('')}<td class="num">${money(sum(per.map(x => Math.max(0, x.acts[c.id] || 0))), { cents: false })}</td></tr>`).join('')}
-    </tbody></table>
+    </tbody></table></div>
     <p class="muted small">A transaction belongs to its account’s owner unless you set a person on it. Set owners in each account and people in Settings.</p>`;
   }
 
@@ -133,9 +133,9 @@ VIEWS.reports = p => {
     ${chartHost({ type: 'stack', h: 300, labels: ms.map(m => monthLabel(m, true)), series: [['cash', 'Cash', 'var(--c2)'], ['invest', 'Investments', 'var(--c1)'], ['illiquid', 'Property and private', 'var(--c4)'], ['debt', 'Debt', 'var(--neg)']].map(([b, name, color]) => ({ name, color, values: bucketVals(b) })), line: { values: nw, color: 'var(--ink)' }, pick: i => drillNetWorth(ms[i]), pickLabel: 'See what changed',
       tip: i => `<strong>${monthLabel(ms[i])}</strong><br>Net worth ${money(nw[i], { cents: false })}` })}
     <p class="legend"><span><i style="background:var(--c2)"></i>Cash</span><span><i style="background:var(--c1)"></i>Investments</span><span><i style="background:var(--c4)"></i>Property and private</span><span><i style="background:var(--neg)"></i>Debt</span><span><i style="background:var(--ink);height:2px"></i>Net worth</span></p></section>
-  <table class="ledger" data-sort-id="rep-nw"><thead><tr><th>Account</th><th class="num">${ago ? monthLabel(ago, true) : ''}</th><th class="num">Now</th><th class="num">Change</th><th class="spark-cell hide-sm" data-nosort>Trend</th></tr></thead><tbody>
+  <div class="table-card"><table class="ledger" data-sort-id="rep-nw"><thead><tr><th>Account</th><th class="num">${ago ? monthLabel(ago, true) : ''}</th><th class="num">Now</th><th class="num">Change</th><th class="spark-cell hide-sm" data-nosort>Trend</th></tr></thead><tbody>
     ${lensAccounts().filter(a => nwIncludes(a, true)).map(a => { const then = ago ? state.snapshots[ago][a.id] : null, now = signedValue(a); return `<tr><th scope="row">${esc(a.name)}</th><td class="num muted">${then == null ? '—' : money(then, { cents: false })}</td><td class="num">${money(now, { cents: false })}</td><td class="num ${then == null ? '' : signClass(now - then)}">${then == null ? '' : money(now - then, { cents: false, sign: true })}</td><td class="spark-cell hide-sm">${sparkline(ms.slice(-13).map(m => state.snapshots[m][a.id] || 0), { w: 90, h: 22, color: isLiability(a) ? 'var(--neg)' : 'var(--ink-accent)' })}</td></tr>`; }).join('')}
-  </tbody><tfoot><tr><th scope="row">${esc(nwLabel())}</th><td class="num total">${ago ? money(snapshotNW(ago, true), { cents: false }) : ''}</td><td class="num total">${money(totals(true).netWorth, { cents: false })}</td><td class="num total ${ago ? signClass(totals(true).netWorth - snapshotNW(ago, true)) : ''}">${ago ? money(totals(true).netWorth - snapshotNW(ago, true), { cents: false, sign: true }) : ''}</td><td class="hide-sm"></td></tr></tfoot></table>`;
+  </tbody><tfoot><tr><th scope="row">${esc(nwLabel())}</th><td class="num total">${ago ? money(snapshotNW(ago, true), { cents: false }) : ''}</td><td class="num total">${money(totals(true).netWorth, { cents: false })}</td><td class="num total ${ago ? signClass(totals(true).netWorth - snapshotNW(ago, true)) : ''}">${ago ? money(totals(true).netWorth - snapshotNW(ago, true), { cents: false, sign: true }) : ''}</td><td class="hide-sm"></td></tr></tfoot></table></div>`;
 };
 
 /* ================= Planning ================= */
@@ -167,9 +167,9 @@ VIEWS.planning = p => {
     const len = Math.max(plan.series.length, min.series.length);
     const pad = (s) => Array.from({ length: len }, (_, i) => ({ x: i, y: s[i] ? s[i].y : 0 }));
     return head + `
-    <div class="form-grid four">
-      <label class="field"><span>Extra each month</span><input data-plan="debtExtra" inputmode="decimal" value="${P.debtExtra}"></label>
+    <div class="form-grid debt-inputs">
       <label class="field"><span>Strategy</span><select data-plan="debtMethod"><option value="avalanche" ${P.debtMethod === 'avalanche' ? 'selected' : ''}>Highest rate first (avalanche)</option><option value="snowball" ${P.debtMethod === 'snowball' ? 'selected' : ''}>Smallest balance first (snowball)</option></select></label>
+      <label class="field"><span>Extra each month</span><input data-plan="debtExtra" inputmode="decimal" value="${P.debtExtra}"></label>
       <label class="check"><input type="checkbox" data-plan="includeMortgages" ${P.includeMortgages ? 'checked' : ''}> Include mortgages</label>
     </div>
     <section class="flows"><table class="ledger flows-table"><thead><tr><th></th><th class="num">Debt-free</th><th class="num">Months</th><th class="num">Interest paid</th></tr></thead><tbody>
@@ -178,11 +178,11 @@ VIEWS.planning = p => {
       <tr><th scope="row">Minimums only</th><td class="num muted">${min.capped ? 'Over 50 years' : dateAt(min.months)}</td><td class="num muted">${min.months}</td><td class="num muted">${money(min.interest, { cents: false })}</td></tr></tbody></table>
       <p class="callout">${P.debtExtra > 0 ? `Paying ${money(P.debtExtra, { cents: false })} extra a month saves <strong>${money(min.interest - plan.interest, { cents: false })}</strong> in interest and finishes <strong>${min.months - plan.months} months</strong> sooner.` : 'Add an extra monthly amount to see what it saves.'}</p></section>
     <section class="panel"><header class="panel-head"><h2>Balance remaining</h2></header>
-      ${chartHost({ h: 230, label: 'Debt balance over time', series: [{ points: pad(min.series), color: 'var(--muted-2)', dash: true, nodots: true }, { points: pad(plan.series), color: 'var(--ink-accent)', area: true, nodots: true }], xFmt: i => i % 12 === 0 ? `${new Date().getFullYear() + i / 12}` : `+${i}m`, tip: i => `<strong>${dateAt(i)}</strong><br>Your plan ${money(plan.series[i]?.y || 0, { cents: false })}<br><span class="muted">Minimums ${money(min.series[i]?.y || 0, { cents: false })}</span>` })}
+      ${chartHost({ h: 230, label: 'Debt balance over time', series: [{ points: pad(min.series), color: 'var(--muted-2)', dash: true, nodots: true }, { points: pad(plan.series), color: 'var(--ink-accent)', area: true, nodots: true }], xFmt: i => monthLabel(addMonths(thisMonth(), i), true), tip: i => `<strong>${dateAt(i)}</strong><br>Your plan ${money(plan.series[i]?.y || 0, { cents: false })}<br><span class="muted">Minimums ${money(min.series[i]?.y || 0, { cents: false })}</span>` })}
       <p class="legend"><span><i style="background:var(--ink-accent)"></i>Your plan</span><span><i style="background:var(--muted-2)"></i>Minimums only</span></p></section>
-    <table class="ledger" data-sort-id="debts"><thead><tr><th>Debt</th><th class="num">Balance</th><th class="num">Rate</th><th class="num">Minimum</th><th class="num" data-sort-first="asc">Paid off</th></tr></thead><tbody>
+    <div class="table-card"><table class="ledger debt-table" data-sort-id="debts"><thead><tr><th>Debt</th><th class="num">Balance</th><th class="num">Rate</th><th class="num">Minimum</th><th class="num" data-sort-first="asc">Paid off</th></tr></thead><tbody>
       ${plan.debts.sort((a, b) => (a.paidMonth || 999) - (b.paidMonth || 999)).map(d => `<tr><th scope="row"><button class="linklike" data-edit-acct="${d.id}">${esc(d.name)}</button></th><td class="num">${money(d.balance, { cents: false })}</td><td class="num" data-v="${d.rate || ''}">${d.rate ? d.rate + '%' : '<span class="muted">add rate</span>'}</td><td class="num">${money(d.min, { cents: false })}</td><td class="num" data-v="${d.paidMonth || ''}">${d.paidMonth ? dateAt(d.paidMonth) : '—'}</td></tr>`).join('')}
-    </tbody></table><p class="muted small">Rates and minimum payments come from each account. Missing minimums assume 2% of the balance.</p>`;
+    </tbody></table></div><p class="muted small">Rates and minimum payments come from each account. Missing minimums assume 2% of the balance.</p>`;
   }
   // retirement
   const P = state.plan, D = planDefaults();
@@ -208,6 +208,22 @@ VIEWS.planning = p => {
   const field = (k, label, val, ph, help) => `<label class="field"><span>${label}</span><input data-plan="${k}" inputmode="decimal" value="${val ?? ''}" placeholder="${ph ?? ''}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
   return head + `
   <div class="plan-layout">
+    <div class="plan-results">
+      <section class="panel result-hero">
+        ${ring(res.success, { size: 132, width: 13, label: pct(res.success, 0), color: tone })}
+        <div><h2>Chance your money lasts to ${inp.endAge}</h2>
+          <p>Retiring at <strong>${inp.retireAge}</strong> and spending <strong>${money(inp.spending, { cents: false })}</strong> a year, the plan works in ${pct(res.success, 0)} of ${(+P.sims || 2000).toLocaleString()} simulated markets.${res.depletedMedianAge ? ` When it doesn’t, money typically runs out around ${Math.round(res.depletedMedianAge)}.` : ''}</p>
+          <dl class="kpis three"><div><dt>Spend up to</dt><dd class="num">${money(safe, { cents: false })}</dd><span class="muted small">a year at ${pct(target, 0)} confidence</span></div>
+          <div><dt>Earliest retirement</dt><dd>${early ? `Age ${early}` : 'After 80'}</dd><span class="muted small">at today’s spending</span></div>
+          <div><dt>Median at ${inp.retireAge}</dt><dd class="num">${money(res.bands[Math.min(ri, res.bands.length - 1)][2], { cents: false })}</dd><span class="muted small">in today’s dollars</span></div></dl></div>
+      </section>
+      <section class="panel"><header class="panel-head"><h2>Range of outcomes</h2><span class="muted small">Today’s dollars</span></header>
+        ${chartHost({ h: 280, label: 'Projected portfolio range', series: [{ points: res.bands.map((b, i) => ({ x: xs[i], y: b[2] })), color: 'var(--ink-accent)', nodots: true }],
+          bands: [{ lo: res.bands.map(b => b[0]), hi: res.bands.map(b => b[4]), color: 'var(--ink-accent)', opacity: 0.12 }, { lo: res.bands.map(b => b[1]), hi: res.bands.map(b => b[3]), color: 'var(--ink-accent)', opacity: 0.2 }],
+          vlines: ri > 0 && ri < xs.length ? [{ i: ri, label: 'Retire' }] : [], xFmt: x => `${x}`,
+          tip: i => `<strong>Age ${xs[i]}</strong><br>Strong markets ${money(res.bands[i][4], { cents: false })}<br>Median ${money(res.bands[i][2], { cents: false })}<br>Weak markets ${money(res.bands[i][0], { cents: false })}` })}
+        <p class="legend"><span><i style="background:var(--ink-accent)"></i>Median</span><span><i style="background:var(--ink-accent);opacity:.35"></i>Middle half of outcomes</span><span><i style="background:var(--ink-accent);opacity:.15"></i>80% of outcomes</span></p></section>
+    </div>
     <section class="panel plan-inputs">
       <h2>Assumptions</h2>
       <div class="form-grid">
@@ -232,22 +248,6 @@ VIEWS.planning = p => {
       <label class="check"><input type="checkbox" data-plan="includeRental" ${P.includeRental ? 'checked' : ''}> Keep rental cash flow in retirement (${money(D.rentalNet, { cents: false })} a year)</label>
       <p class="muted small">Leave a field blank to use the value Ọrọ̀ works out from your data. Returns are drawn from a lognormal distribution each year; everything is in today’s dollars.</p>
     </section>
-    <div class="plan-results">
-      <section class="panel result-hero">
-        ${ring(res.success, { size: 132, width: 13, label: pct(res.success, 0), color: tone })}
-        <div><h2>Chance your money lasts to ${inp.endAge}</h2>
-          <p>Retiring at <strong>${inp.retireAge}</strong> and spending <strong>${money(inp.spending, { cents: false })}</strong> a year, the plan works in ${pct(res.success, 0)} of ${(+P.sims || 2000).toLocaleString()} simulated markets.${res.depletedMedianAge ? ` When it doesn’t, money typically runs out around ${Math.round(res.depletedMedianAge)}.` : ''}</p>
-          <dl class="kpis three"><div><dt>Spend up to</dt><dd class="num">${money(safe, { cents: false })}</dd><span class="muted small">a year at ${pct(target, 0)} confidence</span></div>
-          <div><dt>Earliest retirement</dt><dd>${early ? `Age ${early}` : 'After 80'}</dd><span class="muted small">at today’s spending</span></div>
-          <div><dt>Median at ${inp.retireAge}</dt><dd class="num">${money(res.bands[Math.min(ri, res.bands.length - 1)][2], { cents: false })}</dd><span class="muted small">in today’s dollars</span></div></dl></div>
-      </section>
-      <section class="panel"><header class="panel-head"><h2>Range of outcomes</h2><span class="muted small">Today’s dollars</span></header>
-        ${chartHost({ h: 280, label: 'Projected portfolio range', series: [{ points: res.bands.map((b, i) => ({ x: xs[i], y: b[2] })), color: 'var(--ink-accent)', nodots: true }],
-          bands: [{ lo: res.bands.map(b => b[0]), hi: res.bands.map(b => b[4]), color: 'var(--ink-accent)', opacity: 0.12 }, { lo: res.bands.map(b => b[1]), hi: res.bands.map(b => b[3]), color: 'var(--ink-accent)', opacity: 0.2 }],
-          vlines: ri > 0 && ri < xs.length ? [{ i: ri, label: 'Retire' }] : [], xFmt: x => `${x}`,
-          tip: i => `<strong>Age ${xs[i]}</strong><br>Strong markets ${money(res.bands[i][4], { cents: false })}<br>Median ${money(res.bands[i][2], { cents: false })}<br>Weak markets ${money(res.bands[i][0], { cents: false })}` })}
-        <p class="legend"><span><i style="background:var(--ink-accent)"></i>Median</span><span><i style="background:var(--ink-accent);opacity:.35"></i>Middle half of outcomes</span><span><i style="background:var(--ink-accent);opacity:.15"></i>80% of outcomes</span></p></section>
-    </div>
   </div>`;
 };
 
@@ -295,7 +295,7 @@ function afterTaxPanel(X) {
       <label class="field"><span>Social Security and Medicare</span>${box('data-taxa="fica"', X.actual.fica, sm(est.fica))}</label>
     </div>`;
   const head = `<header class="panel-head"><h2>What you keep after tax</h2><span class="muted small">${year} · ${anyActual ? 'with your actual taxes' : 'Ọrọ̀’s estimate'} · ${FILING[X.status]}</span></header>`;
-  if (!X.H.entered) return `<section class="panel aftertax">${head}
+  if (!X.H.entered) return `<section class="panel aftertax" id="tax-kept">${head}
     <p>Type each person’s pay before tax to see what you keep after tax, your average and top tax rates side by side, and what saving before tax is worth.</p>${inputs}</section>`;
   const saved = taxSavedByPretax(year), atTop = round2(X.income * X.top.all - X.taxes), paid = paychecksIn(year);
   const exact = n => `${Math.round(n * 10000) / 100}%`;   // 4.95%, 8.55%, 24%: rates as the tables give them
@@ -303,8 +303,8 @@ function afterTaxPanel(X) {
   const meter = (label, v, cls) => `<div class="rate-row ${cls}"><span>${label}</span><div class="meter"><span style="width:${Math.min(100, v / 0.6 * 100).toFixed(1)}%"></span></div><strong class="num">${rate(v)}</strong></div>`;
   // Nothing typed yet, but there are pay stubs: the figures from the stubs in a panel of their own, then the boxes
   const stubsOnly = !X.H.typedPay;
-  const open = stubsOnly ? `<section class="panel aftertax-est"><header class="panel-head"><h2>What you keep after tax</h2><span class="muted small">${year} · from your pay stubs, projected to the end of the year · ${FILING[X.status]}</span></header>` : `<section class="panel aftertax">${head}`;
-  const close = stubsOnly ? `</section><section class="panel aftertax"><header class="panel-head"><h2>Your own numbers</h2><span class="muted small">${year} · optional</span></header>
+  const open = stubsOnly ? `<section class="panel aftertax-est" id="tax-kept"><header class="panel-head"><h2>What you keep after tax</h2><span class="muted small">${year} · from your pay stubs, projected to the end of the year · ${FILING[X.status]}</span></header>` : `<section class="panel aftertax" id="tax-kept">${head}`;
+  const close = stubsOnly ? `</section><section class="panel aftertax" id="tax-own"><header class="panel-head"><h2>Your own numbers</h2><span class="muted small">${year} · optional</span></header>
     <p>These figures come from your pay stubs. Type each person’s pay before tax, or any box here, to plan with your own numbers. A blank box keeps using your pay stubs.</p>${inputs}</section>` : `${inputs}</section>`;
   return `${open}
     <dl class="kpis">
@@ -347,7 +347,7 @@ function scheduleAPanel(X) {
   const { year, A } = X, sm = n => money(n, { cents: false }), key = (k, l, v, note = '') => `<tr><td class="lineno">${k}</td><th scope="row">${l}${note ? `<br><span class="muted small">${note}</span>` : ''}</th><td class="num">${money(v)}</td></tr>`;
   const loans = A.loans.map(x => `<label class="field"><span>${esc(x.prop?.name || x.loan.name)}: mortgage interest from Form 1098, ${year}</span><input data-taxint="${x.key}" data-year="${year}" inputmode="decimal" value="${state.tax?.[x.key]?.[year]?.interest ?? ''}" placeholder="${x.est?.total ? sm(x.est.total) : '0.00'}"><small class="muted interest-from">${interestFromLine(x.from, x.est, x.loan)}</small>${Math.abs(Number(x.loan.balance) || 0) > 750000 ? '<small class="muted">Interest on more than $750,000 of mortgage is limited; ask your CPA.</small>' : ''}</label>`).join('');
   const diff = round2(A.total - X.std);
-  return `<section class="panel"><header class="panel-head"><h2>Itemized or standard deduction</h2><span class="muted small">Schedule A, ${year}</span></header>
+  return `<section class="panel" id="tax-itemize"><header class="panel-head"><h2>Itemized or standard deduction</h2><span class="muted small">Schedule A, ${year}</span></header>
     <div class="cols tight">
       <table class="ledger compact sched"><tbody>
         ${key('4', 'Medical and dental over 7.5% of income', A.medical, A.medicalPaid ? `${sm(A.medicalPaid)} paid` : '')}
@@ -367,16 +367,21 @@ function scheduleAPanel(X) {
     </div></section>`;
 }
 
+function taxLinks(X, dueFirst, rentals) {
+  const due = ['tax-due', 'Bill or refund'], own = X.H.entered && !X.H.typedPay;
+  return jumpBar([...(dueFirst ? [due] : []), ['tax-kept', 'After tax'], ...(own ? [['tax-own', 'Your numbers']] : []), ['tax-whatif', 'What if'], ['tax-stubs', 'Pay stubs'], ...(dueFirst ? [] : [due]),
+    ['tax-itemize', 'Itemizing'], ['tax-rental', rentals ? 'Rentals' : 'Rental'], ['tax-credits', 'Deductions']]);
+}
 VIEWS.taxes = p => {
   const year = +(p.y || new Date().getFullYear());
   const years = [...new Set([new Date().getFullYear(), new Date().getFullYear() - 1, ...state.transactions.map(t => yearOf(t.date)), ...stubsAll().filter(s => s.date).map(s => yearOf(s.date))])].sort((a, b) => b - a);   // and any year with a pay stub
   const rentals = activeAccounts().filter(a => a.type === 'realestate' && a.rental);
   const ded = deductionSummary(year), TX = taxEstimate(year);
-  return pageHead('Taxes', `${year} tax year. Organized for your CPA; not tax advice.`, `<label class="field inline"><span class="sr">Year</span><select data-filter="y">${years.map(y => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></label><button class="btn" data-act="export-tax" data-year="${year}">Export for your CPA</button>`) + (() => { const due = taxDuePanel(year), first = taxDue(year).withheldAny; return (first ? due : '') + afterTaxPanel(TX) + whatIfPanel(year) + payStubsPanel(year) + (first ? '' : due); })() + scheduleAPanel(TX) + `
-  ${rentals.length ? rentals.map(a => {
+  return pageHead('Taxes', `${year} tax year. Organized for your CPA; not tax advice.`, `<label class="field inline"><span class="sr">Year</span><select data-filter="y">${years.map(y => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></label><button class="btn" data-act="export-tax" data-year="${year}">Export for your CPA</button>`) + (() => { const due = taxDuePanel(year), first = taxDue(year).withheldAny; return taxLinks(TX, first, rentals.length) + (first ? due : '') + afterTaxPanel(TX) + whatIfPanel(year) + payStubsPanel(year) + (first ? '' : due); })() + scheduleAPanel(TX) + `
+  ${rentals.length ? rentals.map((a, n) => {
     const E = scheduleE(a, year), g = a.rentalGroup || 'Rental property';
     const rentalCats = state.categories.filter(c => c.group === g);
-    return `<section class="panel"><header class="panel-head"><h2>Schedule E: ${esc(a.name)}</h2><span class="muted small">Part I, rental real estate</span></header>
+    return `<section class="panel"${n ? '' : ' id="tax-rental"'}><header class="panel-head"><h2>Schedule E: ${esc(a.name)}</h2><span class="muted small">Part I, rental real estate</span></header>
       <div class="cols tight">
         <table class="ledger compact sched"><tbody>
           ${Object.keys(SCHED_E).filter(k => E.lines[k] || k === '3' || k === '12' || k === '18').map(k => `<tr class="${k === '3' ? 'income-line' : ''}"><td class="lineno">${k}</td><th scope="row">${SCHED_E[k]}</th><td class="num">${money(E.lines[k] || 0)}</td></tr>`).join('')}
@@ -390,8 +395,8 @@ VIEWS.taxes = p => {
             <table class="ledger compact"><tbody>${rentalCats.map(c => `<tr><th scope="row">${esc(c.name)}</th><td>${c.rental === 'debt' ? '<span class="muted">Debt service (use 1098 interest)</span>' : `<select data-schede="${c.id}">${Object.entries(SCHED_E).filter(([k]) => k !== '18' && k !== '12').map(([k, l]) => `<option value="${k}" ${(c.schedE || (c.rental === 'income' ? '3' : '19')) === k ? 'selected' : ''}>Line ${k}: ${l}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></details>
         </div>
       </div></section>`;
-  }).join('') : `<section class="panel"><h2>Rental property</h2><p class="muted">Mark a real-estate account as a rental to build its Schedule E here.</p></section>`}
-  <section class="panel"><header class="panel-head"><h2>Possible deductions and credits</h2><span class="muted small">From categories with a tax tag</span></header>
+  }).join('') : `<section class="panel" id="tax-rental"><h2>Rental property</h2><p class="muted">Mark a real-estate account as a rental to build its Schedule E here.</p></section>`}
+  <section class="panel" id="tax-credits"><header class="panel-head"><h2>Possible deductions and credits</h2><span class="muted small">From categories with a tax tag</span></header>
     ${Object.keys(ded.by).length ? `<table class="ledger compact"><tbody>${Object.entries(ded.by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td class="muted small">${state.categories.filter(c => c.taxTag === k).map(c => esc(c.name)).join(', ')}</td><td class="num">${money(v)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No spending in tax-tagged categories this year. Tag categories (charitable, medical, dependent care) in Settings.</p>'}
     ${ded.tagged.length ? `<h3>Transactions tagged #tax</h3><table class="ledger compact"><tbody>${ded.tagged.map(t => `<tr><td class="nowrap muted">${dateLabel(t.date, true)}</td><td>${esc(t.payee)}</td><td class="num">${money(t.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Tag any transaction #tax to collect it here.</p>'}
   </section>`;
@@ -412,8 +417,8 @@ VIEWS.data = () => {
     where = rec ? (rec.replaced ? `The data on this ${dev} was replaced, so it no longer matches your Mac’s. Get the latest from iCloud Drive to start fresh.` : `This ${dev} has your Mac’s <strong>${esc(saveLabel(rec.macSaveNo, rec.macSaved))}</strong>.${mergeNote(rec.base?.meta?.lastMerge, dev)} ${n ? `${changesWord(n)} made here ${n === 1 ? 'isn’t' : 'aren’t'} on your Mac yet.` : 'Everything you’ve changed here has been sent.'}`)
       : `Saved on this ${dev} only. Open your Mac’s data from iCloud Drive to work with the same numbers in both places.`;
   }
-  return pageHead('Settings', '') + `
-  <section class="panel">
+  return pageHead('Settings', '') + jumpBar([['set-data', 'Your data'], ['set-security', 'Security'], ['set-household', 'Household'], ['set-look', 'Appearance'], ['set-warn', 'Warnings'], ['checkin-settings', 'Check-in'], ['bank-settings', 'Banks'], ['ai-settings', 'Claude help'], ['set-rules', 'Rules'], ['set-cats', 'Categories'], ['set-move', 'Moving in'], ['set-keys', 'Shortcuts'], ['set-over', 'Start over']]) + `
+  <section class="panel" id="set-data">
     <header class="panel-head"><h2>Where your data lives</h2><span class="muted small">${isCompanion() ? 'Only on your devices and in your iCloud' : 'Nothing ever leaves this Mac'}${aiReady() ? ', except what you send to Claude' : ''}</span></header>
     <p>${where}</p>
     <div class="actions wrap">
@@ -424,10 +429,13 @@ VIEWS.data = () => {
       ${Store.dir || Store.handle ? `<button class="btn ghost" data-act="disconnect-file">Disconnect</button>` : ''}
     </div>
     ${isCompanion() ? `<p class="muted small">Your Mac’s data is in <strong>iCloud Drive › Ọrọ̀ › data › oro.json</strong>. Changes you send go to <strong>iCloud Drive › Ọrọ̀ › inbox</strong>, and your Mac adds them the next time Ọrọ̀ is open there. If both places change the same item, your Mac’s version is kept.</p>` : `<p class="muted small">Tip: choose the Ọrọ̀ folder this app lives in (iCloud Drive › Ọrọ̀). Because that folder syncs through iCloud Drive, turn on a passphrase so the copy Apple stores is encrypted.</p>${phoneLine}${macAppNote()}`}
+    <div class="form-grid">
+      <label class="field"><span>Daily backups to keep</span><input data-setting="keepBackups" inputmode="numeric" value="${state.settings.keepBackups}"><small class="muted">Plus one per month for a year</small></label>
+    </div>
     <div id="backup-list" class="backup-list"></div>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="set-security">
     <header class="panel-head"><h2>Security</h2><span class="muted small">${Store.key ? 'Encrypted' : 'Not encrypted'}</span></header>
     <p>${Store.key ? 'Your data, backups and receipts are encrypted with AES-256 using your passphrase.' : 'Add a passphrase to encrypt your data, backups and receipts. Anyone who gets the files can’t read them without it.'} There’s no way to recover a forgotten passphrase, so store it in your password manager.</p>
     <div class="form-grid">
@@ -436,7 +444,7 @@ VIEWS.data = () => {
     </div>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="set-household">
     <header class="panel-head"><h2>Household</h2></header>
     <p class="muted">People in the household, and anyone else who owns accounts you track. Each account has an owner, and each transaction belongs to its account’s owner unless you choose someone else. Use Joint for shared spending.</p>
     <div class="member-list">${members().map((m, i) => `<div class="member-row"><span class="person-dot big" style="background:${memberColor(m.id)}"></span><input data-member="${m.id}" value="${esc(m.name)}" aria-label="Name">${m.id !== 'joint' ? `<select class="member-role" data-member-role="${m.id}" aria-label="${esc(m.name)}: who they are">${roleOptions(roleOf(m.id))}</select><button class="icon-btn" data-member-del="${m.id}" aria-label="Remove ${esc(m.name)}">×</button>` : '<span class="muted small">shared</span>'}</div>`).join('')}</div>
@@ -444,17 +452,22 @@ VIEWS.data = () => {
     <div class="actions"><button class="btn" data-act="add-member">Add a person</button><button class="btn ghost" data-act="add-entity">Add a trust, charity or other owner</button></div>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="set-look">
     <header class="panel-head"><h2>Appearance and privacy</h2></header>
     <div class="form-grid">
       <label class="field"><span>Theme</span><select data-setting="look">${[['ng', 'Ọrọ̀: forest, ivory and brass'], ['classic', 'Classic: blue ledger']].map(([v, l]) => `<option value="${v}" ${(state.settings.look === 'classic' ? 'classic' : 'ng') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="field"><span>Light or dark</span><select data-setting="theme">${[['auto', isTouch() ? 'Match this device' : 'Match my Mac'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${(state.settings.theme || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" data-setting-bool="privacy" ${state.settings.privacy ? 'checked' : ''}> ${isTouch() ? 'Hide amounts until I tap them' : 'Hide amounts until I hover (⇧P)'}</label>
-      <label class="field"><span>Flag balances older than (days)</span><input data-setting="staleDays" inputmode="numeric" value="${state.settings.staleDays}"></label>
-      <label class="field"><span>Warn when cash may dip below</span><input data-setting="lowCash" inputmode="decimal" value="${state.settings.lowCash}"></label>
-      <label class="field"><span>Daily backups to keep</span><input data-setting="keepBackups" inputmode="numeric" value="${state.settings.keepBackups}"><small class="muted">Plus one per month for a year</small></label>
     </div>
     <p class="small privacy-link"><a href="${ORO_WEB}privacy.html" target="_blank" rel="noopener">Privacy policy</a>: what Ọrọ̀ keeps, where, and what it sends to Plaid and Anthropic.</p>
+  </section>
+
+  <section class="panel" id="set-warn">
+    <header class="panel-head"><h2>Warnings</h2><span class="muted small">When Ọrọ̀ should say something</span></header>
+    <div class="form-grid">
+      <label class="field"><span>Flag balances older than (days)</span><input data-setting="staleDays" inputmode="numeric" value="${state.settings.staleDays}"></label>
+      <label class="field"><span>Warn when cash may dip below</span><input data-setting="lowCash" inputmode="decimal" value="${state.settings.lowCash}"></label>
+    </div>
   </section>
 
   ${checkinSettings()}
@@ -462,7 +475,7 @@ VIEWS.data = () => {
   ${bankSettings()}
   ${claudeSettings()}
 
-  <section class="panel">
+  <section class="panel" id="set-rules">
     <header class="panel-head"><h2>Categorization rules</h2><span class="muted small">${state.rules.length} rule${state.rules.length === 1 ? '' : 's'}</span></header>
     <p class="muted">When a payee contains the text, and the amount, money in or out, and account match if you set them, it gets that category (and optionally a person), on import and when you auto-categorize. When more than one rule fits, the more specific one wins. Your rules always win. After them Ọrọ̀ uses how you categorized the same merchant before, a built-in list of about 2,000 merchants, the merchant code some banks include, the bank’s own category, and finally words in the name like GRILL, PHARMACY or DENTAL. All of it runs on your device.</p>
     ${state.rules.length ? `<div class="scroll-table short"><table class="ledger compact" data-sort-id="rules"><thead><tr><th>Payee contains</th><th>Category</th><th class="hide-sm">Person</th><th class="hide-sm">Rename to</th><th></th></tr></thead><tbody>
@@ -471,24 +484,24 @@ VIEWS.data = () => {
     <div class="actions"><button class="btn" data-act="add-rule">Add a rule</button><button class="btn ghost" data-act="run-rules">Auto-categorize uncategorized</button></div>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="set-cats">
     <header class="panel-head"><h2>Categories</h2><span class="muted small">${state.categories.length}</span></header>
     <div class="cat-groups">${Object.entries(groups).map(([g, cs]) => `<div><h3>${esc(g)}</h3><ul class="plain">${cs.map(c => `<li><button class="linklike" data-edit-cat="${c.id}">${esc(c.name)}</button> <span class="muted small">${[c.kind === 'transfer' ? 'transfer' : c.kind === 'income' && !c.rental ? 'income' : '', c.period === 'year' ? 'yearly' : '', c.rollover ? 'rolls over' : '', c.taxTag ? c.taxTag.toLowerCase() : '', c.schedE ? `Sch. E line ${c.schedE}` : ''].filter(Boolean).join(', ')}</span></li>`).join('')}</ul></div>`).join('')}</div>
     <div class="actions"><button class="btn" data-act="add-cat">Add a category</button></div>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="set-move">
     <header class="panel-head"><h2>Moving from another app</h2></header>
     <p class="muted">Export your history from YNAB, Monarch, Mint, Copilot, Tiller or Quicken (CSV or QIF), then use Import. Ọrọ̀ reads the account and category columns, creates any categories you don’t have, and keeps tags and notes.</p>
     <div class="actions"><button class="btn" data-act="import">Import a file</button></div>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="set-keys">
     <header class="panel-head"><h2>Keyboard shortcuts</h2></header>
     <dl class="shortcuts">${[['⌘K', 'Search or jump anywhere'], ['N', 'New transaction'], ['I', 'Import'], ['/', 'Search transactions'], ['G then O, T, B, C, A, I, P, R, L, X, M, S, H', 'Go to a page'], ['⇧P', 'Hide or show amounts'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['?', 'Show shortcuts']].map(([k, l]) => `<div><dt><kbd>${k}</kbd></dt><dd>${l}</dd></div>`).join('')}</dl>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="set-over">
     <header class="panel-head"><h2>Start over</h2></header>
     <p class="muted">${state.accounts.length} accounts, ${n.toLocaleString()} transactions, ${state.holdings.length} holdings, ${state.goals.length} goals${state.meta.sample ? '. This is sample data.' : '.'}</p>
     <div class="actions"><button class="btn" data-act="load-sample">Load sample data</button><button class="btn ghost danger-text" data-act="erase">Erase everything</button></div>

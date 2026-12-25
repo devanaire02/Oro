@@ -1,5 +1,4 @@
 /* ---------- responsive ---------- */
-@media (max-width: 1290px) { .plan-layout { grid-template-columns: minmax(0, 1fr); } }   /* three figures and a ring need the room */
 @media (max-width: 1180px) {
   .cols.wide-left { grid-template-columns: 1fr; }
 }

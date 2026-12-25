@@ -1,0 +1,138 @@
+/* ================= Wealth and planning: Accounts, Investments, Property, Planning, Taxes, Reports' tables, Settings ================= */
+
+/* ---------- Accounts: net worth and what it's made of, in one card ---------- */
+.acct-lead .alloc-bar-wrap { margin: 6px 10px 0; }
+@container main (min-width: 900px) { .flows > .flows-table { table-layout: fixed; } }   /* a page's summary: columns of one width */
+.acct-lead .stack { margin-bottom: 8px; } .acct-lead .legend { margin-bottom: 4px; }
+#main .acct-out { margin: 8px 10px 4px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 14px; }
+
+/* ---------- a table that stands on its own sits in a card ---------- */
+@oro {
+  .table-card { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--shadow); padding: 10px 12px 6px; margin-bottom: 18px; }
+  .table-card > .ledger > tbody:last-child > tr:last-child > * { border-bottom: 0; }
+}
+.table-card + p { margin-top: -6px; }
+.alloc-table tbody td, .alloc-table tbody th { vertical-align: baseline; }
+#main .alloc-table tbody th { padding-left: 20px; text-indent: -16px; }   /* the colour stays with the name when it wraps */
+
+/* ---------- Investments: allocation beside its value over time where there's room ---------- */
+@oro {
+  .inv-pic > .panel { display: flex; flex-direction: column; }
+  .inv-pic > .panel > .chart { flex: 1 1 auto; }
+  .holdings-table .acct-kind { display: block; font: 400 13px/1.5 var(--sans); }
+  .holdings-table .coll-btn ~ .acct-kind { padding-left: 32px; }
+}
+@container main (min-width: 1000px) {
+  .inv-pic { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); gap: 20px; }
+}
+.fees-panel p { max-width: 84ch; }
+.holdings-table tbody th { white-space: nowrap; }   /* a ticker stays in one piece */
+@container main (min-width: 600px) and (max-width: 860px) {   /* an iPad upright, or Talk open beside the page */
+  .holdings-table { table-layout: auto; } .holdings-table col { width: auto !important; }
+  .holdings-table td, .holdings-table th { overflow-wrap: normal; }
+  #main .holdings-table tr > * { padding-inline: 4px; } #main .holdings-table tbody tr > * { font-size: 13px; }
+  .holdings-table tbody td:nth-child(3) { min-width: 104px; }
+  #main .acct-table thead th:first-child, #main .acct-table thead th:first-child * { white-space: normal; text-align: left; }
+}
+@container main (max-width: 900px) { .acct-lead .m-full { display: none; } .acct-lead .m-short { display: inline; } }   /* four seven-figure sums side by side: whole dollars */
+@media (max-width: 640px) {   /* a holding on two lines: the ticker, its value and gain; then its name */
+  .holdings-table, .holdings-table thead, .holdings-table tbody, .holdings-table tfoot { display: block; }
+  .holdings-table colgroup { display: none; }
+  .holdings-table tr { display: grid; grid-template-columns: minmax(0, 1fr) 5.8em 6.1em; column-gap: 6px; border-bottom: 1px solid var(--rule); padding: 8px 2px; font-size: 14px; }
+  #main .holdings-table tr > * { padding: 0; border: 0; min-width: 0; font-size: 14px; }
+  .holdings-table tr > .hide-sm { display: none; }
+  .holdings-table thead tr { padding: 4px 2px 6px; border-bottom-color: var(--rule-strong); }
+  #main .holdings-table thead tr > th:first-child { grid-column: 1 / -1; font-size: 16px; }
+  #main .holdings-table thead tr > .num { font-size: 12.5px; }
+  .holdings-table thead tr > .num:not(.hide-sm) { grid-row: 2; } .holdings-table thead tr > .num:nth-last-child(3) { grid-column: 2; } .holdings-table thead tr > .num:last-child { grid-column: 3; }
+  .holdings-table tbody tr > th { grid-column: 1; grid-row: 1; }
+  #main .holdings-table tbody tr > td:nth-child(2) { grid-column: 1 / 3; grid-row: 2; font-size: 13px; }
+  .holdings-table tbody tr > td:last-child { grid-column: 3; grid-row: 1 / 3; }
+  .holdings-table tbody tr > td[colspan] { grid-column: 1 / -1; grid-row: 1; }
+  .holdings-table tfoot tr { border-bottom: 0; } .holdings-table tfoot .total { border: 0; }
+  .holdings-table.collapsed tfoot tr { padding-top: 0; }
+}
+@media (max-width: 360px) {
+  #main .alloc-table tr > * { padding-inline: 2px; font-size: 13px; } #main .alloc-table tbody th { padding-left: 18px; }
+  .alloc-table .budget-input { width: 34px; } .alloc-table .budget-cell { width: auto; }
+}
+
+/* ---------- Property ---------- */
+.property .chart + .legend { margin-bottom: 18px; }
+.property .rental-ratios { padding-top: 14px; border-top: 1px solid var(--rule); }
+.property .flows-table { margin-bottom: 10px; }
+
+/* ---------- Planning ---------- */
+@oro {
+  .result-hero h2 { font-size: var(--fs-h2); color: var(--title); }
+  .plan-inputs h2 { font-size: var(--fs-h2); color: var(--title); }
+}
+.plan-results > .panel:last-child { margin-bottom: 0; }
+#main .debt-inputs { grid-template-columns: minmax(0, 300px) minmax(0, 170px) auto; justify-content: start; }   /* the choice of plan shows its whole name */
+@media (max-width: 640px) {   /* a debt on two lines: its name and when it's paid off; then its balance, rate and minimum */
+  #main .debt-inputs { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+  .debt-inputs > .field:first-child { grid-column: 1 / -1; } .debt-inputs > .check { margin-bottom: 12px; }
+  .debt-table, .debt-table thead, .debt-table tbody { display: block; }
+  .debt-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 108px; gap: 2px 8px; align-items: baseline; padding: 10px 2px; border-bottom: 1px solid var(--rule); }
+  #main .debt-table tr > * { padding: 0; border: 0; min-width: 0; font-size: 14px; }
+  #main .debt-table thead tr > * { font-size: 12.5px; }
+  .debt-table tr > :first-child { grid-area: 1 / 1 / 2 / 3; } .debt-table tr > :nth-child(5) { grid-area: 1 / 3; white-space: nowrap; }
+  .debt-table tr > :nth-child(2) { grid-area: 2 / 1; text-align: left; } .debt-table tr > :nth-child(3) { grid-area: 2 / 2; } .debt-table tr > :nth-child(4) { grid-area: 2 / 3; }
+  .debt-table tbody tr:last-child { border-bottom: 0; }
+}
+@container main (min-width: 1000px) {   /* the answer on the left, and in view while the boxes scroll */
+  .plan-layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); }
+  .plan-results { position: sticky; top: 76px; }
+}
+
+/* the ring sits beside the name, and what's under them starts at the left, on every width */
+@media (max-width: 640px) {
+  .goal-card, .result-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; row-gap: 4px; align-items: center; text-align: left; }
+  .goal-card > div, .result-hero > div { display: contents; }
+  .goal-card > .ring { grid-row: 1 / 4; width: 84px; height: 84px; } .result-hero > .ring { width: 92px; height: 92px; }
+  .goal-card h3 { align-self: end; } .goal-card .s-value { font-size: 23px; margin: 0; }
+  .goal-card .goal-status { justify-self: start; align-self: start; grid-column: 2; grid-row: 3; }
+  .goal-card .goal-facts { grid-column: 1 / -1; margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); }
+  .result-hero > div > p, .result-hero > div > .kpis { grid-column: 1 / -1; margin-bottom: 0; }
+}
+
+/* boxes side by side stay level, however long the words above them run */
+@media (min-width: 641px) {
+  #main .form-grid { row-gap: 6px; }
+  #main .form-grid > * { grid-row: span 3; }
+  #main .form-grid > .check { margin-bottom: 16px; }
+  #main .form-grid > .actions { display: grid; grid-template-rows: subgrid; grid-auto-flow: column; justify-content: start; align-self: stretch; align-items: center; }
+  #main .form-grid > .actions > * { grid-row: 2; }
+  #main .form-grid > .ai-key-field { grid-column: 1 / -1; grid-row: auto; }
+  #main .form-grid > .wide { grid-row: auto; }
+  #main .form-grid > .field:not(.inline):not(:has(> :nth-child(4))) { display: grid; grid-template-rows: subgrid; row-gap: 4px; align-items: start; }
+  #main .form-grid > .field:not(.ai-key-field) > span:first-child { align-self: end; }
+  #main .form-grid > .field > small { margin-bottom: 8px; }
+}
+
+@media (max-width: 860px) { .plan-inputs .form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }   /* short numbers sit two to a row, so the form is half as long */
+@media (max-width: 640px) {
+  .plan-inputs .form-grid { gap: 6px 12px; }
+  .plan-inputs .form-grid > .field { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 4px; align-items: start; }
+  .plan-inputs .form-grid > .field > span:first-child { align-self: end; } .plan-inputs .form-grid > .field > small { margin-bottom: 8px; }
+}
+
+/* ---------- Taxes and Settings: reading width ---------- */
+#main .panel > p { max-width: 92ch; }
+#set-data .form-grid { margin-top: 16px; }
+@media (max-width: 400px) { .member-row { gap: 8px; } .member-row input { flex: 1 1 86px; } .member-row .member-role { flex: 1 1 96px; } }
+
+/* ---------- a page's opening figures, on a card like every other page's ---------- */
+@oro {
+  #main .ins-kpis, #main .bs-kpis { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; }
+  @media (max-width: 640px) { #main .ins-kpis, #main .bs-kpis { padding: 14px; } }
+}
+@media (max-width: 640px) {   /* three figures side by side, not a tall stack */
+  .bs-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; }
+  .bs-kpis dt { font-size: 12.5px; } .bs-kpis dd { font-size: 17px; }
+}
+@media (max-width: 360px) { .bs-kpis { gap: 4px 6px; } .bs-kpis dt { font-size: 11.5px; } .bs-kpis dd { font-size: 14.5px; } #main .ins-kpis dd { font-size: 20px; } }
+@oro {
+  #main .bs-table .bs-sect th { font: 600 15.5px var(--serif); letter-spacing: 0; text-transform: none; color: var(--ink); }
+  .ai-log h4 { text-transform: none; letter-spacing: 0; }
+}

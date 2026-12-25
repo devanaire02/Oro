@@ -12,6 +12,7 @@
 .share-gap { margin-top: 2px; }
 .share-year.dip { border-left: 3px solid var(--warn); }
 .share-year.dip .share-change { font-weight: 600; }
+.empty + .share-guesses { margin-top: 20px; }
 .share-guesses .form-grid { align-items: start; }
 /* Hoped for, not guaranteed: stripes of the full colour, outlined. Not faded: faded vanished in dark mode (Dec 23, 2026). */
 .chart-host .bar.soft { stroke-width: 1.25px; }

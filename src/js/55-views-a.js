@@ -402,6 +402,16 @@ VIEWS.budget = p => {
 };
 
 /* ================= Accounts ================= */
+/* The head of Accounts: net worth, what you own and owe, and what it's made of, said once (to the cent where there's room) */
+function acctLead(t) {
+  const tot = t.assets || 1, segs = [['Cash', t.cash, 'var(--c2)'], ['Investments', t.invest, 'var(--c1)'], ['Property and private', t.illiquid, 'var(--c4)']];
+  const out = t.outAccounts && !lensSingleOut();
+  return `<section class="flows acct-lead"><table class="ledger flows-table"><thead><tr><th></th><th class="num">${esc(nwLabel())}</th><th class="num">Assets</th><th class="num">Liabilities</th><th class="num hide-sm">Cash and investments</th></tr></thead>
+    <tbody><tr><th scope="row">Today</th><td class="num">${mFit(t.netWorth)}</td><td class="num">${mFit(t.assets)}</td><td class="num">${mFit(t.liabilities)}</td><td class="num hide-sm">${mFit(t.liquid)}</td></tr></tbody></table>
+    <div class="alloc-bar-wrap detail-only"><div class="stack tall" role="img" aria-label="Assets by type">${shareStrip(segs.map(([l, v, c]) => ({ share: v / tot, color: c, title: `${l} ${pct(v / tot, 0)}` })))}</div>
+      <p class="legend">${segs.map(([l, v, c]) => `<span><i style="background:${c}"></i>${l} ${pct(v / tot, 0)}</span>`).join('')}<span><i style="background:var(--neg)"></i>Debt is ${pct(t.liabilities / tot, 0)} of assets</span></p></div>
+    ${out ? `<p class="acct-out"><a href="#/balance?t=out">Out of estate</a> <span class="num">${mFit(t.outEstate)}</span> <span class="muted">not counted in net worth</span></p>` : ''}</section>`;
+}
 VIEWS.accounts = p => {
   const updating = p.update === '1', byOwner = p.by === 'owner';
   if (!state.accounts.length) return pageHead('Accounts') + emptyState('Add your first account', 'Checking, cards, brokerage, retirement, property, loans: list everything you own and owe to see your full balance sheet.', `<button class="btn primary" data-act="add-account">Add an account</button><button class="btn" data-act="import">Import a file</button>`);
@@ -417,9 +427,7 @@ VIEWS.accounts = p => {
   return pageHead('Accounts', updating ? `Type in current balances from your statements, then save.${cryptoHeld().length ? ' Crypto accounts follow their coin prices: update those on Investments › Crypto prices.' : ''}` : 'Everything you own and owe.',
     updating ? `<a class="btn ghost" href="#/accounts">Cancel</a><button class="btn primary" data-act="save-balances">Save balances</button>`
       : `${multi ? `<div class="seg small" role="group" aria-label="Group by"><button class="${byOwner ? '' : 'on'}" data-by="">By type</button><button class="${byOwner ? 'on' : ''}" data-by="owner">By owner</button></div>` : ''}<a class="btn" href="#/accounts?update=1">Update balances</a>${checkinOn() ? '<a class="btn" href="#/checkin?talk=1">Add or update by talking</a>' : ''}<button class="btn primary" data-act="add-account">Add account</button>`) + lensNote() + `
-  ${updating ? '' : `<section class="flows acct-lead"><table class="ledger flows-table"><thead><tr><th></th><th class="num">${esc(nwLabel())}</th><th class="num">Assets</th><th class="num">Liabilities</th><th class="num hide-sm">Cash and investments</th></tr></thead>
-    <tbody><tr><th scope="row">Today</th><td class="num">${money(t.netWorth, { cents: false })}</td><td class="num">${money(t.assets, { cents: false })}</td><td class="num">${money(t.liabilities, { cents: false })}</td><td class="num hide-sm">${money(t.liquid, { cents: false })}</td></tr></tbody></table></section>`}
-  <section class="alloc-bar-wrap detail-only">${(() => { const segs = [['Cash', t.cash, 'var(--c2)'], ['Investments', t.invest, 'var(--c1)'], ['Property and private', t.illiquid, 'var(--c4)']]; const tot = t.assets || 1; return `<div class="stack tall" role="img" aria-label="Assets by type">${shareStrip(segs.map(([l, v, c]) => ({ share: v / tot, color: c, title: `${l} ${pct(v / tot, 0)}` })))}</div><p class="legend">${segs.map(([l, v, c]) => `<span><i style="background:${c}"></i>${l} ${pct(v / tot, 0)}</span>`).join('')}<span><i style="background:var(--neg)"></i>Debt is ${pct(t.liabilities / tot, 0)} of assets</span></p>`; })()}</section>
+  ${updating ? '' : acctLead(t)}
   ${groups.map(g => {
     const subtotal = sum(g.accts.map(a => g.signed ? signedValue(a) : accountValue(a)));
     return `<section class="acct-group ${g.out ? 'out-group' : ''}"><table class="ledger acct-table" data-sort-id="accounts">
@@ -436,12 +444,5 @@ VIEWS.accounts = p => {
       <tfoot><tr><th scope="row">Total</th><td class="hide-sm"></td><td class="acct-pad"></td><td class="num total">${money(subtotal)}</td><td class="acct-pad"></td></tr></tfoot>
     </table></section>`;
   }).join('')}
-  <section class="acct-group"><table class="ledger acct-table grand">
-    <tbody>
-      <tr><th scope="row">Total assets</th><td class="num">${money(t.assets)}</td></tr>
-      <tr><th scope="row">Total liabilities</th><td class="num">${money(-t.liabilities)}</td></tr>
-      <tr class="grand-total"><th scope="row">${esc(nwLabel())}</th><td class="num total double">${money(t.netWorth)}</td></tr>
-      ${t.outAccounts && !lensSingleOut() ? `<tr class="out-row"><th scope="row"><a href="#/balance?t=out">Out of estate</a> <span class="muted small">not counted</span></th><td class="num muted">${money(t.outEstate)}</td></tr>` : ''}
-    </tbody></table></section>
   ${archived.length ? `<details class="archived"><summary>${archived.length} archived account${archived.length > 1 ? 's' : ''}</summary><ul>${archived.map(a => `<li><button class="linklike" data-edit-acct="${a.id}">${esc(a.name)}</button> <span class="muted">${money(accountValue(a))}</span></li>`).join('')}</ul></details>` : ''}`;
 };

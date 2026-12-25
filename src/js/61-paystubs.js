@@ -12,7 +12,7 @@ const stubPeopleWith = year => taxEarners().filter(m => stubYear(m.id, year));
 function whatIfPanel(year) {
   const R = whatIf(year), P = R.plan, W = R.W || {}, sm = n => money(n, { cents: false });
   const head = `<header class="panel-head"><h2>What if…</h2><span class="muted small">${year} · try a change before you make it</span></header>`;
-  if (!P.P.H.entered) return `<section class="panel whatif">${head}<p class="muted">Type each person’s pay above, or add a pay stub below. Then try a change here: more in the 401(k), an HSA, a bonus, more tax taken out.</p></section>`;
+  if (!P.P.H.entered) return `<section class="panel whatif" id="tax-whatif">${head}<p class="muted">Type each person’s pay above, or add a pay stub below. Then try a change here: more in the 401(k), an HSA, a bonus, more tax taken out.</p></section>`;
   const box = (who, f, label, plan, help = '') => `<label class="field"><span>${label}</span><input data-wi="${who}:${f}" data-year="${year}" inputmode="decimal" value="${who === 'h' ? W[f] ?? '' : W.people?.[who]?.[f] ?? ''}" placeholder="${f === 'kids' ? plan : sm(plan)}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
   const lumped = id => P.P.H.typed?.[id]?.health != null && P.P.H.typed?.[id]?.hsa == null && !P.P.H.stubs?.[id]?.health && P.people[id].health > 0;
   const people = P.P.earners.map(e => { const p = P.people[e.id]; return `<fieldset class="wi-person"><legend>${esc(e.name)}</legend><div class="form-grid four">
@@ -46,7 +46,7 @@ function whatIfPanel(year) {
       ${R.rows.map(r => `<tr class="${cls[r.key] || ''}" data-wi-row="${r.key}"><th scope="row">${r.label}${r.key === 'withheld' ? ' <span class="muted small">income tax</span>' : ''}</th><td class="num${r.key === 'refund' ? ' wraps' : ''}">${cell(r, r.plan)}</td><td class="num${r.key === 'refund' ? ' wraps' : ''}">${cell(r, r.what)}</td><td class="num ${tone(r)}">${diff(r)}</td></tr>`).join('')}
     </tbody></table>`;
   const any = !!state.tax?.whatif?.[year];
-  return `<section class="panel whatif">${head}
+  return `<section class="panel whatif" id="tax-whatif">${head}
     <p class="muted small">Each box shows what your plan uses now (what you typed above, or your pay stubs where a box is blank). Type a different number to see what changes. A blank box keeps the plan.</p>
     ${people}${house}${table}
     ${R.says.length ? `<ul class="plain whatif-says">${R.says.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '<p class="muted small whatif-says">Nothing changed yet: both columns are your plan.</p>'}
@@ -163,11 +163,11 @@ function stubPersonBlock(m, year) {
 function payStubsPanel(year) {
   const earners = taxEarners(), H = stubHousehold(year);
   const head = `<header class="panel-head"><h2>Pay stubs</h2><span class="muted small">${year}${H.n ? ` · ${H.n} stub${H.n === 1 ? '' : 's'}` : ''}</span></header>`;
-  if (!earners.length) return `<section class="panel paystubs">${head}<p class="muted">Add the adults in your household in Settings › Household to add their pay stubs.</p></section>`;
-  if (!H.n) return `<section class="panel paystubs">${head}
+  if (!earners.length) return `<section class="panel paystubs" id="tax-stubs">${head}<p class="muted">Add the adults in your household in Settings › Household to add their pay stubs.</p></section>`;
+  if (!H.n) return `<section class="panel paystubs" id="tax-stubs">${head}
     <p>Add a pay stub and Ọrọ̀ shows the path from pay before tax to the paycheck that landed, where the year stands, and the likely tax bill or refund. Type it in, or read it from a PDF: it’s read on this device and nothing is sent anywhere.</p>
     <div class="actions"><button class="btn primary" data-act="add-paystub" data-year="${year}">Add a pay stub</button></div></section>`;
-  return `<section class="panel paystubs">${head}
+  return `<section class="panel paystubs" id="tax-stubs">${head}
     <p class="muted small">From pay before tax to the paycheck that landed, and where the year stands. The latest stub’s year-to-date is enough for the year; older stubs show each paycheck’s path.</p>
     ${earners.map(m => stubPersonBlock(m, year)).join('')}
     ${H.people.length > 1 ? `<div class="stub-person stub-household"><h3>Your household</h3>${stubYearTable(H, 'Where the year stands, together', year)}</div>` : ''}
@@ -178,7 +178,7 @@ function payStubsPanel(year) {
 function taxDuePanel(year) {
   const D = taxDue(year), X = D.X, sm = n => money(n, { cents: false });
   const head = `<header class="panel-head"><h2>Likely tax bill or refund</h2><span class="muted small">${year} · the year’s tax against what’s taken out of pay</span></header>`;
-  if (!X.H.entered) return `<section class="panel taxdue">${head}<p class="muted">Add a pay stub, or type each person’s pay at the top, and Ọrọ̀ sets the year’s income tax against what’s taken out of pay.</p></section>`;
+  if (!X.H.entered) return `<section class="panel taxdue" id="tax-due">${head}<p class="muted">Add a pay stub, or type each person’s pay at the top, and Ọrọ̀ sets the year’s income tax against what’s taken out of pay.</p></section>`;
   const word = d => (Math.abs(d) < 0.5 ? 'even' : d < 0 ? 'refund' : 'owed');   // within 50 cents reads as even in the tiles (the table keeps the cents)
   const kpi = (label, d, note) => `<div data-due="${label.toLowerCase()}"><dt>${label}: ${word(d)}</dt><dd class="num ${d <= -0.5 ? 'pos' : d >= 0.5 ? 'neg' : ''}">${sm(Math.abs(d))}</dd><span class="muted small">${note}</span></div>`;
   const src = k => (X.actual[k] != null ? 'actual' : 'estimate');
@@ -204,7 +204,7 @@ function taxDuePanel(year) {
     const parts = [D.room.retire > 0 ? `${sm(D.room.retire)} (401(k))` : '', D.room.hsa > 0 ? `${sm(D.room.hsa)} (HSA)` : ''].filter(Boolean).join(' and ');
     says.push(`Room left: you could still put in ${parts}; that would save about ${sm(D.room.saves)}.${D.room.people.some(p => !p.ageKnown) ? ' The limits are higher from age 50 (401(k)) and 55 (HSA): add a birth year under Pay stubs to count that.' : ''}`);
   }
-  return `<section class="panel taxdue">${head}${kpis}
+  return `<section class="panel taxdue" id="tax-due">${head}${kpis}
     <table class="ledger compact sched taxdue-table"><thead><tr><th scope="col">For ${year}</th><th class="num" scope="col">Federal</th><th class="num" scope="col">Illinois</th></tr></thead><tbody>
       ${row(`Income tax for the year <span class="tag soft">${src('federal') === src('state') ? src('federal') : 'see above'}</span>`, mFit(D.federal.tax), mFit(D.state.tax), 'income-line')}
       ${row('Taken out of pay', mFit(-D.federal.withheld), mFit(-D.state.withheld))}
