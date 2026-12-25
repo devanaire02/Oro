@@ -4,7 +4,7 @@
 @media screen {
   :root[data-look="classic"] {
     /* ---------- the frame: a plain side panel, a notebook's double margin rule down the page ---------- */
-    .app::before, .app::after, .side::before { content: none; }
+    .side::before, .side::after { content: none; }
     .bm-cl { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
     .bm-ng { display: none; }
     .side { isolation: auto; scrollbar-width: auto; background: none; }
@@ -16,7 +16,6 @@
     .nav-group { font-family: inherit; }
     .nav a { border-left: 0; transition: none; }
     .nav-spacer { height: auto; }
-    .main-wrap::before, .main-wrap::after { right: auto; height: auto; mix-blend-mode: normal; animation: none; }
     .page-head h1 { letter-spacing: -.005em; color: inherit; }
     .page-head > div:first-child { flex: 0 1 auto; }
     .page-head .sub { max-width: none; font-size: inherit; }
@@ -47,7 +46,7 @@
     .search-btn { display: flex; align-items: center; gap: 10px; justify-content: space-between; min-width: 260px; max-width: 380px; flex: 1; padding: 7px 10px 7px 12px; font: 13.5px var(--sans); color: var(--muted); background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; cursor: pointer; text-align: left; }
     .search-btn:hover { border-color: var(--rule-strong); }
     .tb-right { display: flex; align-items: center; gap: 10px; }
-    .lens select { font: 500 13px var(--sans); padding: 5px 26px 5px 10px; border-radius: 16px; border: 1px solid var(--rule-strong); background-color: var(--sheet); }
+    .lens select { font: 500 13px var(--sans); padding: 5px 30px 5px 12px; border-radius: 16px; border: 1px solid var(--rule-strong); background-color: var(--sheet); }
     .lens.on select { border-color: var(--ink-accent); color: var(--ink-accent); background-color: var(--accent-soft); }
     .lens.dim select { opacity: .6; }
     .eye { color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }

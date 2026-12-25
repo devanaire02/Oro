@@ -21,8 +21,8 @@
   .tx-table td.tx-date { grid-area: date; font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; }
   .tx-acct-sm { display: inline; }
   .tx-table td.tx-cat { grid-area: cat; justify-self: end; max-width: 60cqw; }
-  .tx-table .cat-pill { position: relative; display: inline-flex; align-items: center; max-width: 100%; padding: 3px 26px 4px 11px; border: 1px solid var(--rule-strong); border-radius: 999px; background: var(--sheet); font-size: 13.5px; color: var(--ink); }
-  .tx-table .cat-pill::after { content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .6; }
+  .tx-table .cat-pill { position: relative; display: inline-flex; align-items: center; max-width: 100%; padding: 3px 29px 4px 12px; border: 1px solid var(--rule-strong); border-radius: 999px; background: var(--sheet); font-size: 13.5px; color: var(--ink); }
+  .tx-table .cat-pill::after { content: ""; position: absolute; right: 14px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .6; }
   .tx-table .cat-pill-text { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tx-table .cat-pill select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; padding: 0; border: 0; }
   .tx-table .cat-pill:focus-within { outline: 2px solid var(--ink-accent); outline-offset: 1px; }

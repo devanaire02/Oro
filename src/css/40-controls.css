@@ -38,11 +38,12 @@
 td .linklike.num { color: inherit; }
 @classic input, select, textarea { font: inherit; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: 6px; padding: 7px 9px; min-width: 0; }
 @oro input, select, textarea { font: inherit; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: var(--radius-s); padding: 8px 10px; min-width: 0; transition: border-color var(--quick); }
-select { padding-right: 26px; }
+/* a drop-down's arrow is drawn here, clear of the box's right edge: browsers put their own right against it */
+select { -webkit-appearance: none; appearance: none; padding-right: 32px; background-image: var(--chevron); background-position: right 12px center; background-size: 10px 7px; background-repeat: no-repeat; text-overflow: ellipsis; }
 textarea { width: 100%; resize: vertical; margin-top: 8px; }
 input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--ink-accent) 50%, transparent); outline-offset: 0; border-color: var(--ink-accent); }
 input:disabled, select:disabled { opacity: .55; }
-.cat-select { padding: 4px 24px 4px 7px; font-size: 13.5px; width: 100%; max-width: 240px; border-color: transparent; background-color: transparent; }
+.cat-select { padding: 4px 28px 4px 7px; font-size: 13.5px; width: 100%; max-width: 240px; border-color: transparent; background-color: transparent; }
 .cat-select:hover, .cat-select:focus { border-color: var(--rule-strong); background-color: var(--sheet); }
 tr.needs .cat-select { border-color: var(--warn); color: var(--warn); }
 @oro tr.needs .cat-select { border-color: var(--margin); color: var(--gold-ink); background-color: var(--gold-bg); }
@@ -99,7 +100,7 @@ th[aria-sort] .th-sort { color: var(--ink); }
 .tx-clear .clear-ico { opacity: .75; }
 @classic .bulk { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; background: var(--sheet); border: 1px solid var(--ink-accent); margin-bottom: 12px; position: sticky; top: 64px; z-index: 5; box-shadow: var(--shadow); }
 @oro .bulk { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--radius); background: var(--sheet); border: 1px solid var(--ink-accent); margin-bottom: 12px; position: sticky; top: 64px; z-index: 5; box-shadow: var(--shadow-lift); }
-.bulk select, .bulk input { padding: 4px 8px; font-size: var(--fs-small); }
+.bulk select, .bulk input { padding: 4px 8px; font-size: var(--fs-small); } .bulk select { padding-right: 30px; }
 .toolbar { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin: 6px 0 10px; }
 .month-nav { display: inline-flex; align-items: center; gap: 4px; }
 @classic .month-label { font-family: var(--serif); font-size: 16px; font-weight: 600; min-width: 136px; text-align: center; }

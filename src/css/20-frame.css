@@ -1,7 +1,7 @@
 /* ---------- the frame ----------
-   What surrounds every page. From 861px wide: a deep green side panel with the menu and Deejay's àdìrẹ cloth below it, a
-   woven kente strip across the top of the page, then the tools row. Up to 860px (iPhone, and iPad held upright): the
-   strip, a one-line header, and a tab bar at the foot. Classic's own frame is in 99-classic.css. */
+   What surrounds every page. From 861px wide: a deep green side panel, with the woven kente strip along its top, the menu
+   and Deejay's àdìrẹ cloth below it; beside it the tools row, then the page. Up to 860px (iPhone, and iPad held upright):
+   a one-line header, and a tab bar at the foot. Classic's own frame is in 99-classic.css. */
 .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
 .main-wrap { min-width: 0; position: relative; }
 .main { position: relative; min-width: 0; max-width: var(--page-w); margin: 0 auto; padding: 20px var(--gutter) 80px; }
@@ -17,12 +17,6 @@
 .bm-ng { display: inline-flex; align-items: baseline; line-height: 1; }
 .bm-ng > span { position: relative; display: inline-block; }
 .bm-ng i { position: absolute; left: 50%; top: .8em; width: .13em; height: .13em; margin-left: -.065em; border-radius: 50%; background: var(--margin); }
-
-/* the strip: kente, with a slow light passing over it */
-.app::before, .main-wrap::before { display: block; background: var(--kente); }
-.app::after, .main-wrap::after { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; mix-blend-mode: soft-light; background: linear-gradient(100deg, transparent, rgba(255, 240, 210, .28), transparent) -90% 0 / 45% 100% no-repeat; }
-@media (prefers-reduced-motion: no-preference) { .app::after, .main-wrap::after { animation: glint 16s ease-in-out 2s infinite both; } }
-@keyframes glint { 0% { background-position: -90% 0; } 40%, 100% { background-position: 190% 0; } }
 
 /* the menu */
 .nav { display: flex; flex-direction: column; }
@@ -46,7 +40,7 @@
 .search-btn { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 10px; min-width: 200px; max-width: 360px; padding: 8px 10px 8px 12px; font: 14px var(--sans); text-align: left; color: var(--muted); background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: var(--radius-s); cursor: pointer; }
 .search-btn:hover { border-color: var(--ink-accent); }
 .tb-right { display: flex; align-items: center; gap: 10px; }
-.lens select { padding: 6px 28px 6px 12px; font: 500 13.5px var(--sans); border: 1px solid var(--rule-strong); border-radius: var(--radius-s); background-color: var(--sheet); }
+.lens select { padding: 6px 32px 6px 12px; font: 500 13.5px var(--sans); border: 1px solid var(--rule-strong); border-radius: var(--radius-s); background-color: var(--sheet); }
 .lens.on select { color: var(--ink-accent); border-color: var(--ink-accent); background-color: var(--accent-soft); }
 .lens.dim select { opacity: .6; }
 .lens-note { margin: -4px 0 18px; padding: 9px 14px; font-size: var(--fs-note); background: var(--accent-soft); border-radius: var(--radius-s); }
@@ -63,7 +57,6 @@
 @oro .actions + p, .actions + .notice { margin-top: 10px; }
 
 @media (min-width: 861px) {
-  .main-wrap::before, .main-wrap::after { content: ""; height: 14px; }
   .topbar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--pad) 90%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
   :root:not([data-look="classic"]) .side {   /* on deep green in light and in dark, so it has its own ink */
@@ -72,7 +65,7 @@
   }
   .side { position: sticky; top: 0; height: 100vh; isolation: isolate; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; color: var(--ink); background: var(--side-bg); }
   .side > * { flex: none; }
-  .side .brand { padding: 26px 22px 0; font-size: 34px; }
+  .side .brand { padding: 18px 22px 0; font-size: 34px; }
   .side .brand::before { display: none; }
   .side .brand-tag { margin: 8px 22px 16px; text-wrap: balance; }
   .nav a { padding: 5px 16px 5px 19px; font-size: var(--fs-body); line-height: 21px; }
@@ -81,14 +74,18 @@
   .side .save-status { margin: 4px 16px 0 22px; }
 
   /* the cloth: as good as plain green behind the menu, and in full below it, however tall the window is */
-  .side::before { content: ""; position: sticky; top: 0; z-index: -1; flex: none; height: 100vh; margin-bottom: -100vh; opacity: .62; background: url(__CLOTH__) 0 0 / 100% auto repeat-y;
+  .side::before { content: ""; order: -2; position: sticky; top: 0; z-index: -1; flex: none; height: 100vh; margin-bottom: -100vh; opacity: .62; background: url(__CLOTH__) 0 0 / 100% auto repeat-y;
     -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .075) var(--menu-h), #000 calc(var(--menu-h) + 150px)); mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .075) var(--menu-h), #000 calc(var(--menu-h) + 150px)); }
   .side { --menu-h: 710px; }
+
+  /* the strip along the panel's top edge: kente, with a slow light passing over it; it stays put if the menu has to scroll */
+  .side::after { content: ""; order: -1; position: sticky; top: 0; z-index: 1; flex: none; height: 12px; background: linear-gradient(100deg, transparent, rgba(255, 240, 210, .3), transparent) -90% 0 / 45% 100% no-repeat, var(--kente); }
 }
 @media (min-width: 861px) and (min-height: 1000px) { .nav a { padding-top: 7px; padding-bottom: 7px; } .side { --menu-h: 780px; } }
 @media (min-width: 861px) and (hover: none) { .nav a { padding-top: 7px; padding-bottom: 7px; } .nav a:hover { background: none; } .side { --menu-h: 780px; } }
-@media (min-width: 861px) and (prefers-reduced-motion: no-preference) { .side::before { animation: cloth-in 1.8s .2s ease both; } }
+@media (min-width: 861px) and (prefers-reduced-motion: no-preference) { .side::before { animation: cloth-in 1.8s .2s ease both; } .side::after { animation: glint 16s ease-in-out 2s infinite both; } }
 @keyframes cloth-in { from { opacity: 0; } }
+@keyframes glint { 0% { background-position: -90% 0, 0 0, 0 0, 0 0; } 40%, 100% { background-position: 190% 0, 0 0, 0 0, 0 0; } }
 
 /* iPad lying down, and smaller Mac windows: a slimmer panel leaves room for wide tables */
 @media (min-width: 861px) and (max-width: 1180px) {
@@ -99,12 +96,12 @@
   .side { --menu-h: 750px; }
 }
 @media (min-width: 861px) and (max-width: 1180px) and (hover: none) { .side { --menu-h: 815px; } }
+@media (min-width: 861px) and (max-height: 830px) { .side .brand { padding-top: 12px; } .side .brand-tag { margin-top: 6px; margin-bottom: 12px; } }   /* an iPad lying down: the whole menu without scrolling */
 
 /* iPhone, and iPad held upright */
 @media (max-width: 860px) {
   :root { --gutter: 16px; }
-  .app { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-  .app::before, .app::after { content: ""; height: 10px; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   .side { position: sticky; top: 0; z-index: 20; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 7px 6px 7px var(--gutter); background: color-mix(in srgb, var(--pad) 94%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--rule); }
   .nav, .side .brand-tag { display: none; }
   .save-status { flex: 1 1 auto; justify-content: flex-end; min-width: 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }   /* gives way before the header widens the page */

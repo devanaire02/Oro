@@ -1,6 +1,6 @@
 /* ---------- the woven strip, wherever it finishes an edge ----------
    One pattern everywhere: the net worth card, windows, Check-in's card, empty pages, the lock and welcome screens, Money
-   date, the foot of a page. (Across the top of every page it's in 20-frame.css.) --kh is how tall it is. Classic has none. */
+   date, the foot of a page. (Along the top of the side menu it's in 20-frame.css.) --kh is how tall it is. Classic has none. */
 @media screen {
   :root:not([data-look="classic"]) {
     .hero, .modal-head, .ci-card::before, .empty:not(.cal-cell)::before, .lock-card::before, .welcome::after, .colophon::before, .chart-tip::before, .md-woven, .md-decided::before {

@@ -5,7 +5,7 @@
   .side, .topbar, .tabbar, #toasts, .page-head .actions, .btn, .seg, .tabs, .jump, .flag-btn:not(.on), .ci-say, .ci-hint, .ci-foot, .ci-add-row, .talk, .talk-btn, textarea:placeholder-shown { display: none !important; }
   .app { display: block; }
   .main { padding: 0; max-width: none; }
-  .app::before, .app::after, .main-wrap::before, .main-wrap::after { display: none; }
+  .main-wrap::before, .main-wrap::after { display: none; }
   .page-head h1 { font-size: 28px; }
   .panel, .kpi, .hero { border: 0; padding: 0; box-shadow: none; break-inside: avoid; background-image: none; }
   #main .scroll-table, #main .panel-head, #main .panel-head > :is(a, button), #main .legend-list li { margin-inline: 0; }   /* nothing past the paper, or the browser shrinks the whole page to fit it */
@@ -16,4 +16,12 @@
   /* browsers leave backgrounds off paper unless told; a key, a bar or a meter is nothing without its colour */
   .legend, .legend-list, .stack, .meter, .chip, .person-dot, .swatch { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   body.privacy .num { filter: none; }
+}
+@oro {
+  @media print {   /* the month's sum, without its panel */
+    .month-strip, .month-strip.has-pay { border: 0; box-shadow: none; background: none; }
+    .month-strip.has-pay::before, .month-strip:not(.has-pay)::before { content: none; }
+    .month-strip .kpi { padding: 0 14px 10px; }
+    .month-strip .kpi-out::before, .month-strip .kpi-pay::before, .month-strip .kpi-kept::before { grid-row: auto; top: 22px; bottom: auto; height: 41px; }   /* Chrome leaves out of a printed page what is placed in a grid's row */
+  }
 }
