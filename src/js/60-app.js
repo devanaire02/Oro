@@ -18,6 +18,7 @@ const ACTIONS = {
   'add-policy': () => policyModal(),
   'add-share-payment': () => sharePaymentModal(),
   'share-count': () => shareCountModal(),
+  'add-share-list': () => shareListModal(),
   'palette': () => openPalette(),
   'more-pages': () => morePagesSheet(),
   jump: el => document.getElementById(el.dataset.to)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),

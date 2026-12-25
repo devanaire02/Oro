@@ -4,6 +4,8 @@
 const SHARE_NOT_GUARANTEED = 'Not guaranteed. Payments depend on the company’s results and on staying employed; future awards may not come.';
 const SHARE_TWICE_NOTE = 'If share payments are already set up as repeating money in, turn those off or delete them, or they’ll count twice.';
 const SHARE_COLORS = { yearly: 'var(--c1)', thirds: 'var(--c2)', atEnd: 'var(--c3)' };
+const SHARE_LIST_BTN = '<button class="btn" data-act="add-share-list">Add from a list</button>';
+const SHARE_ADD_BTNS = `<button class="btn primary" data-act="add-share-award">Add an award</button> ${SHARE_LIST_BTN}`;
 const shareYearsList = ys => (ys.length < 2 ? String(ys[0] ?? '') : `${ys.slice(0, -1).join(', ')} or ${ys[ys.length - 1]}`);
 
 /* A typed box on the Shares page: `path` is a dotted path under state.shares. Returns true, or false for junk, or a message
@@ -60,7 +62,7 @@ VIEWS.shares = p => {
     + `<p class="share-warn">${SHARE_NOT_GUARANTEED}</p>`
     + tabs('t', tab, [['ahead', 'Next three years'], ['awards', 'Awards'], ['past', 'Past payments'], ['earnings', 'What each share earns']]);
   if (tab !== 'ahead') return head + shareTabBody(tab, S, now);
-  if (!S.awards.length) return head + emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares. Then type what you think each share will earn, and Ọrọ̀ works out what could come in each year.', '<button class="btn primary" data-act="add-share-award">Add an award</button>') + shareGuessesPanel(S, now);
+  if (!S.awards.length) return head + emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares. Then type what you think each share will earn, and Ọrọ̀ works out what could come in each year.', SHARE_ADD_BTNS) + shareGuessesPanel(S, now);
   return head + shareAheadBody(S, now, p.y === '6' ? 6 : 3) + shareGuessesPanel(S, now) + shareHowItWorks(S);
 };
 
@@ -168,26 +170,31 @@ function shareAwardsTab(S, now) {
       ${knownGaps.map(([k, ys]) => `<p>No ${esc(shareLabel(k))} award for ${shareYearsList(ys)}.</p>`).join('')}
       ${hopedGaps.length ? `<p class="muted">You’ve set none for: ${hopedGaps.map(([k, ys]) => `${esc(shareLabel(k))} in ${shareYearsList(ys)}`).join('; ')}.</p>` : ''}
     </div>` : '';
-  const awards = [...S.awards].sort((a, b) => b.start - a.start || SHARE_KINDS.indexOf(a.kind) - SHARE_KINDS.indexOf(b.kind));
-  const list = awards.length ? `<div class="scroll-table"><table class="ledger compact share-awards"><thead><tr><th>Award</th><th class="num">Shares</th><th class="num">Paid so far (worked out)</th><th class="num">Could still pay</th></tr></thead><tbody>
-    ${awards.map(a => {
-      const pays = awardPayments(a, S), done = pays.filter(x => x.date <= now), left = pays.filter(x => x.date > now), missing = shareMissingYears(a, S, now);
-      return `<tr class="share-award"><th scope="row"><button class="linklike" data-share-award="${esc(a.id)}">${esc(shareLabel(a.kind))}</button><div class="muted small">${a.start == null ? 'Start year missing' : `Starts ${esc(String(a.start))}`}${a.note ? `, ${esc(a.note)}` : ''}</div>
-        ${missing.map(y => `<button class="linklike small share-missing" data-share-eps="${y}">Add what each share earned in ${y}</button>`).join('')}</th>
-        <td class="num">${shareSharesText(a)}</td><td class="num">${money0(sum(done.map(x => x.amount)))}</td><td class="num">${money0(sum(left.map(x => x.amount)))}</td></tr>`;
-    }).join('')}</tbody></table></div>`
-    : emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares.', '<button class="btn primary" data-act="add-share-award">Add an award</button>');
+  const awards = [...S.awards].sort((a, b) => b.start - a.start || SHARE_KINDS.indexOf(a.kind) - SHARE_KINDS.indexOf(b.kind))
+    .map(a => { const pays = awardPayments(a, S); return { a, done: pays.filter(x => x.date <= now), left: pays.filter(x => x.date > now) }; });
+  const held = awards.filter(x => x.left.length || !x.done.length), past = awards.filter(x => !x.left.length && x.done.length);   // no start year yet: still held, so it can be fixed
+  const row = ({ a, done, left }, isPast) => `<tr class="share-award"><th scope="row"><button class="linklike" data-share-award="${esc(a.id)}">${esc(shareLabel(a.kind))}</button><div class="muted small">${a.start == null ? 'Start year missing' : `Starts ${esc(String(a.start))}`}</div>${a.note ? `<div class="small share-note">${esc(a.note)}</div>` : ''}
+        ${shareMissingYears(a, S, now).map(y => `<button class="linklike small share-missing" data-share-eps="${y}">Add what each share earned in ${y}</button>`).join('')}</th>
+        <td class="num">${shareSharesText(a).replaceAll(' · ', '<span class="share-dot"> · </span>')}</td><td class="num">${money0(sum(done.map(x => x.amount)))}${done.length > 1 ? `<div class="muted small share-each">${done.map(x => `<span>${x.year}: ${money0(x.amount)}</span>`).join(' ')}</div>` : ''}</td>${isPast ? '' : `<td class="num">${money0(sum(left.map(x => x.amount)))}</td>`}</tr>`;
+  const table = (xs, isPast) => `<div class="scroll-table"><table class="ledger compact share-awards"><thead><tr><th>Award</th><th class="num">Shares</th><th class="num">${isPast ? 'Paid (worked out)' : 'Paid so far (worked out)'}</th>${isPast ? '' : '<th class="num">Could still pay</th>'}</tr></thead><tbody>
+    ${xs.map(x => row(x, isPast)).join('')}</tbody></table></div>`;
+  const list = !awards.length ? emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares.', SHARE_ADD_BTNS)
+    : held.length ? table(held) : '<p class="muted">Every award here has finished paying.</p>';
   return `<section class="panel"><header class="panel-head"><h2>Awards you hold</h2><span class="muted small">Tap an award to change it</span></header>${gapBox}${list}</section>
+    ${past.length ? `<section class="panel share-finished"><header class="panel-head"><h2>Past awards</h2><span class="muted small">All paid out, in today’s share counts</span></header>${table(past, true)}</section>` : ''}
+    ${awards.length ? `<div class="actions share-past-acts">${SHARE_LIST_BTN}</div>` : ''}
     <section class="panel"><header class="panel-head"><h2>Names</h2></header>${names}</section>`;
 }
 
 function sharePastTab(S) {
   const pays = [...S.payments].filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x.date))).sort((a, b) => b.date.localeCompare(a.date));
-  const head = `<div class="actions share-past-acts"><button class="btn" data-act="add-share-payment">Add a payment</button>${pays.length ? '<span class="muted small">Tap a date to change a payment</span>' : ''}</div>`;
+  const head = `<div class="actions share-past-acts"><button class="btn" data-act="add-share-payment">Add a payment</button> ${SHARE_LIST_BTN}${pays.length ? '<span class="muted small">Tap a date to change a payment</span>' : ''}</div>`;
   if (!pays.length) return head + emptyState('No past payments yet', 'Add the share payments you’ve had, from your pay stubs or statements, to see them year by year.', '<button class="btn primary" data-act="add-share-payment">Add a payment</button>');
   const years = [...new Set(pays.map(x => yearOf(x.date)))].sort((a, b) => b - a), asc = [...years].reverse();
   const tot = (y, k) => round2(sum(pays.filter(x => yearOf(x.date) === y && (!k || x.kind === k)).map(x => Number(x.amount) || 0)));
   const series = SHARE_KINDS.map(k => ({ name: shareLabel(k), values: asc.map(y => tot(y, k)), color: SHARE_COLORS[k] })).filter(x => x.values.some(v => v > 0));
+  const alone = x => pays.filter(p => p.kind === x.kind && yearOf(p.date) === yearOf(x.date)).length === 1;   // paid in two goes: nothing to set the figure beside
+  const workedOut = x => { const w = alone(x) ? shareWorkedOut(x, S) : null; return w == null ? '' : `<div class="muted small share-worked">Worked out ${money(w)}</div>`; };
   return head + `<section class="panel">
     <header class="panel-head"><h2>Paid each year</h2><span class="muted small share-alltime">All time ${money(sum(pays.map(x => Number(x.amount) || 0)))}</span></header>
     ${chartHost({ type: 'bars', stacked: true, h: 190, label: 'Share payments by year', labels: asc.map(String), series, tip: i => `<strong>${asc[i]}</strong><br>${money0(tot(asc[i]))}` })}
@@ -195,7 +202,7 @@ function sharePastTab(S) {
   </section>
   ${years.map(y => `<section class="panel share-past-year"><header class="panel-head"><h2>${y}</h2><span class="num">${money(tot(y))}</span></header>
     <div class="scroll-table"><table class="ledger compact"><thead><tr><th>Date</th><th>Kind</th><th class="num">Amount</th></tr></thead><tbody>
-    ${pays.filter(x => yearOf(x.date) === y).map(x => `<tr><td class="nowrap"><button class="linklike" data-share-pay="${esc(x.id)}">${dateLabel(x.date)}</button></td><td>${esc(shareLabel(x.kind))}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td class="num">${money(x.amount)}</td></tr>`).join('')}
+    ${pays.filter(x => yearOf(x.date) === y).map(x => `<tr><td class="nowrap"><button class="linklike" data-share-pay="${esc(x.id)}">${dateLabel(x.date)}</button></td><td>${esc(shareLabel(x.kind))}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td class="num">${money(x.amount)}${workedOut(x)}</td></tr>`).join('')}
     </tbody><tfoot><tr><th scope="row" colspan="2">Total for ${y}</th><td class="num total">${money(tot(y))}</td></tr></tfoot></table></div></section>`).join('')}`;
 }
 
@@ -332,5 +339,57 @@ function shareCountModal() {
     if (!Number.isFinite(m) || m === 1) return toast('Type how many new shares each old one became, like 3.');
     applyShareCount(state.shares, m); closeModal(); commit();
     toast('Share counts changed.', { label: 'Undo', fn: undo });
+  };
+}
+
+const SHARE_LIST_EXAMPLE = `Name, yearly, Alpha
+Award, yearly, 2024, 300
+Award, thirds, 2024, 100, 100, 100
+Earned, 2024, 1.25, 1.25, 1.50, 1.25
+Earned, 2023, 4.75
+Paid, 2025-03-10, yearly, 1575.00`;
+function shareListModal() {
+  openModal({
+    title: 'Add from a list', wide: true,
+    body: `<p>Paste your awards, what each share earned and the payments you’ve had, or open them as a file. You’ll see what was read before anything is added.</p>
+      <label class="field"><span>Your list</span><textarea id="sl-text" rows="7" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="${esc(SHARE_LIST_EXAMPLE)}"></textarea></label>
+      <label class="btn small">Open a file<input type="file" id="sl-file" accept=".txt,.csv,text/plain,text/csv" hidden></label>
+      <details class="share-list-how"><summary>How to write a list</summary><pre>${esc(SHARE_LIST_EXAMPLE)}</pre>
+        <p class="muted small">One line each. The kinds are yearly, thirds and at the end. Use today’s share counts for every award. Payments are before tax.</p></details>
+      <div id="sl-say" aria-live="polite"></div>`,
+    actions: '<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save" disabled>Add them</button>',
+  });
+  const box = $('#sl-text'), save = $('#save'), S = () => state.shares;
+  let plan = null;
+  const few = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const parts = add => [add.awards.length && few(add.awards.length, 'award', 'awards'), Object.keys(add.earnings).length && `${few(Object.keys(add.earnings).length, 'year', 'years')} of what each share earned`,
+    add.payments.length && few(add.payments.length, 'payment', 'payments'), Object.keys(add.names).length && few(Object.keys(add.names).length, 'name', 'names')].filter(Boolean);
+  const show = () => {
+    const list = parseShareList(box.value, S()); plan = planShareList(list, S());
+    const { add, kept, named } = plan, name = k => esc(shareLabel(k, named));
+    save.disabled = !plan.any;
+    const lines = (title, xs) => (xs.length ? `<h3>${title}</h3><ul class="share-list-lines">${xs.map(([l, r]) => `<li><span>${l}</span><span class="num">${r}</span></li>`).join('')}</ul>` : '');
+    const eps = e => (Array.isArray(e) ? e.filter(v => v != null).map(v => money(v)).join(', ') : money(e.year));
+    $('#sl-say').innerHTML = !box.value.trim() ? '' : `${list.problems.length ? `<div class="notice small"><p>${few(list.problems.length, 'line', 'lines')} couldn’t be read, so ${list.problems.length === 1 ? 'it won’t' : 'they won’t'} be added:</p><ul>${list.problems.map(p => `<li>Line ${p.n}, “${esc(p.raw.slice(0, 80))}”. ${p.why}</li>`).join('')}</ul></div>` : ''}
+      ${plan.any ? `<p><strong>Ready to add:</strong> ${parts(add).join(', ')}.</p>` : list.problems.length && !kept.length ? '' : '<p>Nothing new here to add.</p>'}
+      ${kept.length ? `<p class="muted small">Already in Ọrọ̀ and left as ${kept.length === 1 ? 'it is' : 'they are'}: ${esc(kept.join('; '))}.</p>` : ''}
+      ${lines('Payments, before tax', [...add.payments].sort((a, b) => b.date.localeCompare(a.date)).map(p => [`${dateLabel(p.date, true)}, ${name(p.kind)}`, money(p.amount)]).concat(add.payments.length > 1 ? [['<strong>All of them</strong>', `<strong>${money(sum(add.payments.map(p => p.amount)))}</strong>`]] : []))}
+      ${lines('Awards', [...add.awards].sort((a, b) => b.start - a.start).map(a => [`${name(a.kind)} ${a.start}`, shareSharesText(a)]))}
+      ${lines('What each share earned', Object.keys(add.earnings).sort().reverse().map(y => [y, eps(add.earnings[y])]))}
+      ${lines('Names', Object.entries(add.names).map(([k, v]) => [esc(SHARE_DEFAULT_LABELS[k]), esc(v)]))}`;
+  };
+  const showRead = () => { show(); box.scrollTop = 0; if (isTouch()) box.blur(); $('#sl-say').scrollIntoView({ block: 'start' }); };   // a whole list at once: straight to what was read
+  box.addEventListener('input', e => (e.inputType === 'insertFromPaste' ? showRead() : show()));
+  $('#sl-file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { box.value = await f.text(); showRead(); } catch (err) { toast('That file couldn’t be opened.'); }
+    e.target.value = '';
+  };
+  save.onclick = () => {
+    show();   // once more against what's there now, in case another device's changes came in meanwhile
+    if (!plan.any) return;
+    const said = parts(plan.add).join(', ');
+    applyShareList(plan, S()); closeModal(); commit();
+    toast(`Added ${said}.`, { label: 'Undo', fn: undo });
   };
 }
