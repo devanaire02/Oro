@@ -9,7 +9,7 @@
   .chart-host .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
   .hero .chart-host .line { stroke-width: 3; }
   .hero .chart-host { --fill-top: .38; }
-  .hero .chart-host .tick { fill: #8FA79A; }
+  @media screen { .hero .chart-host .tick { fill: #8FA79A; } }
 }
 .chart-host .line.dash { stroke-dasharray: 5 5; stroke-width: 1.6; }
 @classic .chart-host .dot { stroke: var(--sheet); stroke-width: 1.2; }

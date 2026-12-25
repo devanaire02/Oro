@@ -27,8 +27,8 @@ def dark_once(css):
     same for that look."""
     def both(m):
         look, body = m.group(1).strip(), m.group(2)
-        return (f'@media (prefers-color-scheme: dark) {{ :root{look}:not([data-theme="light"]) {{{body}}} }}\n'
-                f':root{look}[data-theme="dark"] {{{body}}}')
+        return (f'@media screen and (prefers-color-scheme: dark) {{ :root{look}:not([data-theme="light"]) {{{body}}} }}\n'
+                f'@media screen {{ :root{look}[data-theme="dark"] {{{body}}} }}')
     out = re.sub(r"^@dark\b([^{]*)\{([^{}]*)\}", both, css, flags=re.M)
     assert not re.search(r"^@dark\b", out, flags=re.M), "an @dark block was not expanded"
     return out

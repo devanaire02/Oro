@@ -7,10 +7,9 @@
   @media screen { .hero {
     --sheet: var(--hero-bg); --ink: #F6F3EA; --muted: #D2C8AC; --muted-2: #A9B3AA; --rule: rgba(246, 243, 234, .09); --rule-strong: #2C5A47;
     --ink-accent: #C9A050; --accent-soft: rgba(201, 160, 80, .18); --margin: #C9A050; --solid: #C9A050; --on-solid: #0A2E22;
-    --pos: #E8C98A; --ok-bg: rgba(201, 160, 80, .18); --neg: #EFA28F; --bad-bg: rgba(208, 112, 90, .22); } }
-  .hero {
-    padding: 22px 24px 18px;
-    color: var(--ink); background: var(--hero-bg); border-radius: var(--radius); box-shadow: var(--hero-shadow); }
+    --pos: #E8C98A; --ok-bg: rgba(201, 160, 80, .18); --neg: #EFA28F; --bad-bg: rgba(208, 112, 90, .22);
+    background: var(--hero-bg); box-shadow: var(--hero-shadow); } }
+  .hero { padding: 22px 24px 18px; color: var(--ink); border-radius: var(--radius); }
 }
 .hero-figure { display: flex; flex-direction: column; gap: 4px; }
 .hero-label { color: var(--muted); font-size: var(--fs-note); }
