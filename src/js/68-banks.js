@@ -356,7 +356,7 @@ function bankLinkModal(itemId) {
       ${kind === 'invest' ? `<div class="muted small bank-mode" data-bankmode="${esc(pid)}">${esc(bankModeNote(pa, sel))}</div>` : ''}</td></tr>`;
   }).join('');
   const hasInv = Object.values(item.accounts).some(pa => bankKind(pa) === 'invest');
-  openModal({ title: `Link ${esc(item.inst)}’s accounts`, wide: true, body: `
+  openModal({ title: `Link ${item.inst}’s accounts`, wide: true, body: `
     ${dupe ? `<div class="notice">You already had ${esc(dupe.inst)} connected. Plaid bills each connection, so this one is billed again. To sign in to a bank again, use <strong>Sign in again</strong> instead. <button class="btn small" data-bank="remove-dupe" data-item="${esc(item.id)}">Remove this new one</button></div>` : ''}
     <p class="small">Each account can go to one of yours (matched by its last 4 digits), become a new account, or not be brought in. New transactions start the day after the newest one you have, with 10 days of overlap checked for duplicates.</p>
     ${hasInv ? `<p class="small bank-invnote">An investment account brings in its holdings. One you use like checking can go to your checking instead, to bring in its money coming and going. Plaid bills investment details once a month for this whole login, however many accounts: holdings (Plaid lists $0.18), and the activity of accounts used like checking ($0.35).</p>` : ''}
@@ -396,7 +396,7 @@ function bankSaveLinks(itemId) {
 }
 async function bankDisconnect(itemId) {
   const item = bankItems().find(i => i.id === itemId); if (!item) return;
-  if (!(await confirmBox(`Disconnect ${item.inst}?`, `Ọrọ̀ stops bringing in ${item.inst}’s transactions and the connection is removed at Plaid, which stops its monthly charge. Transactions already in Ọrọ̀ stay.`, 'Disconnect', true))) return;
+  if (!(await confirmBox(`Disconnect ${item.inst}?`, `Ọrọ̀ stops bringing in ${esc(item.inst)}’s transactions and the connection is removed at Plaid, which stops its monthly charge. Transactions already in Ọrọ̀ stay.`, 'Disconnect', true))) return;
   try { await bankCall('/remove', { item_id: itemId }); }
   catch (e) { if (e.code !== 'unknown_item') return toast(e.message); }
   state.banks.items = bankItems().filter(i => i.id !== itemId);
