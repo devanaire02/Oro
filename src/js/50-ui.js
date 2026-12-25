@@ -274,6 +274,8 @@ function paintStatus() {
   else if (Store.handle) text = `Saved to ${Store.fileName}`;
   else { text = 'Saved in this browser only'; tone = 'warn'; }
   el.className = 'save-status ' + tone;
+  // in the bar at the top of an iPhone or iPad, these words show on Overview only, and not while What matters there is asking about the same thing; a save that failed shows on every page
+  el.classList.toggle('quiet', isCompanion() && tone !== 'bad' && (route().page !== 'overview' || !state.accounts.length || syncAsks().length > 0));
   el.innerHTML = `<span class="dot"></span><span>${esc(text)}${Store.key ? ' <span class="lock" title="Encrypted with your passphrase">encrypted</span>' : ''}</span>`;
   el.dataset.action = action;
   el.title = action === 'reconnect' ? 'Click to give Ọrọ̀ permission to keep saving' : action === 'sync' ? 'Sync with your Mac' : (Store.savedAt ? `Last saved ${Store.savedAt.toLocaleTimeString()}` : '');

@@ -76,6 +76,7 @@
       .side .brand-tag, .nav { display: none; }
       .save-status { order: 2; flex: 1 1 auto; justify-content: flex-end; padding: 0; font-size: var(--fs-small); }
       .save-status .dot { margin-top: 6px; }
+      .save-status.quiet { display: none; } .save-status.quiet + .side-tools { margin-left: auto; }
       .side-tools { order: 3; }
       .side-tools .icon-btn { width: 38px; height: 42px; }
       .topbar { position: static; padding: 8px 16px 2px; flex-wrap: wrap; background: none; border-bottom: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }

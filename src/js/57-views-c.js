@@ -254,7 +254,6 @@ VIEWS.planning = p => {
 /* ================= Taxes ================= */
 /* Where a mortgage interest figure came from, in a line under its box. */
 function interestFromLine(from, est, loan) {
-  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const how = est && est.total > 0 ? [est.followedN ? `${plural(est.followedN, 'payment')} Ọrọ̀ followed` : '', est.estimatedN ? `${plural(est.estimatedN, 'month')} estimated from the balance, rate and payment` : ''].filter(Boolean).join(' and ') : '';
   if (from === '1098') return est && est.total > 0 ? `Using your 1098 figure. The payment schedule comes to ${money0(est.total)}.` : 'Using your 1098 figure.';
   if (from === 'schedule') return `Using the payment schedule until you type the 1098 figure: ${money0(est.total)} from ${how}.`;

@@ -5950,6 +5950,8 @@ function paintStatus() {
   else if (Store.handle) text = `Saved to ${Store.fileName}`;
   else { text = 'Saved in this browser only'; tone = 'warn'; }
   el.className = 'save-status ' + tone;
+  // in the bar at the top of an iPhone or iPad, these words show on Overview only, and not while What matters there is asking about the same thing; a save that failed shows on every page
+  el.classList.toggle('quiet', isCompanion() && tone !== 'bad' && (route().page !== 'overview' || !state.accounts.length || syncAsks().length > 0));
   el.innerHTML = `<span class="dot"></span><span>${esc(text)}${Store.key ? ' <span class="lock" title="Encrypted with your passphrase">encrypted</span>' : ''}</span>`;
   el.dataset.action = action;
   el.title = action === 'reconnect' ? 'Click to give Ọrọ̀ permission to keep saving' : action === 'sync' ? 'Sync with your Mac' : (Store.savedAt ? `Last saved ${Store.savedAt.toLocaleTimeString()}` : '');
@@ -6032,7 +6034,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const ORO_BUILD = 'df689e2';
+const ORO_BUILD = '2febbff';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -6432,7 +6434,7 @@ function whatMatters(mk = thisMonth()) {
   const add = (k, w, text, to = {}) => G[k].push({ w, text, ...to });
 
   // ---- needs a decision: the things only you can settle (the same list as Needs attention)
-  attentionItems().forEach((a, i) => { if (a.k !== 'off') add('decide', (a.tone === 'warn' ? 900 : 500) - i, a.text, a.act ? { act: a.act } : { go: a.go }); });
+  attentionItems().forEach((a, i) => { if (a.k !== 'off' && (cur || a.act !== 'sync')) add('decide', (a.tone === 'warn' ? 900 : 500) - i, a.text, a.act ? { act: a.act } : { go: a.go }); });
 
   // ---- off track: budgets, goals, cash
   const notes = insights(mk, { limit: 12 });
@@ -6504,20 +6506,24 @@ function briefPanel(mk = thisMonth(), opts = {}) {
       ${G[k].length ? `<ul>${G[k].slice(0, max(k)).map(it => briefLine(it, opts.inert)).join('')}</ul>${rest(k).length ? `<ul class="brief-rest" hidden>${rest(k).map(it => briefLine(it, opts.inert)).join('')}${k === 'decide' && checkinOn() ? '<li><a class="brief-go" href="#/checkin">Go through them in Check-in</a></li>' : ''}</ul>` : ''}` : `<p class="brief-none">${none}</p>`}</div>`).join('')}</div></section>`;
 }
 
+/* On an iPhone or iPad: what to do about syncing, if anything. What matters on Overview is the one place that asks; Settings has the buttons. */
+function syncAsks() {
+  const items = [], dev = deviceLabel();
+  if (!isCompanion()) return items;
+  if (!SYNC.rec && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: `This ${dev} isn’t connected to your Mac’s data. Open it from iCloud Drive`, act: 'sync' });
+  else if (SYNC.rec?.replaced) items.push({ tone: 'warn', text: `The data here no longer matches your Mac’s. Get the latest from iCloud Drive`, act: 'sync' });
+  else if (SYNC.rec) {
+    const n = syncPending().length;
+    if (n) items.push({ tone: 'warn', text: `${changesWord(n)} on this ${dev} ${n === 1 ? 'isn’t' : 'aren’t'} on your Mac yet. Send ${n === 1 ? 'it' : 'them'}`, act: 'sync' });
+    if (SYNC.rec.macSaved && daysBetween(SYNC.rec.macSaved.slice(0, 10), today()) >= 3) items.push({ tone: 'info', text: `Your Mac’s data here is from ${whenLabel(SYNC.rec.macSaved)}. Get the latest`, act: 'sync' });
+  }
+  return items;
+}
+
 /* ---------- needs attention: the things only you can settle ---------- */
 function attentionItems() {
-  const items = [];
-  if (isCompanion()) {
-    const dev = deviceLabel();
-    if (!SYNC.rec && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: `This ${dev} isn’t connected to your Mac’s data. Open it from iCloud Drive`, act: 'sync' });
-    else if (SYNC.rec?.replaced) items.push({ tone: 'warn', text: `The data here no longer matches your Mac’s. Get the latest from iCloud Drive`, act: 'sync' });
-    else if (SYNC.rec) {
-      const n = syncPending().length;
-      if (n) items.push({ tone: 'warn', text: `${changesWord(n)} on this ${dev} ${n === 1 ? 'isn’t' : 'aren’t'} on your Mac yet. Send ${n === 1 ? 'it' : 'them'}`, act: 'sync' });
-      if (SYNC.rec.macSaved && daysBetween(SYNC.rec.macSaved.slice(0, 10), today()) >= 3) items.push({ tone: 'info', text: `Your Mac’s data here is from ${whenLabel(SYNC.rec.macSaved)}. Get the latest`, act: 'sync' });
-    }
-  }
-  else if (!hasFolder() && !Store.handle && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: 'Your data only lives in this browser. Choose your Ọrọ̀ folder so it’s saved as files with daily backups', go: '#/data' });
+  const items = syncAsks();
+  if (!isCompanion() && !hasFolder() && !Store.handle && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: 'Your data only lives in this browser. Choose your Ọrọ̀ folder so it’s saved as files with daily backups', go: '#/data' });
   else if ((Store.dir || Store.handle) && Store.perm !== 'granted') items.push({ tone: 'warn', text: `Ọrọ̀ needs permission again to save to ${Store.fileName}`, go: '#/data' });
   const unc = state.transactions.filter(isUncat).length;
   if (unc) items.push({ tone: 'warn', text: `${unc} transaction${unc > 1 ? 's' : ''} need a category`, go: '#/transactions?cat=_none&m=all' });
@@ -8361,7 +8367,6 @@ VIEWS.planning = p => {
 /* ================= Taxes ================= */
 /* Where a mortgage interest figure came from, in a line under its box. */
 function interestFromLine(from, est, loan) {
-  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const how = est && est.total > 0 ? [est.followedN ? `${plural(est.followedN, 'payment')} Ọrọ̀ followed` : '', est.estimatedN ? `${plural(est.estimatedN, 'month')} estimated from the balance, rate and payment` : ''].filter(Boolean).join(' and ') : '';
   if (from === '1098') return est && est.total > 0 ? `Using your 1098 figure. The payment schedule comes to ${money0(est.total)}.` : 'Using your 1098 figure.';
   if (from === 'schedule') return `Using the payment schedule until you type the 1098 figure: ${money0(est.total)} from ${how}.`;
@@ -11049,7 +11054,8 @@ function fieldPrevs(v, refs) {
   }
   return Object.keys(bf).length ? bf : null;
 }
-const changesWord = n => `${n} change${n === 1 ? '' : 's'}`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const changesWord = n => plural(n, 'change');
 
 /* The file picker stays on the page until you've picked: iOS can throw away a loose one while the Files window is open,
    and then nothing happens when you pick. Picking shows "Opening…" straight away, and the result stays up until OK. */
@@ -11098,9 +11104,12 @@ async function syncOpenText(text, fileName = '', file = null) {
   const nNo = Number(next.meta?.saveNo) || 0, nAt = next.meta?.modified || '';
   const older = !!(prev?.macSaved && nAt) && (prev.macSaveNo && nNo ? nNo < prev.macSaveNo : nAt < prev.macSaved);
   if (older && !await confirmBox('This is an older copy', `This file is your Mac’s ${saveLabel(nNo, nAt)}. This ${dev} already has your Mac’s ${saveLabel(prev.macSaveNo, prev.macSaved)}, which is newer. iCloud Drive may still be bringing the newest copy to this ${dev}. Wait a minute, then choose <strong>data › oro.json</strong> again.`, 'Open the older copy anyway', true)) return;
+  // Changes made here since the last copy are kept. When this device's data isn't from your Mac at all, it's replaced, so ask: once, and before anything changes.
+  const carry = !!prev?.base && !prev.replaced && !syncLooksReplaced(syncDiff(prev.base, state), prev.base);
+  if (!carry && state.accounts.length && !state.meta.sample && !await confirmBox('Use your Mac’s data?', `This ${dev} already has its own data: ${plural(state.accounts.length, 'account')} and ${plural(state.transactions.length, 'transaction')}. Replace it with your Mac’s? Anything you entered only here will be removed. To keep a copy, cancel and choose <strong>Download a backup</strong> in Settings first.`, 'Use my Mac’s data', true)) return;
   const cur = cloneVal(next);
   let res = null, carried = 0;
-  if (prev?.base && !prev.replaced && !syncLooksReplaced(syncDiff(prev.base, state), prev.base)) {
+  if (carry) {
     const ops = syncBatchOps(prev);
     if (ops.length) {
       res = syncApply(cur, ops); carried = res.applied;
@@ -11110,7 +11119,7 @@ async function syncOpenText(text, fileName = '', file = null) {
       res.conflicts = real.map(x => x[1]);
     }
   }
-  for (const k of SYNC_SKIP_SETTINGS) if (state.settings && state.settings[k] !== undefined) cur.settings[k] = state.settings[k]; else if (!prev && state.accounts.length && !state.meta.sample && !await confirmBox('Use your Mac’s data?', `This ${deviceLabel()} already has its own data. Replace it with your Mac’s data? Anything you entered only here will be removed.`, 'Use my Mac’s data', true)) return;
+  for (const k of SYNC_SKIP_SETTINGS) if (state.settings?.[k] !== undefined) cur.settings[k] = state.settings[k];
   const merged = new Set(next.meta?.mergedBatches || []);
   SYNC.rec = { base: cloneVal(next), macSaved: next.meta?.modified || null, macSaveNo: nNo || null, openedAt: new Date().toISOString(), fileName, lastSent: prev?.lastSent || null };
   if (SYNC.rec.lastSent && merged.has(SYNC.rec.lastSent.id)) SYNC.rec.lastSent.merged = true;

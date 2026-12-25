@@ -222,7 +222,8 @@ function fieldPrevs(v, refs) {
   }
   return Object.keys(bf).length ? bf : null;
 }
-const changesWord = n => `${n} change${n === 1 ? '' : 's'}`;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const changesWord = n => plural(n, 'change');
 
 /* The file picker stays on the page until you've picked: iOS can throw away a loose one while the Files window is open,
    and then nothing happens when you pick. Picking shows "Opening…" straight away, and the result stays up until OK. */
@@ -271,9 +272,12 @@ async function syncOpenText(text, fileName = '', file = null) {
   const nNo = Number(next.meta?.saveNo) || 0, nAt = next.meta?.modified || '';
   const older = !!(prev?.macSaved && nAt) && (prev.macSaveNo && nNo ? nNo < prev.macSaveNo : nAt < prev.macSaved);
   if (older && !await confirmBox('This is an older copy', `This file is your Mac’s ${saveLabel(nNo, nAt)}. This ${dev} already has your Mac’s ${saveLabel(prev.macSaveNo, prev.macSaved)}, which is newer. iCloud Drive may still be bringing the newest copy to this ${dev}. Wait a minute, then choose <strong>data › oro.json</strong> again.`, 'Open the older copy anyway', true)) return;
+  // Changes made here since the last copy are kept. When this device's data isn't from your Mac at all, it's replaced, so ask: once, and before anything changes.
+  const carry = !!prev?.base && !prev.replaced && !syncLooksReplaced(syncDiff(prev.base, state), prev.base);
+  if (!carry && state.accounts.length && !state.meta.sample && !await confirmBox('Use your Mac’s data?', `This ${dev} already has its own data: ${plural(state.accounts.length, 'account')} and ${plural(state.transactions.length, 'transaction')}. Replace it with your Mac’s? Anything you entered only here will be removed. To keep a copy, cancel and choose <strong>Download a backup</strong> in Settings first.`, 'Use my Mac’s data', true)) return;
   const cur = cloneVal(next);
   let res = null, carried = 0;
-  if (prev?.base && !prev.replaced && !syncLooksReplaced(syncDiff(prev.base, state), prev.base)) {
+  if (carry) {
     const ops = syncBatchOps(prev);
     if (ops.length) {
       res = syncApply(cur, ops); carried = res.applied;
@@ -283,7 +287,7 @@ async function syncOpenText(text, fileName = '', file = null) {
       res.conflicts = real.map(x => x[1]);
     }
   }
-  for (const k of SYNC_SKIP_SETTINGS) if (state.settings && state.settings[k] !== undefined) cur.settings[k] = state.settings[k]; else if (!prev && state.accounts.length && !state.meta.sample && !await confirmBox('Use your Mac’s data?', `This ${deviceLabel()} already has its own data. Replace it with your Mac’s data? Anything you entered only here will be removed.`, 'Use my Mac’s data', true)) return;
+  for (const k of SYNC_SKIP_SETTINGS) if (state.settings?.[k] !== undefined) cur.settings[k] = state.settings[k];
   const merged = new Set(next.meta?.mergedBatches || []);
   SYNC.rec = { base: cloneVal(next), macSaved: next.meta?.modified || null, macSaveNo: nNo || null, openedAt: new Date().toISOString(), fileName, lastSent: prev?.lastSent || null };
   if (SYNC.rec.lastSent && merged.has(SYNC.rec.lastSent.id)) SYNC.rec.lastSent.merged = true;

@@ -15,7 +15,7 @@ function whatMatters(mk = thisMonth()) {
   const add = (k, w, text, to = {}) => G[k].push({ w, text, ...to });
 
   // ---- needs a decision: the things only you can settle (the same list as Needs attention)
-  attentionItems().forEach((a, i) => { if (a.k !== 'off') add('decide', (a.tone === 'warn' ? 900 : 500) - i, a.text, a.act ? { act: a.act } : { go: a.go }); });
+  attentionItems().forEach((a, i) => { if (a.k !== 'off' && (cur || a.act !== 'sync')) add('decide', (a.tone === 'warn' ? 900 : 500) - i, a.text, a.act ? { act: a.act } : { go: a.go }); });
 
   // ---- off track: budgets, goals, cash
   const notes = insights(mk, { limit: 12 });
@@ -87,20 +87,24 @@ function briefPanel(mk = thisMonth(), opts = {}) {
       ${G[k].length ? `<ul>${G[k].slice(0, max(k)).map(it => briefLine(it, opts.inert)).join('')}</ul>${rest(k).length ? `<ul class="brief-rest" hidden>${rest(k).map(it => briefLine(it, opts.inert)).join('')}${k === 'decide' && checkinOn() ? '<li><a class="brief-go" href="#/checkin">Go through them in Check-in</a></li>' : ''}</ul>` : ''}` : `<p class="brief-none">${none}</p>`}</div>`).join('')}</div></section>`;
 }
 
+/* On an iPhone or iPad: what to do about syncing, if anything. What matters on Overview is the one place that asks; Settings has the buttons. */
+function syncAsks() {
+  const items = [], dev = deviceLabel();
+  if (!isCompanion()) return items;
+  if (!SYNC.rec && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: `This ${dev} isn’t connected to your Mac’s data. Open it from iCloud Drive`, act: 'sync' });
+  else if (SYNC.rec?.replaced) items.push({ tone: 'warn', text: `The data here no longer matches your Mac’s. Get the latest from iCloud Drive`, act: 'sync' });
+  else if (SYNC.rec) {
+    const n = syncPending().length;
+    if (n) items.push({ tone: 'warn', text: `${changesWord(n)} on this ${dev} ${n === 1 ? 'isn’t' : 'aren’t'} on your Mac yet. Send ${n === 1 ? 'it' : 'them'}`, act: 'sync' });
+    if (SYNC.rec.macSaved && daysBetween(SYNC.rec.macSaved.slice(0, 10), today()) >= 3) items.push({ tone: 'info', text: `Your Mac’s data here is from ${whenLabel(SYNC.rec.macSaved)}. Get the latest`, act: 'sync' });
+  }
+  return items;
+}
+
 /* ---------- needs attention: the things only you can settle ---------- */
 function attentionItems() {
-  const items = [];
-  if (isCompanion()) {
-    const dev = deviceLabel();
-    if (!SYNC.rec && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: `This ${dev} isn’t connected to your Mac’s data. Open it from iCloud Drive`, act: 'sync' });
-    else if (SYNC.rec?.replaced) items.push({ tone: 'warn', text: `The data here no longer matches your Mac’s. Get the latest from iCloud Drive`, act: 'sync' });
-    else if (SYNC.rec) {
-      const n = syncPending().length;
-      if (n) items.push({ tone: 'warn', text: `${changesWord(n)} on this ${dev} ${n === 1 ? 'isn’t' : 'aren’t'} on your Mac yet. Send ${n === 1 ? 'it' : 'them'}`, act: 'sync' });
-      if (SYNC.rec.macSaved && daysBetween(SYNC.rec.macSaved.slice(0, 10), today()) >= 3) items.push({ tone: 'info', text: `Your Mac’s data here is from ${whenLabel(SYNC.rec.macSaved)}. Get the latest`, act: 'sync' });
-    }
-  }
-  else if (!hasFolder() && !Store.handle && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: 'Your data only lives in this browser. Choose your Ọrọ̀ folder so it’s saved as files with daily backups', go: '#/data' });
+  const items = syncAsks();
+  if (!isCompanion() && !hasFolder() && !Store.handle && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: 'Your data only lives in this browser. Choose your Ọrọ̀ folder so it’s saved as files with daily backups', go: '#/data' });
   else if ((Store.dir || Store.handle) && Store.perm !== 'granted') items.push({ tone: 'warn', text: `Ọrọ̀ needs permission again to save to ${Store.fileName}`, go: '#/data' });
   const unc = state.transactions.filter(isUncat).length;
   if (unc) items.push({ tone: 'warn', text: `${unc} transaction${unc > 1 ? 's' : ''} need a category`, go: '#/transactions?cat=_none&m=all' });
