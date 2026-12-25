@@ -1,64 +1,70 @@
-/* Two looks. The default, Ọrọ̀: forest, ivory and brass, with aṣọ-òkè and woven-twill accents. Classic: the blue ledger (data-look="classic"). */
+/* ---------- colours, type, sizes and patterns, each named once ----------
+   Two looks. Ọrọ̀ (the default): forest, ivory, brass and indigo, with àdìrẹ and kente as accents. Classic: the blue
+   ledger (data-look="classic"). `@dark { … }` is written once; build.py turns it into both the device's own dark
+   setting and Dark chosen in Settings. */
 :root {
-  --pad: #F6F3EA; --sheet: #FFFEFA; --rule: #E3DDCC; --rule-strong: #CFC7B2;
-  --ink: #15211B; --muted: #5B675F; --muted-2: #8A948C; --ink-accent: #0B5D3B; --on-accent: #fff; --accent-soft: #E3EFE7;
-  --margin: #B8893A; --pos: #007A49; --neg: #A9442A; --warn: #8A6420; --warn-bg: #FBF4E4; --bad-bg: #F6E3DC; --ok-bg: #E3EFE7; --info-bg: #E7EAF2;
+  /* paper and ink */
+  --pad: #F6F3EA; --sheet: #FFFEFA; --rule: #E4DDCB; --rule-strong: #CFC6B0;
+  --ink: #15211B; --title: #0A2E22; --muted: #56615A; --muted-2: #8A948C; --ink-accent: #0B5D3B; --on-accent: #fff; --accent-soft: #E3EFE7;
+  --margin: #B8893A; --solid: #0B5D3B; --on-solid: #fff; --gold-ink: #7A5A1E; --gold-bg: #FBF4E4;
+  /* what a colour means */
+  --pos: #007A49; --neg: #A9442A; --warn: #8A6420; --warn-bg: #FBF4E4; --bad-bg: #F6E3DC; --ok-bg: #E3EFE7;
+  --tone-decide: #7A5A1E; --tone-off: #A9442A; --tone-well: #007A49; --tone-changed: #2F3F78;
+  /* charts */
   --c1: #0B5D3B; --c2: #26355E; --c3: #B8893A; --c4: #8BA58F; --c5: #A9442A; --c6: #A39A7E; --c7: #3E7F8C; --c8: #6F6556;
-  --solid: #0B5D3B; --on-solid: #fff; --gold-ink: #7A5A1E; --gold-bg: #FBF4E4;
-  --hero-bg: #0A2E22; --hero-ring: rgba(201, 160, 80, .22); --hero-shadow: 0 14px 34px rgba(10, 46, 34, .16); --side-bg: #0A2E22;
-  --bf: #0B5D3B; --bi: #F6F3EA; --bb: #C9A050; --bn: #26355E;
-  --band: linear-gradient(to right, var(--bf) 0 25%, var(--bi) 0 27.78%, var(--bb) 0 30.56%, var(--bi) 0 33.33%, var(--bf) 0 47.22%, var(--bn) 0 52.78%, var(--bf) 0 66.67%, var(--bi) 0 69.44%, var(--bb) 0 72.22%, var(--bi) 0 75%, var(--bf) 0);
-  --twill: repeating-linear-gradient(45deg, rgba(246, 243, 234, .035) 0 1px, transparent 1px 6px), repeating-linear-gradient(-45deg, rgba(0, 0, 0, .06) 0 1px, transparent 1px 6px);
+  /* the deep green surfaces: side panel, net worth card, Money date */
+  --side-bg: #15301F; --hero-bg: #0A2E22; --hero-shadow: 0 14px 34px rgba(10, 46, 34, .16); --md-ground: #0A2E22; --md-card: #12402F;
+  /* type */
   --serif: "Oro Serif", "Iowan Old Style", "Charter", Cambria, Georgia, serif;
   --sans: "Oro Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --radius: 14px; --shadow: 0 1px 2px rgba(21, 33, 27, .04), 0 8px 22px rgba(21, 33, 27, .045);
+  --fs-tiny: 12px; --fs-small: 13px; --fs-note: 14px; --fs-body: 15px; --fs-lead: 17px; --fs-h2: 22px; --fs-h1: clamp(32px, 3.3vw, 44px);
+  /* corners, shadows, motion */
+  --radius: 12px; --radius-s: 8px; --radius-xs: 6px;
+  --shadow: 0 1px 2px rgba(21, 33, 27, .04); --shadow-lift: 0 2px 4px rgba(21, 33, 27, .04), 0 16px 34px -10px rgba(21, 33, 27, .18);
+  --ease: cubic-bezier(.2, .8, .2, 1); --quick: .16s;
+  /* the frame */
+  --side-w: 248px; --gutter: clamp(16px, 3.2vw, 44px); --page-w: 1320px;
+  /* cloth: the kente strip (a light from above, the weft, the pattern; --kente is all three, to fill a box) and --adire,
+     line drawings on deep green */
+  --kente-light: linear-gradient(to bottom, rgba(255, 255, 255, .18), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, .18));
+  --kente-weft: repeating-linear-gradient(to top, rgba(0, 0, 0, .12) 0 1px, transparent 1px 2px);
+  --kente-tile: url("__KENTE__");
+  --kente: var(--kente-light) 0 0 / 100% 100% no-repeat, var(--kente-weft), var(--kente-tile) 0 0 / auto 100% repeat-x;
+  --adire: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none' stroke='%23F6F3EA' stroke-opacity='.075' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M0 .6H120M0 60.6H120M.6 0V120M60.6 0V120'/%3E%3Ccircle cx='30' cy='30' r='20'/%3E%3Ccircle cx='30' cy='30' r='13'/%3E%3Ccircle cx='30' cy='30' r='6'/%3E%3Cellipse cx='90' cy='30' rx='6.5' ry='21' transform='rotate%2845 90 30%29'/%3E%3Cellipse cx='90' cy='30' rx='6.5' ry='21' transform='rotate%28-45 90 30%29'/%3E%3Cpath d='M12 71v38M21 71v38M30 71v38M39 71v38M48 71v38' stroke-dasharray='3 5.5'/%3E%3Cpath d='M90 68l22 22-22 22-22-22zM90 79l11 11-11 11-11-11z'/%3E%3C/svg%3E");
+  --adire-strong: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none' stroke='%23F6F3EA' stroke-opacity='.13' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M0 .6H120M0 60.6H120M.6 0V120M60.6 0V120'/%3E%3Ccircle cx='30' cy='30' r='20'/%3E%3Ccircle cx='30' cy='30' r='13'/%3E%3Ccircle cx='30' cy='30' r='6'/%3E%3Cellipse cx='90' cy='30' rx='6.5' ry='21' transform='rotate%2845 90 30%29'/%3E%3Cellipse cx='90' cy='30' rx='6.5' ry='21' transform='rotate%28-45 90 30%29'/%3E%3Cpath d='M12 71v38M21 71v38M30 71v38M39 71v38M48 71v38' stroke-dasharray='3 5.5'/%3E%3Cpath d='M90 68l22 22-22 22-22-22zM90 79l11 11-11 11-11-11z'/%3E%3C/svg%3E");
+  /* Classic's strip on Money date */
+  --bf: #0B5D3B; --bi: #F6F3EA; --bb: #C9A050; --bn: #26355E;
+  --weave: repeating-linear-gradient(to right, var(--bf) 0 22px, var(--bi) 22px 24px, var(--bb) 24px 28px, var(--bi) 28px 30px, var(--bf) 30px 50px, var(--bn) 50px 58px, var(--bf) 58px 78px, var(--bi) 78px 79px, var(--bf) 79px 84px, var(--bi) 84px 85px);
+  --threads: repeating-linear-gradient(to bottom, rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px);
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --pad: #0C1713; --sheet: #13221B; --rule: #22362C; --rule-strong: #34503F;
-    --ink: #EDE8DA; --muted: #9AA79E; --muted-2: #6E7C73; --ink-accent: #7CC7A3; --on-accent: #0C1713; --accent-soft: #173A2B;
-    --margin: #D1AE66; --pos: #5CC08F; --neg: #D0705A; --warn: #D9B062; --warn-bg: #3A3220; --bad-bg: #3B2520; --ok-bg: #173A2B; --info-bg: #1C2540;
-    --c1: #3FA27A; --c2: #6B7FB8; --c3: #D1AE66; --c4: #8BA58F; --c5: #D0705A; --c6: #A99F86; --c7: #5FAFBC; --c8: #A1968A;
-    --solid: #1D7A52; --on-solid: #F6F3EA; --gold-ink: #E8C98A; --gold-bg: rgba(209, 174, 102, .12);
-    --hero-bg: #0F3A2B; --hero-ring: rgba(209, 174, 102, .24); --hero-shadow: 0 1px 2px rgba(0, 0, 0, .3); --side-bg: #0A2018;
-    --bf: #157049; --bi: #EDE8DA; --bb: #D1AE66; --bn: #3C4E86;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .3); color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
+@dark {
   --pad: #0C1713; --sheet: #13221B; --rule: #22362C; --rule-strong: #34503F;
-  --ink: #EDE8DA; --muted: #9AA79E; --muted-2: #6E7C73; --ink-accent: #7CC7A3; --on-accent: #0C1713; --accent-soft: #173A2B;
-  --margin: #D1AE66; --pos: #5CC08F; --neg: #D0705A; --warn: #D9B062; --warn-bg: #3A3220; --bad-bg: #3B2520; --ok-bg: #173A2B; --info-bg: #1C2540;
+  --ink: #EDE8DA; --title: #F3ECDC; --muted: #9AA79E; --muted-2: #6E7C73; --ink-accent: #7CC7A3; --on-accent: #0C1713; --accent-soft: #173A2B;
+  --margin: #D1AE66; --solid: #1D7A52; --on-solid: #F6F3EA; --gold-ink: #E8C98A; --gold-bg: rgba(209, 174, 102, .12);
+  --pos: #5CC08F; --neg: #D0705A; --warn: #D9B062; --warn-bg: #3A3220; --bad-bg: #3B2520; --ok-bg: #173A2B;
+  --tone-decide: #E8C98A; --tone-off: #E08A75; --tone-well: #5CC08F; --tone-changed: #9AA9DC;
   --c1: #3FA27A; --c2: #6B7FB8; --c3: #D1AE66; --c4: #8BA58F; --c5: #D0705A; --c6: #A99F86; --c7: #5FAFBC; --c8: #A1968A;
-  --solid: #1D7A52; --on-solid: #F6F3EA; --gold-ink: #E8C98A; --gold-bg: rgba(209, 174, 102, .12);
-  --hero-bg: #0F3A2B; --hero-ring: rgba(209, 174, 102, .24); --hero-shadow: 0 1px 2px rgba(0, 0, 0, .3); --side-bg: #0A2018;
+  --side-bg: #0F2418; --hero-bg: #0F3A2B; --hero-shadow: 0 1px 2px rgba(0, 0, 0, .3); --md-ground: #08241B; --md-card: #103A2B;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lift: 0 1px 2px rgba(0, 0, 0, .4), 0 14px 30px -14px rgba(0, 0, 0, .6);
   --bf: #157049; --bi: #EDE8DA; --bb: #D1AE66; --bn: #3C4E86;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .3); color-scheme: dark;
+  color-scheme: dark;
 }
+
+/* Classic */
 :root[data-look="classic"] {
   --pad: #E8EEE5; --sheet: #FCFDFB; --rule: #D4DFD0; --rule-strong: #A9BDA4;
-  --ink: #1B2A39; --muted: #566562; --muted-2: #8B9693; --ink-accent: #24508C; --on-accent: #fff; --accent-soft: #DDE6F1;
-  --margin: #C2412D; --pos: #237046; --neg: #B0362A; --warn: #A1660A; --warn-bg: #F6EBCF; --bad-bg: #F7E1DB; --ok-bg: #DCEBDD; --info-bg: #E2EAF4;
+  --ink: #1B2A39; --title: var(--ink); --muted: #566562; --muted-2: #8B9693; --ink-accent: #24508C; --on-accent: #fff; --accent-soft: #DDE6F1;
+  --margin: #C2412D; --pos: #237046; --neg: #B0362A; --warn: #A1660A; --warn-bg: #F6EBCF; --bad-bg: #F7E1DB; --ok-bg: #DCEBDD;
   --c1: #2D5C9A; --c2: #2A8A78; --c3: #BF922C; --c4: #BC5A3C; --c5: #7258A6; --c6: #7C9A3A; --c7: #AE4579; --c8: #5F6F7E;
   --serif: "Iowan Old Style", "Charter", "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --radius: 8px; --shadow: 0 1px 2px rgba(27, 42, 57, .05), 0 6px 18px rgba(27, 42, 57, .045);
 }
-@media (prefers-color-scheme: dark) {
-  :root[data-look="classic"]:not([data-theme="light"]) {
-    --pad: #0F1619; --sheet: #162025; --rule: #253239; --rule-strong: #3A4C55;
-    --ink: #E2E9E5; --muted: #A0ADA9; --muted-2: #6F7D7A; --ink-accent: #8DB4EA; --on-accent: #0E1A2A; --accent-soft: #1E2C3D;
-    --margin: #E0705C; --pos: #6CC08F; --neg: #F07D69; --warn: #E3B65B; --warn-bg: #3A3220; --bad-bg: #3D2522; --ok-bg: #1F3328; --info-bg: #1D2A38;
-    --c1: #7EA9E4; --c2: #5CC2AE; --c3: #E0B95A; --c4: #E38A6B; --c5: #A991D8; --c6: #A9C46A; --c7: #DD7BAA; --c8: #9AA9B6;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .3);
-  }
-}
-:root[data-look="classic"][data-theme="dark"] {
+@dark [data-look="classic"] {
   --pad: #0F1619; --sheet: #162025; --rule: #253239; --rule-strong: #3A4C55;
   --ink: #E2E9E5; --muted: #A0ADA9; --muted-2: #6F7D7A; --ink-accent: #8DB4EA; --on-accent: #0E1A2A; --accent-soft: #1E2C3D;
-  --margin: #E0705C; --pos: #6CC08F; --neg: #F07D69; --warn: #E3B65B; --warn-bg: #3A3220; --bad-bg: #3D2522; --ok-bg: #1F3328; --info-bg: #1D2A38;
+  --margin: #E0705C; --pos: #6CC08F; --neg: #F07D69; --warn: #E3B65B; --warn-bg: #3A3220; --bad-bg: #3D2522; --ok-bg: #1F3328;
   --c1: #7EA9E4; --c2: #5CC2AE; --c3: #E0B95A; --c4: #E38A6B; --c5: #A991D8; --c6: #A9C46A; --c7: #DD7BAA; --c8: #9AA9B6;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3);
 }
-

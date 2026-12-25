@@ -3,16 +3,6 @@
    (rings, leaves, combs and diamonds in a grid, as on starch-resist indigo cloth) sits tone on tone on the deep
    surfaces, and indigo joins as the fourth colour. Charts answer the hand, and anything with a number behind it opens.
    Nothing is loaded: the patterns are small inline drawings. */
-:root {
-  --indigo: #232F5C; --indigo-deep: #161D3B; --tone-decide: #7A5A1E; --tone-off: #A9442A; --tone-well: #007A49; --tone-changed: #2F3F78;
-  --adire: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none' stroke='%23F6F3EA' stroke-opacity='.075' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M0 .6H120M0 60.6H120M.6 0V120M60.6 0V120'/%3E%3Ccircle cx='30' cy='30' r='20'/%3E%3Ccircle cx='30' cy='30' r='13'/%3E%3Ccircle cx='30' cy='30' r='6'/%3E%3Cellipse cx='90' cy='30' rx='6.5' ry='21' transform='rotate%2845 90 30%29'/%3E%3Cellipse cx='90' cy='30' rx='6.5' ry='21' transform='rotate%28-45 90 30%29'/%3E%3Cpath d='M12 71v38M21 71v38M30 71v38M39 71v38M48 71v38' stroke-dasharray='3 5.5'/%3E%3Cpath d='M90 68l22 22-22 22-22-22zM90 79l11 11-11 11-11-11z'/%3E%3C/svg%3E"); --adire-strong: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none' stroke='%23F6F3EA' stroke-opacity='.13' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M0 .6H120M0 60.6H120M.6 0V120M60.6 0V120'/%3E%3Ccircle cx='30' cy='30' r='20'/%3E%3Ccircle cx='30' cy='30' r='13'/%3E%3Ccircle cx='30' cy='30' r='6'/%3E%3Cellipse cx='90' cy='30' rx='6.5' ry='21' transform='rotate%2845 90 30%29'/%3E%3Cellipse cx='90' cy='30' rx='6.5' ry='21' transform='rotate%28-45 90 30%29'/%3E%3Cpath d='M12 71v38M21 71v38M30 71v38M39 71v38M48 71v38' stroke-dasharray='3 5.5'/%3E%3Cpath d='M90 68l22 22-22 22-22-22zM90 79l11 11-11 11-11-11z'/%3E%3C/svg%3E"); --adire-ink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120' fill='none' stroke='%230B5D3B' stroke-opacity='.06' stroke-width='1.2' stroke-linecap='round'%3E%3Cpath d='M0 .6H120M0 60.6H120M.6 0V120M60.6 0V120'/%3E%3Ccircle cx='30' cy='30' r='20'/%3E%3Ccircle cx='30' cy='30' r='13'/%3E%3Ccircle cx='30' cy='30' r='6'/%3E%3Cellipse cx='90' cy='30' rx='6.5' ry='21' transform='rotate%2845 90 30%29'/%3E%3Cellipse cx='90' cy='30' rx='6.5' ry='21' transform='rotate%28-45 90 30%29'/%3E%3Cpath d='M12 71v38M21 71v38M30 71v38M39 71v38M48 71v38' stroke-dasharray='3 5.5'/%3E%3Cpath d='M90 68l22 22-22 22-22-22zM90 79l11 11-11 11-11-11z'/%3E%3C/svg%3E");
-  --weave: repeating-linear-gradient(to right, var(--bf) 0 22px, var(--bi) 22px 24px, var(--bb) 24px 28px, var(--bi) 28px 30px, var(--bf) 30px 50px, var(--bn) 50px 58px, var(--bf) 58px 78px, var(--bi) 78px 79px, var(--bf) 79px 84px, var(--bi) 84px 85px);
-  --threads: repeating-linear-gradient(to bottom, rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px);
-  --shadow-lift: 0 1px 2px rgba(21, 33, 27, .05), 0 14px 34px -14px rgba(21, 33, 27, .18);
-  --md-ground: #0A2E22; --md-card: #12402F;
-}
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --indigo: #1E2850; --indigo-deep: #121831; --tone-decide: #E8C98A; --tone-off: #E08A75; --tone-well: #5CC08F; --tone-changed: #9AA9DC; --shadow-lift: 0 1px 2px rgba(0, 0, 0, .4), 0 14px 30px -14px rgba(0, 0, 0, .6); --md-ground: #08241B; --md-card: #103A2B; } }
-:root[data-theme="dark"] { --indigo: #1E2850; --indigo-deep: #121831; --tone-decide: #E8C98A; --tone-off: #E08A75; --tone-well: #5CC08F; --tone-changed: #9AA9DC; --shadow-lift: 0 1px 2px rgba(0, 0, 0, .4), 0 14px 30px -14px rgba(0, 0, 0, .6); --md-ground: #08241B; --md-card: #103A2B; }
 
 /* ---------- charts that answer the hand ---------- */
 .chart-wrap { position: relative; min-width: 0; }
@@ -114,8 +104,6 @@ a.kpi:hover { text-decoration: none; }
 
 @media screen {
   :root:not([data-look="classic"]) {
-    --radius: 16px; --shadow: 0 1px 2px rgba(21, 33, 27, .04), 0 10px 26px -12px rgba(21, 33, 27, .12);
-
     /* the month's three figures share one sheet, with the sum written between them */
     .kpis-row .month-strip { gap: 0; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--shadow); }
     .month-strip .kpi { border: 0; box-shadow: none; background: transparent; border-radius: 0; padding: 16px 22px 14px; }
@@ -140,16 +128,11 @@ a.kpi:hover { text-decoration: none; }
       .kpis-row .kpi-bal .kpi-value { font-size: clamp(16px, 18cqi, 27px); }
     }
 
-    /* the strip of cloth under every page's name */
-    .page-head h1::after { content: ""; display: block; width: 64px; height: 4px; margin-top: 9px; border-radius: 2px; background-image: var(--threads), var(--band); background-size: auto, 100% 100%; }
-    .page-head h1 { font-size: 33px; letter-spacing: -0.012em; }
-    .simple-head .big-sentence::after { display: none; }
     .panel-head h2 { font-size: 19px; }
     .panel-head > a { font-size: 13px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent-soft) 70%, transparent); }
     .panel-head > a:hover { background: var(--accent-soft); text-decoration: none; }
 
     /* the net worth card: a thicker strip, and the figure given room */
-    .hero { background-image: var(--threads), var(--band), var(--twill); background-size: auto 6px, 100% 6px, auto; background-repeat: repeat-x, no-repeat, repeat; padding-top: 30px; }
     .hero-num { font-size: clamp(46px, 5.6vw, 68px); }
     .hero .chart-tip { background: #F6F3EA; color: #15211B; }
     .hero .chart-tip .pos { color: #007A49; } .hero .chart-tip .neg { color: #A9442A; } .hero .chart-tip .muted { color: #5B675F; }
@@ -172,29 +155,17 @@ a.kpi:hover { text-decoration: none; }
     .tabs button.on { font-weight: 600; }
     .modal, .palette { box-shadow: 0 30px 80px -10px rgba(10, 30, 22, .4), 0 0 0 1px rgba(21, 33, 27, .06); }
     .modal-head h2 { font-size: 21px; }
-    .colophon::before { content: ""; display: block; width: 46px; height: 3px; margin: 0 auto 14px; border-radius: 2px; background: var(--band); opacity: .9; }
 
     /* the lock and welcome screens wear the cloth */
     .lock-screen { background-color: var(--hero-bg); background-image: var(--adire-strong); }
-    .lock-card { position: relative; overflow: hidden; padding-top: 38px; border: 0; box-shadow: 0 30px 80px rgba(0, 0, 0, .35); }
-    .lock-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px; background-image: var(--threads), var(--weave); }
+    .lock-card { border: 0; box-shadow: 0 30px 80px rgba(0, 0, 0, .35); }
     .welcome { position: relative; overflow: hidden; padding-top: 156px; }
     .welcome::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 120px; background-color: var(--hero-bg); background-image: var(--adire-strong); }
-    .welcome::after { content: ""; position: absolute; left: 0; right: 0; top: 120px; height: 8px; background-image: var(--threads), var(--weave); }
+    .welcome::after { top: 120px; }
     .welcome h2 { font-size: 34px; letter-spacing: -0.012em; }
-  }
-  /* the Mac sidebar: section names in the serif's italic, and the àdìrẹ field rising from the foot */
-  @media (min-width: 861px) {
-    :root:not([data-look="classic"]) {
-      .side { background-image: var(--threads), var(--band), linear-gradient(to bottom, var(--side-bg) 0, var(--side-bg) 52%, transparent 100%), var(--adire); background-size: auto 7px, 100% 7px, auto, 120px 120px; background-repeat: repeat-x, no-repeat, no-repeat, repeat; }
-      .nav-group { text-transform: none; letter-spacing: 0; font: italic 400 14.5px var(--serif); color: #C9A050; padding: 18px 12px 5px; }
-      .nav a { transition: background .14s, color .14s; }
-      .nav a.active { background: rgba(246, 243, 234, .1); }
-    }
   }
   @media (max-width: 640px) {
     :root:not([data-look="classic"]) {
-      .page-head h1 { font-size: 28px; }
       .welcome { padding-top: 92px; }
       .welcome::before { height: 60px; } .welcome::after { top: 60px; }
       .welcome h2 { font-size: 26px; }

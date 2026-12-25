@@ -22,20 +22,13 @@
     .flows > p { margin: 4px 10px; }
     .flows-title { margin: 0 10px 4px; }
 
-    /* windows and Check-in's card carry the strip */
-    .modal-head { background-image: var(--band); background-size: 100% 4px; background-repeat: no-repeat; padding-top: 19px; border-radius: 16px 16px 0 0; }
-    .ci-card { position: relative; overflow: hidden; padding-top: 25px; }
-    .ci-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; background-image: var(--threads), var(--band); background-size: auto, 100% 100%; }
-
     /* notes, the calendar, cards */
     .notice { border-radius: 10px; padding: 11px 14px; border: 1px solid color-mix(in srgb, var(--warn) 22%, transparent); }
     .notice.bad { border-color: color-mix(in srgb, var(--neg) 26%, transparent); }
-    .lens-note { border-radius: 10px; padding: 9px 14px; }
     .cal-cell { border-radius: 8px; }
     .cal-cell.today { border-color: var(--margin); box-shadow: inset 0 0 0 1px var(--margin); }
     .goal-card, .b-card, .s-card, .person-card { border-radius: var(--radius); }
-    .empty { position: relative; overflow: hidden; padding-top: 46px; border-radius: 18px; }
-    .empty::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px; background-image: var(--threads), var(--weave); }
+    .empty:not(.cal-cell) { border-radius: var(--radius); }
     .toast { border-radius: 12px; }
     .fee-src { display: inline-block; min-width: 34px; margin-left: 4px; font: 500 11px/16px var(--sans); text-align: center; color: var(--muted); background: var(--pad); border-radius: 999px; padding: 0 6px; }
     .fee-src.typed { color: var(--ink-accent); background: var(--accent-soft); }
@@ -64,13 +57,6 @@
       .flows .flows-table th, .flows .flows-table td { padding: 4px 4px; }
       .flows .flows-table tbody tr:first-child td { font-size: 14px; letter-spacing: -0.01em; }
       .flows .flows-table thead th { font-size: 11.5px; }
-    }
-  }
-  /* the phone's tab bar: a piece of the strip marks where you are */
-  @media (max-width: 860px) {
-    :root:not([data-look="classic"]) {
-      .tabbar .on::after { width: 20px; height: 3px; border-radius: 2px; background: var(--band); margin-top: 2px; }
-      .tabbar a:not(.on)::after, .tabbar button:not(.on)::after { width: 20px; height: 3px; margin-top: 2px; }
     }
   }
 }

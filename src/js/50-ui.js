@@ -13,14 +13,22 @@ const LENS_PAGES = new Set(['overview', 'transactions', 'reports', 'accounts', '
 const MODE_PAGES = new Set(['overview', 'budget', 'transactions', 'accounts', 'reports', 'balance']);
 /* iPhone and iPad portrait: four main sections in a tab bar at the bottom, everything else under More */
 const TAB_PAGES = ['overview', 'transactions', 'budget', 'accounts'];
+/* The tab bar's signs come from the àdìrẹ cloth: rings, a cowrie (once money itself), a comb, diamonds. Classic has its own. */
 const TAB_ICONS = {
+  overview: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  transactions: '<ellipse cx="12" cy="12" rx="6.6" ry="9"/><path d="M12 6v12M12 8.7h-2.2M12 12H9.4M12 15.3h-2.2M12 8.7h2.2M12 12h2.6M12 15.3h2.2"/>',
+  budget: '<path d="M5.5 4v6.5M9.8 4v6.5M14.2 4v6.5M18.5 4v6.5M5.5 13.5V20M9.8 13.5V20M14.2 13.5V20M18.5 13.5V20"/>',
+  accounts: '<path d="M12 2.5 21.5 12 12 21.5 2.5 12z"/><path d="M12 7.6 16.4 12 12 16.4 7.6 12z"/>',
+  more: '<circle cx="5.5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor"/>',
+};
+const TAB_ICONS_CLASSIC = {
   overview: '<path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/>',
   transactions: '<path d="M5 7h14M5 12h14M5 17h9"/>',
   budget: '<circle cx="12" cy="12" r="7.5"/><path d="M12 4.5V12l5.3 5.3"/>',
   accounts: '<path d="M4 9.5 12 5l8 4.5M5.5 10v7M9.8 10v7M14.2 10v7M18.5 10v7M4 19.5h16"/>',
   more: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
 };
-const tabIcon = k => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${TAB_ICONS[k]}</svg>`;
+const tabIcon = k => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${(UI.navLook === 'classic' ? TAB_ICONS_CLASSIC : TAB_ICONS)[k]}</svg>`;
 const isTouch = () => { try { return matchMedia('(hover: none)').matches; } catch (e) { return false; } };
 function route() {
   const h = location.hash.replace(/^#\/?/, '') || 'overview';
@@ -117,7 +125,7 @@ function render() {
   if (arrived && !reduceMotion()) { const m = $('#main'); m.classList.add('arrive'); clearTimeout(UI.arriveT); UI.arriveT = setTimeout(() => m.classList.remove('arrive'), 1100); }
   wrapTables($('#main'));
   decorateSortable($('#main'));   // headings you can click to sort (51-sort.js)
-  if (UI.navCheckin !== (state.settings.checkin !== false)) buildShell();   // Check-in was turned on or off
+  if (UI.navCheckin !== (state.settings.checkin !== false) || UI.navLook !== state.settings.look) buildShell();   // Check-in was turned on or off, or the look changed
   $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
   $$('#tabbar [data-tab-page]').forEach(a => { const on = a.dataset.tabPage === page || (a.dataset.tabPage === 'more' && !TAB_PAGES.includes(page)); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   document.title = `${PAGES.find(p => p[0] === page)[1]} · Ọrọ̀`;
@@ -215,7 +223,7 @@ window.addEventListener('change', e => {   // where you were, and where the box 
 /* Pages in the menu: Check-in only while it's turned on */
 const shownPages = () => PAGES.filter(([id]) => id !== 'checkin' || state.settings?.checkin !== false);
 function buildShell() {
-  UI.navCheckin = state.settings?.checkin !== false;
+  UI.navCheckin = state.settings?.checkin !== false; UI.navLook = state.settings?.look;
   let html = '', group = null;
   for (const [id, label, g] of shownPages()) {
     if (g !== group) { if (g && g !== 'end') html += `<span class="nav-group">${esc(g)}</span>`; if (g === 'end') html += '<span class="nav-spacer"></span>'; group = g; }

@@ -23,7 +23,7 @@ body.talk-open .main-wrap { margin-right: 390px; }
 /* Too narrow to sit beside the page (a 10.2-inch iPad in landscape, a smaller Mac window): a sheet over the page area
    instead, so nothing on the page hides under it; the page scrolls clear of it */
 @media (min-width: 861px) and (max-width: 1100px) {
-  .talk { top: auto; left: 196px; width: auto; height: min(56vh, 560px); border-top: 1px solid var(--rule-strong); border-radius: 16px 16px 0 0; box-shadow: 0 -14px 40px -12px rgba(0,0,0,.35); }
+  .talk { top: auto; left: var(--side-w); width: auto; height: min(56vh, 560px); border-top: 1px solid var(--rule-strong); border-radius: 16px 16px 0 0; box-shadow: 0 -14px 40px -12px rgba(0,0,0,.35); }
   body.talk-open .main-wrap { margin-right: 0; }
   body.talk-open .main { padding-bottom: calc(58vh + 20px); }
 }
@@ -31,11 +31,6 @@ body.talk-open .main-wrap { margin-right: 390px; }
   .talk { top: auto; left: 0; width: auto; height: min(62vh, 600px); border-left: 0; border-top: 1px solid var(--rule-strong); border-radius: 16px 16px 0 0; box-shadow: 0 -14px 40px -12px rgba(0,0,0,.35); z-index: 45; }
   body.talk-open .main { padding-bottom: calc(64vh + 20px); }
   .talk-body { padding: 12px 14px; }
-  .save-status { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .side-tools .icon-btn { width: 38px; }
-  .topbar .talk-btn { display: none; }   /* the phone header has its own Talk button */
-  .app { grid-template-columns: minmax(0, 1fr); }
-  .side { min-width: 0; }   /* the header shrinks the status text rather than widening the page */
 }
 /* When the page area is narrow (Talk open on an iPad in landscape, a narrow Mac window), the transactions list uses the
    phone's one-line-per-transaction layout instead of squeezing the table */
@@ -76,10 +71,11 @@ body.talk-open .main-wrap { margin-right: 390px; }
 
 @media print {
   body { background: #fff; color: #000; font-size: 11.5px; }
-  .side, .topbar, #toasts, .page-head .actions, .btn, .seg, .tabs, textarea:placeholder-shown { display: none !important; }
+  .side, .topbar, .tabbar, #toasts, .page-head .actions, .btn, .seg, .tabs, textarea:placeholder-shown { display: none !important; }
   .app { display: block; }
   .main { padding: 0; max-width: none; }
-  .main-wrap::before, .main-wrap::after { display: none; }
+  .app::before, .app::after, .main-wrap::before, .main-wrap::after { display: none; }
+  .page-head h1 { font-size: 28px; }
   .panel, .kpi, .hero { border: 0; padding: 0; box-shadow: none; break-inside: avoid; background-image: none; }
   .cols { grid-template-columns: 1fr 1fr; gap: 24px; }
   a { color: inherit; }

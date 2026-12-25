@@ -13,22 +13,6 @@
   .slide-split { grid-template-columns: 1fr; gap: 28px; }
 }
 @media (max-width: 860px) {
-  .app { grid-template-columns: 1fr; }
-  .side { position: sticky; top: 0; z-index: 20; height: auto; flex-direction: row; align-items: center; padding: 10px 14px; gap: 12px; background: var(--pad); border-bottom: 1px solid var(--rule-strong); flex-wrap: wrap; overflow: visible; }
-  .brand { font-size: 22px; }
-  .side .brand-tag { display: none; }
-  #menu-btn { display: inline-flex; order: 2; align-items: center; justify-content: center; }
-  .save-status { margin: 0 0 0 auto; order: 1; padding: 0; max-width: 55vw; white-space: nowrap; overflow: hidden; }
-  .save-status span { overflow: hidden; text-overflow: ellipsis; }
-  .nav { display: none; width: 100%; order: 3; padding: 6px 0 4px; }
-  body.nav-open .nav { display: flex; }
-  .nav a.active::before { left: -2px; }
-  .topbar { position: static; padding: 10px 16px 10px 30px; flex-wrap: wrap; }
-  .search-btn { min-width: 0; max-width: none; }
-  .search-btn kbd { display: none; }
-  .main { padding: 18px 16px 70px 30px; }
-  .main-wrap::before { left: 10px; } .main-wrap::after { left: 14px; }
-  .page-head h1 { font-size: 26px; }
   .kpis, .form-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid, .inline-new { grid-template-columns: 1fr; }
   .grand { max-width: none; }
@@ -40,7 +24,6 @@
 }
 @media (max-width: 640px) {
   .hide-sm { display: none; }
-  .save-status .lock { display: none; }
   .welcome h2 { font-size: 24px; }
   .ledger thead th { white-space: normal; }
   .hero-split { grid-template-columns: repeat(2, auto); }
@@ -56,8 +39,6 @@
   .donut-wrap, .donut-wrap.big { grid-template-columns: 1fr; }
   .kpis-row { grid-template-columns: 1fr 1fr; gap: 10px; }
   .kpi .spark { display: none; }
-  .tb-right .money-date-btn { padding: 4px 9px; font-size: 12.5px; }
-  .tb-right { gap: 6px; flex-wrap: wrap; }
   .split-row { grid-template-columns: 1fr 90px 32px; } .split-row input[data-sk="memo"] { display: none; }
   .result-hero { flex-direction: column; text-align: center; }
   .goal-card { flex-direction: column; align-items: center; text-align: center; }

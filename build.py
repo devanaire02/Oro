@@ -13,6 +13,18 @@ root = pathlib.Path(__file__).parent
 src = root / "src"
 html = (src / "index.html").read_text()
 css = "".join(p.read_text() for p in sorted((src / "css").glob("*.css")))   # joined in name order, so later files win ties
+def dark_once(css):
+    """`@dark { … }` holds a look's dark colours, written once. It becomes two rules: one for a device set to dark
+    (unless Light is chosen in Settings), one for Dark chosen in Settings. `@dark [data-look="classic"] { … }` does the
+    same for that look."""
+    def both(m):
+        look, body = m.group(1).strip(), m.group(2)
+        return (f'@media (prefers-color-scheme: dark) {{ :root{look}:not([data-theme="light"]) {{{body}}} }}\n'
+                f':root{look}[data-theme="dark"] {{{body}}}')
+    out = re.sub(r"^@dark\b([^{]*)\{([^{}]*)\}", both, css, flags=re.M)
+    assert not re.search(r"^@dark\b", out, flags=re.M), "an @dark block was not expanded"
+    return out
+css = dark_once(css)
 js_files = sorted((src / "js").glob("*.js"))
 js = "\n".join(p.read_text() for p in js_files)
 def classic_script(mod, name, meta_urls, sets):
@@ -41,7 +53,11 @@ safe = lambda s: s.replace("</script", "<\\/script").replace("</SCRIPT", "<\\/SC
 mark = "data:image/svg+xml," + urllib.parse.quote((root / "assets" / "mark.svg").read_text())
 font = lambda m: "data:font/woff2;base64," + base64.b64encode((root / "assets" / "fonts" / f"{m.group(1)}.woff2").read_bytes()).decode()
 css = re.sub(r"__FONT_([a-z0-9-]+)__", font, css).replace("__MARK_SVG__", mark)
+# The cloth, also inlined: Deejay's àdìrẹ panel (a picture) and the kente strip (one drawn repeat)
+css = css.replace("__KENTE__", "data:image/svg+xml," + urllib.parse.quote((root / "assets" / "kente.svg").read_text()))
+css = css.replace("__CLOTH__", "data:image/webp;base64," + base64.b64encode((root / "assets" / "adire-panel.webp").read_bytes()).decode())
 html = html.replace("__MARK_SVG__", mark)
+assert "__KENTE" not in css and "__CLOTH" not in css
 assert "__" + "FONT" not in css and "__MARK" not in css + html
 
 # ---- single file ----
