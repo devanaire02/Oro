@@ -3,9 +3,9 @@ const UI = { nwRange: '12', lens: '', mode: 'detailed' };
 try { UI.mode = localStorage.getItem('keel.mode') || 'detailed'; UI.lens = sessionStorage.getItem('keel.lens') || ''; } catch (e) { /* storage blocked */ }
 
 const PAGES = [
-  ['overview', 'Overview', ''], ['checkin', 'Check-in', ''], ['transactions', 'Transactions', ''], ['budget', 'Budget', ''], ['cashflow', 'Cash flow', ''],
+  ['overview', 'Overview', ''], ['checkin', 'Check-in', ''], ['transactions', 'Transactions', ''], ['budget', 'Budget', ''], ['cashflow', 'Cash flow', ''], ['reports', 'Reports', ''], ['review', 'Monthly review', ''],
   ['accounts', 'Accounts', 'Wealth'], ['balance', 'Balance sheet', 'Wealth'], ['investments', 'Investments', 'Wealth'], ['property', 'Property', 'Wealth'],
-  ['reports', 'Reports', 'Plan'], ['planning', 'Planning', 'Plan'], ['shares', 'Shares', 'Plan'], ['insurance', 'Insurance', 'Plan'], ['taxes', 'Taxes', 'Plan'], ['review', 'Monthly review', 'Plan'],
+  ['planning', 'Planning', 'Plan'], ['taxes', 'Taxes', 'Plan'], ['shares', 'Shares', 'Plan'], ['insurance', 'Insurance', 'Plan'],
   ['data', 'Settings', 'end'],
 ];
 /* The whose-money menu filters these pages; Simple/Detailed changes these. Each shows only where it does something. */
@@ -237,7 +237,7 @@ function buildShell() {
 /* The More sheet on iPhone: the pages that aren't in the tab bar, plus Money date */
 function morePagesSheet() {
   const { page } = route();
-  const desc = { balance: 'Who owns what, and what’s out of your estate', checkin: 'What needs you today, this week or this month', cashflow: 'Bills, paychecks and the next 90 days', investments: 'Holdings, allocation and fees', property: 'Home, rental and other assets', reports: 'Cash flow, spending, income statement', planning: 'Retirement, goals, debt payoff', shares: 'Work share awards and what they could pay', insurance: 'Life, disability and long-term care', taxes: 'Schedule E and deductions for your CPA', review: 'Close out the month together', data: 'Sync, security, household, rules' };
+  const desc = { balance: 'Who owns what, and what’s out of your estate', checkin: 'What needs you today, this week or this month', cashflow: 'Bills, paychecks and the next 90 days', investments: 'Holdings, allocation and fees', property: 'Home, rental and other assets', reports: 'Money in and out, spending, income statement', planning: 'Retirement, goals, debt payoff', shares: 'Work share awards and what they could pay', insurance: 'Life, disability and long-term care', taxes: 'Schedule E and deductions for your CPA', review: 'Close out the month together', data: 'Sync, security, household, rules' };
   const links = shownPages().filter(([id]) => !TAB_PAGES.includes(id)).map(([id, label]) => `<a class="more-link ${id === page ? 'on' : ''}" href="#/${id}" data-close><strong>${label}</strong><span>${desc[id] || ''}</span></a>`).join('');
   openModal({ title: 'More', body: `<div class="more-list">${links}</div>
     <div class="more-row"><button class="btn money-date-btn" data-act="more-money-date">Money date</button>
@@ -382,6 +382,8 @@ const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep i
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
 /* A quiet sign-off at the foot of the overview. */
 function colophon() { return `<footer class="colophon"><span class="wordmark">Ọrọ̀</span> is ${ORO_MEANING}. <em>${ORO_TAGLINE}</em></footer>`; }
+/* Links to the sections of a long page: [[id, name], …] */
+const jumpBar = items => `<nav class="jump" aria-label="On this page">${items.map(([id, name]) => `<button type="button" data-act="jump" data-to="${id}">${name}</button>`).join('')}</nav>`;
 function pageHead(title, sub, actions = '') {
   return `<header class="page-head"><div><h1>${esc(title).replace(/Ọrọ̀/g, '<span class="wordmark">Ọrọ̀</span>')}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div><div class="actions">${actions}</div></header>`;
 }
@@ -416,11 +418,12 @@ function ring(share, opts = {}) {
 /* Sparkline (inline SVG). */
 function sparkline(values, opts = {}) {
   const w = opts.w || 90, h = opts.h || 24, n = values.length;
-  if (n < 2 || values.every(v => !v)) return `<svg class="spark" width="${w}" height="${h}"></svg>`;
+  const box = opts.wide ? `class="spark wide" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"` : `class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"`;   // wide: stretches across its tile
+  if (n < 2 || values.every(v => !v)) return `<svg ${box} aria-hidden="true"></svg>`;
   const lo = Math.min(0, ...values), hi = Math.max(...values) || 1;
   const X = i => 1 + (i / (n - 1)) * (w - 2), Y = v => h - 2 - ((v - lo) / (hi - lo || 1)) * (h - 4);
   const d = values.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('');
-  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}L${X(n - 1)},${h}L${X(0)},${h}Z" class="spark-area" style="fill:${opts.color || 'var(--ink-accent)'}"/><path d="${d}" fill="none" stroke="${opts.color || 'var(--ink-accent)'}" stroke-width="1.5" stroke-linejoin="round"/><circle cx="${X(n - 1)}" cy="${Y(values[n - 1])}" r="2" fill="${opts.color || 'var(--ink-accent)'}"/></svg>`;
+  return `<svg ${box} aria-hidden="true"><path d="${d}L${X(n - 1)},${h}L${X(0)},${h}Z" class="spark-area" style="fill:${opts.color || 'var(--ink-accent)'}"/><path d="${d}" fill="none" stroke="${opts.color || 'var(--ink-accent)'}" stroke-width="${opts.wide ? 2 : 1.5}" stroke-linejoin="round"${opts.wide ? ' vector-effect="non-scaling-stroke"' : ''}/>${opts.wide ? '' : `<circle cx="${X(n - 1)}" cy="${Y(values[n - 1])}" r="2" fill="${opts.color || 'var(--ink-accent)'}"/>`}</svg>`;
 }
 function deltaChip(now, then, opts = {}) {
   if (then == null || !isFinite(then)) return '';

@@ -1,6 +1,6 @@
 /* ---------- hero ---------- */
 @classic {
-  .hero { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 28px; align-items: end; padding: 22px 24px 20px; margin-bottom: 18px; border-radius: 10px; background: var(--sheet); box-shadow: var(--shadow); border: 1px solid var(--rule);
+  .hero { padding: 22px 24px 20px; border-radius: 10px; background: var(--sheet); box-shadow: var(--shadow); border: 1px solid var(--rule);
     background-image: repeating-linear-gradient(to bottom, transparent 0 31px, color-mix(in srgb, var(--rule) 55%, transparent) 31px 32px); }
 }
 @oro {
@@ -9,7 +9,7 @@
     --ink-accent: #C9A050; --accent-soft: rgba(201, 160, 80, .18); --margin: #C9A050; --solid: #C9A050; --on-solid: #0A2E22;
     --pos: #E8C98A; --ok-bg: rgba(201, 160, 80, .18); --neg: #EFA28F; --bad-bg: rgba(208, 112, 90, .22); } }
   .hero {
-    display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 28px; align-items: end; padding: 22px 24px 18px; margin-bottom: 18px;
+    padding: 22px 24px 18px;
     color: var(--ink); background: var(--hero-bg); border-radius: var(--radius); box-shadow: var(--hero-shadow); }
 }
 .hero-figure { display: flex; flex-direction: column; gap: 4px; }
@@ -17,10 +17,6 @@
 @classic .hero-num { font-family: var(--serif); font-size: clamp(42px, 5.4vw, 64px); line-height: 1.02; font-weight: 600; letter-spacing: -0.02em; text-align: left; }
 @oro .hero-num { font-family: var(--serif); font-size: clamp(42px, 5.2vw, 64px); line-height: 1.02; font-weight: 700; letter-spacing: -0.01em; text-align: left; }
 .hero-delta { font-size: 13.5px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.hero-split { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 22px; margin: 16px 0 0; justify-content: start; }
-.hero-split dt { color: var(--muted); font-size: 12.5px; }
-.hero-split dd { margin: 0; font-weight: 600; text-align: left; }
-.hero-chart { position: relative; min-width: 0; }
 @classic .seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 7px; overflow: hidden; background: var(--sheet); }
 @oro .seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: var(--radius-s); overflow: hidden; background: var(--sheet); }
 @classic .seg button { font: 500 12.5px var(--sans); border: 0; background: transparent; color: var(--muted); padding: 5px 11px; cursor: pointer; }
@@ -28,10 +24,8 @@
 @classic .seg button.on { background: var(--ink); color: var(--sheet); }
 @oro {
   .seg button.on { background: var(--solid); color: var(--on-solid); font-weight: 600; }
-  .hero-chart .seg { display: flex; width: max-content; margin: 0 0 8px auto; }
   .hero .seg { background: #072319; border-color: #1F4D3C; }
 }
-@classic .hero-chart .seg { position: absolute; right: 0; top: -8px; z-index: 1; }
 @classic .chip { display: inline-flex; align-items: center; gap: 4px; font: 600 12.5px var(--sans); padding: 2px 8px; border-radius: 12px; white-space: nowrap; }
 @oro .chip { display: inline-flex; align-items: center; gap: 4px; font: 600 12.5px var(--sans); padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
 .chip.good { background: var(--ok-bg); color: var(--pos); }
@@ -39,9 +33,6 @@
 .chip.flat { background: var(--rule); color: var(--muted); }
 
 /* ---------- KPI tiles ---------- */
-.kpis-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin-bottom: 20px; }
-.kpis-row .kpi { grid-column: span 2; }   /* this month: money in, spent, kept */
-.kpis-row .kpi-bal { grid-column: span 3; }   /* balances: cash on hand, investments */
 @classic .kpi { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); padding: 14px 16px 12px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto; column-gap: 8px; box-shadow: var(--shadow); min-width: 0; }
 @oro .kpi { position: relative; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); padding: 15px 18px 13px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto; column-gap: 8px; box-shadow: var(--shadow); min-width: 0; transition: transform var(--quick) var(--ease), box-shadow var(--quick), border-color var(--quick); }
 @oro {
@@ -133,8 +124,8 @@
 @classic .panel-head h2 { font-size: 18px; }
 @oro {
   .panel-head h2 { font-size: var(--fs-h2); color: var(--title); }
-  .panel-head > a { font-size: 13.5px; font-weight: 600; padding: 3px 10px; border-radius: var(--radius-xs); }
-  .panel-head > a:hover { background: var(--accent-soft); text-decoration: none; }
+  .panel-head > a, .panel-head > .linklike { font-size: 13.5px; font-weight: 600; color: var(--ink-accent); padding: 3px 10px; margin: 0 -10px; border-radius: var(--radius-xs); }
+  .panel-head > a:hover, .panel-head > .linklike:hover { background: var(--accent-soft); text-decoration: none; }
 }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .cols.wide-left { grid-template-columns: 1.4fr 1fr; }

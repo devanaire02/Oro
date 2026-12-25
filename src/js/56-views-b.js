@@ -136,7 +136,7 @@ VIEWS.cashflow = () => {
   const low = state.settings.lowCash || 0;
   const lowIdx = f.series.findIndex(p => p.x === f.low.x);
   return pageHead('Cash flow', fa.length ? `${money(f.startBal, { cents: false })} on hand across ${fa.map(a => esc(a.name)).join(', ')}` : 'Mark checking or savings accounts to include in the forecast.',
-    `<button class="btn primary" data-act="add-recurring">Add a bill or paycheck</button>`) + lensNote() + `
+    `<button class="btn primary" data-act="add-recurring">Add a bill or paycheck</button>`) + lensNote() + jumpBar([['cf-calendar', 'Bill calendar'], ['cf-bills', 'Bills and income'], ['cf-repeating', 'Repeating charges'], ['cf-months', 'By month'], ['cf-years', 'Year by year']]) + `
   <section class="panel">
     <header class="panel-head"><h2>Next ${days} days</h2><span class="muted small">Lowest point ${money(f.low.y, { cents: false })} on ${dateLabel(f.low.x)}. ${money(f.end, { cents: false })} on ${dateLabel(addDays(today(), days))}.</span></header>
     ${recs.length ? chartHost({ h: 230, label: 'Projected cash balance', ranges: [['30 days', 31], ['60 days', 61], ['90 days', 0]], rangeFrom: 'start', rangeKey: 'cf-forecast', series: [{ points: f.series, color: 'var(--ink-accent)', area: true }], threshold: low || null, thresholdLabel: low ? `Cushion ${moneyCompact(low)}` : '', zero: true,
@@ -147,16 +147,16 @@ VIEWS.cashflow = () => {
     <label class="field inline"><span>Warn me below</span><input id="low-cash" data-setting="lowCash" inputmode="decimal" value="${low}" style="width:8em"></label>
   </section>
 
-  ${billCalendar(route().params.cm || thisMonth())}
+  <div id="cf-calendar">${billCalendar(route().params.cm || thisMonth())}</div>
   <div class="cols">
-    <section class="panel">
+    <section class="panel" id="cf-bills">
       <header class="panel-head"><h2>Bills and income</h2><span class="muted small">${recs.length} scheduled</span></header>
       ${recs.length ? `<table class="ledger compact" data-sort-id="bills"><thead><tr><th>Name</th><th class="hide-sm">How often</th><th>Next</th><th class="num">Amount</th></tr></thead><tbody>
       ${[...recs].sort((a, b) => occurrences(a, today(), '9999-12-31')[0]?.localeCompare(occurrences(b, today(), '9999-12-31')[0] || '') || 0).map(r => `<tr><th scope="row"><button class="linklike" data-edit-rec="${r.id}">${esc(r.name)}</button></th><td class="hide-sm muted">${FREQS[r.freq]}</td><td class="nowrap" data-v="${occurrences(r, today(), '9999-12-31')[0] || ''}">${dateLabel(occurrences(r, today(), '9999-12-31')[0])}</td><td class="num ${signClass(r.amount)}">${money(r.amount)}</td></tr>`).join('')}
-      </tbody><tfoot><tr><th scope="row" colspan="3">Net per month (approximate)</th><td class="num total">${money(sum(recs.map(r => r.amount * ({ weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12, quarterly: 4, semiannual: 2, annual: 1 }[r.freq] || 12) / 12)), { cents: false })}</td></tr></tfoot></table>`
+      </tbody><tfoot><tr><th scope="row" colspan="2">Net per month (approximate)</th><td class="hide-sm"></td><td class="num total">${money(sum(recs.map(r => r.amount * ({ weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12, quarterly: 4, semiannual: 2, annual: 1 }[r.freq] || 12) / 12)), { cents: false })}</td></tr></tfoot></table>`
       : '<p class="muted">Nothing scheduled yet.</p>'}
     </section>
-    <section class="panel">
+    <section class="panel" id="cf-repeating">
       <header class="panel-head"><h2>Repeating charges</h2><span class="muted small">${repNew.length ? `${money(sum(repNew.map(r => r.monthly)))} a month, ${money(sum(repNew.map(r => r.monthly)) * 12, { cents: false })} a year` : ''}</span></header>
       ${repNew.length ? `<table class="ledger compact" data-sort-id="repeating"><thead><tr><th>Payee</th><th class="hide-sm">Since</th><th class="num">Monthly</th><th></th></tr></thead><tbody>
       ${repNew.map(r => `<tr><th scope="row">${esc(r.payee)}${r.isNew ? ' <span class="tag">New</span>' : ''}<div class="muted small">${esc(catName(r.categoryId))}, ${esc(acctById(r.accountId)?.name || '')}</div></th><td class="hide-sm muted nowrap" data-v="${r.firstSeen || ''}">${dateLabel(r.firstSeen, true)}</td><td class="num">${money(r.monthly)}</td>
@@ -166,13 +166,13 @@ VIEWS.cashflow = () => {
     </section>
   </div>
 
-  <section class="panel">
+  <section class="panel" id="cf-months">
     <header class="panel-head"><h2>Money in and out, by month</h2></header>
     ${chartHost({ type: 'bars', h: 200, label: 'Income and spending by month', labels: months.map(m => MON[+m.slice(5) - 1]), series: [{ name: 'Money in', values: flows.map(x => x.income), color: 'var(--c1)' }, { name: 'Money out', values: flows.map(x => x.spending), color: 'var(--c4)' }], pick: i => drillMonth(months[i]), pickLabel: 'Open the month', ranges: months.length > 6 ? [['6 months', 6], ['A year', 0]] : null, rangeKey: 'cf-months',
       tip: i => `<strong>${monthLabel(months[i])}</strong><br>In ${money(flows[i].income, { cents: false })}<br>Out ${money(flows[i].spending, { cents: false })}<br>Left over <span class="${signClass(flows[i].net)}">${money(flows[i].net, { cents: false })}</span>` })}
     <p class="legend"><span><i style="background:var(--c1)"></i>Money in</span><span><i style="background:var(--c4)"></i>Money out</span></p>
   </section>
-  ${yearByYearPanel()}`;
+  <div id="cf-years">${yearByYearPanel()}</div>`;
 };
 
 function billCalendar(mk) {
@@ -244,7 +244,7 @@ VIEWS.review = p => {
     </tbody></table>
     ${K.savedThroughPay > 0 ? `<p class="muted small pay-saved">Kept counts the ${money(K.savedThroughPay, { cents: false })} saved through pay in ${MONTHS[+mk.slice(5) - 1]} (${esc(payrollKindsText(K.byKind))}): it never reached the bank, so it isn’t in Money in.${K.employer ? ` Your employer put in ${money(K.employer, { cents: false })} more.` : ''}</p>` : ''}</section>
 
-  <div class="cols">
+  <div class="flow-cols">
     <section class="panel">
       <header class="panel-head"><h2>Net worth</h2></header>
       ${endNW != null && startNW != null ? `<table class="ledger compact"><tbody>
@@ -260,9 +260,6 @@ VIEWS.review = p => {
       ${under.length ? `<h3>Most room left</h3><table class="ledger compact"><tbody>${under.map(x => `<tr><th scope="row">${esc(x.c.name)}</th><td class="num muted">${money(x.a, { cents: false })} of ${money(x.b, { cents: false })}</td><td class="num pos">${money(x.d, { cents: false })} under</td></tr>`).join('')}</tbody></table>` : ''}
       ${yearly.length ? `<h3>Yearly budgets</h3><table class="ledger compact"><tbody>${yearly.map(({ c, v }) => `<tr><th scope="row">${esc(c.name)}</th><td class="num muted">${money(v.actual, { cents: false })} of ${money(v.budget, { cents: false })}</td><td class="meter-cell">${bar(v.actual, v.budget, { pace: v.monthShare })}</td></tr>`).join('')}</tbody></table>` : ''}
     </section>
-  </div>
-
-  <div class="cols">
     <section class="panel">
       <header class="panel-head"><h2>Unusual spending</h2></header>
       ${unusual.length ? `<table class="ledger compact"><tbody>${unusual.map(x => `<tr><th scope="row"><a href="#/transactions?m=${mk}&cat=${x.c.id}">${esc(x.c.name)}</a></th><td class="num">${money(x.a, { cents: false })}</td><td class="num muted">usually ${money(x.avg, { cents: false })}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No category ran more than 30% above its recent average.</p>'}

@@ -1,0 +1,71 @@
+/* ================= The everyday pages: Transactions, Budget, Cash flow, Check-in, Monthly review, Simple overview ================= */
+
+/* links to a long page's sections */
+.jump { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 18px; }
+.jump button { min-height: 32px; padding: 0 13px; border: 1px solid var(--rule-strong); border-radius: 999px; background: none; font: 500 13.5px var(--sans); color: var(--ink); cursor: pointer; transition: background var(--quick), border-color var(--quick); }
+.jump button:hover { background: var(--accent-soft); border-color: var(--ink-accent); }
+#main [id] { scroll-margin-top: 84px; }
+@media (pointer: coarse) { .jump button { min-height: 40px; } }
+@media print { .jump { display: none; } }
+
+/* ---------- Transactions ---------- */
+.tx-totals { container-type: inline-size; margin: 0 0 14px; padding: 12px 20px; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); display: flex; flex-wrap: wrap; gap: 10px 44px; }
+.tx-totals div { min-width: 0; }
+.tx-totals dt { font-size: 13px; color: var(--muted); }
+.tx-totals dd { margin: 0; text-align: left; font: 600 21px/1.25 var(--serif); font-variant-numeric: proportional-nums; }
+.tx-totals .moved { margin-left: auto; }
+.tx-totals .moved dt, .tx-totals .moved dd { text-align: right; } .tx-totals .moved dd { font: 500 15px/1.7 var(--sans); color: var(--muted); }
+@container main (max-width: 700px) {
+  .tx-totals { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 6px 10px; padding: 10px 14px; }
+  .tx-totals dd { font-size: clamp(12.5px, calc((100cqi - 20px) / 3 / var(--n) * 1.72), 21px); }
+  .tx-totals .moved { grid-column: 1 / -1; margin: 0; display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--rule); padding-top: 5px; } .tx-totals .moved dd { font-size: 13px; }
+}
+@media (max-width: 640px) { .filters .field.inline { min-width: 0; } .filters .field.inline select { width: 100%; min-width: 0; } }
+@media (max-width: 360px) { #main .filters .field.inline select { padding-inline: 8px 0; letter-spacing: -.02em; } }
+.budget-table tbody td, .budget-table tbody th { vertical-align: baseline; }
+@media (min-width: 641px) { .tx-table tbody td { vertical-align: baseline; } }
+
+/* ---------- Monthly review: panels run down one column, then the next, with no holes ---------- */
+@container main (min-width: 760px) {
+  .flow-cols { columns: 2; column-gap: 20px; margin-bottom: 20px; }
+  .flow-cols > .panel { break-inside: avoid; }
+  .flow-cols > .panel:last-child { margin-bottom: 0; }
+}
+
+/* the summary at the head of a page: its figures are sized by the room they have, not the window's, so Talk can be open */
+@oro {
+  @media (min-width: 641px) {
+    #main .flows-table tbody tr:first-child td { font-size: clamp(16px, 3.6cqi, 28px); }
+    #main .flows-table:has(tbody tr + tr) tbody tr:first-child td { font-size: clamp(14px, 4.2cqi - 10px, 28px); }   /* rows with names */
+  }
+}
+/* the bar for ticked transactions, on a phone: a line each for category, person and tag, so it covers less of the list */
+@media (max-width: 640px) {
+  .bulk { gap: 6px 8px; padding: 8px 12px 10px; }
+  .bulk #bulk-count { flex: 1 1 auto; font-weight: 600; white-space: nowrap; }
+  .bulk > [data-act="bulk-flag"], .bulk > [data-act="bulk-unflag"], .bulk > [data-act="bulk-del"] { order: 1; padding-inline: 6px; border-color: transparent; background: none; }
+  .bulk > select, .bulk > input, .bulk > [data-act="bulk-cat"], .bulk > [data-act="bulk-who"], .bulk > [data-act="bulk-tag"] { order: 2; }
+  .bulk #bulk-count { order: 0; }
+  .bulk > select, .bulk > input { flex: 1 1 calc(100% - 128px); width: auto !important; min-width: 0; max-width: none; }
+  .bulk > [data-act="bulk-cat"], .bulk > [data-act="bulk-who"], .bulk > [data-act="bulk-tag"] { flex: 0 0 116px; padding-inline: 6px; }
+  .bulk::after { content: ""; order: 1; flex: 0 0 100%; margin-top: -6px; }   /* the category always starts a new line */
+}
+@media (max-width: 360px) { .bulk { column-gap: 4px; } .bulk #bulk-count { font-size: 14px; } .bulk > .btn { font-size: 13px; } .bulk > [data-act="bulk-flag"], .bulk > [data-act="bulk-unflag"], .bulk > [data-act="bulk-del"] { padding-inline: 4px; } }
+@media (max-width: 360px) {   /* a small iPhone: tighter, so the last column stays in the card */
+  #main .flows { padding-inline: 7px; }
+  #main .flows-table th, #main .flows-table td { padding-inline: 2px; }
+  #main .flows-table tbody th { font-size: 12.5px; letter-spacing: -.02em; }
+  #main .flows-table:has(tbody tr + tr) tbody td { font-size: 13px; letter-spacing: -.02em; }
+}
+
+/* ---------- Simple overview ---------- */
+.simple-cards { margin-bottom: 20px; }
+@oro {
+  .s-card.in { --tone: var(--c2); } .s-card.out { --tone: var(--c3); } .s-card.accent { --tone: var(--c1); border-color: var(--rule); }
+  .s-card { padding: 16px 18px 14px 22px; box-shadow: inset 4px 0 0 var(--tone, var(--c1)), var(--shadow); }
+}
+@container main (max-width: 640px) {   /* a line each: what it is on the left, the amount on the right */
+  .simple-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .simple-cards .s-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding-block: 12px; }
+  .simple-cards .s-value { grid-column: 2; grid-row: 1 / 3; }
+}

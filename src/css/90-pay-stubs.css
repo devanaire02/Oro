@@ -92,27 +92,9 @@ p.stub-from { margin: 0; }
 @media (max-width: 360px) { .whatif .form-grid.four { grid-template-columns: 1fr; } }
 
 /* ---------- saved through pay joins the month's sum (November 2026) ---------- */
-.kpis-row .month-strip.has-pay { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .md-trio.four { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(980px, 100%); }
 .md-fig.still { cursor: default; }
 .md-fig.still:hover { transform: none; border-color: var(--rule); }
 .drill-pay a { font-weight: 500; }
-@media (max-width: 1180px) {
-  .kpis-row .month-strip.has-pay { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kpis-row .month-strip.has-pay .kpi-kept { grid-column: auto; }
-}
 @media (max-width: 760px) { .md-trio.four { grid-template-columns: minmax(0, 1fr); } }
-@media screen {
-  :root:not([data-look="classic"]) {
-    .month-strip .kpi-pay { border-left: 1px solid var(--rule); }
-    .month-strip .kpi-pay::before { content: "+"; position: absolute; left: -12px; top: 50%; width: 23px; height: 23px; margin-top: -12px; border-radius: 50%; background: var(--sheet); border: 1px solid var(--rule-strong); color: var(--muted); font: 600 15px/21px var(--sans); text-align: center; z-index: 1; }
-    .month-strip a.kpi-pay:hover { transform: none; box-shadow: none; background-color: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
-    @media (max-width: 1180px) {
-      .month-strip.has-pay .kpi-pay { border-left: 0; border-top: 1px solid var(--rule); border-radius: 0 0 0 var(--radius); }
-      .month-strip.has-pay .kpi-pay::before { left: 50%; top: -12px; margin: 0 0 0 -12px; }
-      .month-strip.has-pay .kpi-kept { border-left: 1px solid var(--rule); border-top: 1px solid var(--rule); border-radius: 0 0 var(--radius) 0; }
-      .month-strip.has-pay .kpi-kept::before { left: -12px; top: 50%; margin: -12px 0 0 0; }
-    }
-  }
-}
 

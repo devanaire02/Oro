@@ -78,11 +78,11 @@ function briefLine(it, inert) {
   if (inert && !it.drill) return `<li><span class="brief-line still">${t}</span></li>`;
   return `<li>${it.drill ? `<button class="brief-line" data-drill="${esc(it.drill)}">${t}</button>` : it.act ? `<button class="brief-line" data-act="${esc(it.act)}">${t}</button>` : `<a class="brief-line" href="${esc(it.go || '#/overview')}">${t}</a>`}</li>`;
 }
-const BRIEF_MORE = { decide: () => (checkinOn() ? '#/checkin' : '#/transactions?cat=_none&m=all'), off: () => '#/budget', well: () => '#/planning', changed: () => '#/reports' };
+const BRIEF_MAX = { decide: 3, off: 2, well: 1, changed: 1 };   // lines shown before “N more”: what needs you comes first
 function briefPanel(mk = thisMonth(), opts = {}) {
-  const G = whatMatters(mk), max = opts.max || 3;
+  const G = whatMatters(mk), max = k => opts.max || BRIEF_MAX[k], rest = k => (opts.big ? [] : G[k].slice(max(k)));
   return `<section class="brief${opts.big ? ' big' : ''}" aria-label="What matters now">
     ${opts.head === false ? '' : `<header class="brief-head"><h2>What matters now</h2><span class="muted small">${mk === thisMonth() ? 'Worked out from your own numbers, as of today' : monthLabel(mk)}</span></header>`}
-    <div class="brief-cols">${BRIEF_GROUPS.map(([k, label, none]) => `<div class="brief-col ${k}${G[k].length ? '' : ' none'}"><h3><i class="brief-mark" aria-hidden="true"></i>${label}${G[k].length ? ` <span class="brief-n">${G[k].length}</span>` : ''}</h3>
-      ${G[k].length ? `<ul>${G[k].slice(0, max).map(it => briefLine(it, opts.inert)).join('')}</ul>${G[k].length > max && !opts.big ? `<a class="brief-more" href="${BRIEF_MORE[k]()}">and ${G[k].length - max} more</a>` : ''}` : `<p class="brief-none">${none}</p>`}</div>`).join('')}</div></section>`;
+    <div class="brief-cols">${BRIEF_GROUPS.map(([k, label, none]) => `<div class="brief-col ${k}${G[k].length ? '' : ' none'}"><h3><i class="brief-mark" aria-hidden="true"></i>${label}${G[k].length ? ` <span class="brief-n">${G[k].length}</span>` : ''}${rest(k).length ? `<button type="button" class="brief-more" aria-expanded="false" data-act="brief-more">${rest(k).length} more</button>` : ''}</h3>
+      ${G[k].length ? `<ul>${G[k].slice(0, max(k)).map(it => briefLine(it, opts.inert)).join('')}</ul>${rest(k).length ? `<ul class="brief-rest" hidden>${rest(k).map(it => briefLine(it, opts.inert)).join('')}${k === 'decide' && checkinOn() ? '<li><a class="brief-go" href="#/checkin">Go through them in Check-in</a></li>' : ''}</ul>` : ''}` : `<p class="brief-none">${none}</p>`}</div>`).join('')}</div></section>`;
 }

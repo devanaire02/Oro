@@ -36,7 +36,7 @@ body.talk-open .main-wrap { margin-right: 390px; }
    phone's one-line-per-transaction layout instead of squeezing the table */
 .main { container: main / inline-size; }
 @container main (max-width: 700px) {
-  .tx-table, .tx-table tbody, .tx-table tfoot { display: block; }
+  .tx-table, .tx-table tbody { display: block; }
   .tx-table thead { display: none; }
   .tx-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "payee payee amt" "date cat cat"; column-gap: 10px; row-gap: 4px; align-items: center; padding: 11px 2px 10px; border-bottom: 1px solid var(--rule); }
   .tx-table.selecting tbody tr { grid-template-columns: 32px minmax(0, 1fr) auto auto; grid-template-areas: "cb payee payee amt" "cb date cat cat"; }
@@ -63,9 +63,6 @@ body.talk-open .main-wrap { margin-right: 390px; }
   .tx-table tr.needs td:first-child { box-shadow: none; }
   .tx-table tr.needs .cat-pill { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--sheet)); }
   .tx-table .tx-meta { margin-top: 3px; font-weight: 400; }
-  .tx-table tfoot tr { display: flex; justify-content: flex-end; padding: 12px 2px 4px; }
-  .tx-table tfoot td { display: block; border: 0; padding: 0 0 0 14px; }
-  .tx-table tfoot td.tx-foot-pad, .tx-table tfoot td.hide-sm { display: none; }
 }
 @media print { .ci-say, .ci-hint, .ci-foot, .ci-add-row, .talk, .talk-btn { display: none !important; } }
 

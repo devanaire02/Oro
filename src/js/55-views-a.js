@@ -80,11 +80,12 @@ function overviewDetailed(sub) {
   const dim = +monthEnd(mk).slice(8), dayShare = new Date().getDate() / dim;
   const budgeted = state.categories.filter(c => c.kind === 'expense' && c.budget > 0 && c.period !== 'year' && !c.rental && !billCats.has(c.id))
     .map(c => ({ c, v: budgetView(c, mk) })).sort((a, b) => (b.v.actual / (b.v.budget + (b.v.carry || 0) || 1)) - (a.v.actual / (a.v.budget + (a.v.carry || 0) || 1))).slice(0, 6);
-  const up = upcoming(14, true), att = attentionItems();
+  const up = upcoming(14, true);
   const planned = sum(state.categories.filter(c => c.kind === 'expense').map(c => c.period === 'year' ? (c.budget || 0) / 12 : (c.budget || 0)));
   const spendSeries = monthlySeries(m => flowSummary(lensed(txInMonth(m))).spending);
   const K = keptWithPayroll(mk), pay = K.savedThroughPay > 0;   // what was saved through pay (on pay stubs) never reaches the bank, so Kept adds it
-  const keptSeries = monthlySeries(m => keptWithPayroll(m).kept);
+  const year = monthlySeries(m => ({ mk: m, ...keptWithPayroll(m) }));
+  const line = (values, color) => sparkline(values, { color, wide: true, w: 220, h: 44 });
   const inSeries = monthlySeries(m => flowSummary(lensed(txInMonth(m))).income), lastIn = inSeries[inSeries.length - 2] || 0;
   const inNW = id => { const a = acctById(id); return a && nwIncludes(a, true); };
   const cashSeries = monthlySeries(m => { const s = state.snapshots[m] || {}; return sum(Object.entries(s).filter(([id]) => inNW(id) && ACCOUNT_TYPES[acctById(id)?.type]?.bucket === 'cash').map(([, v]) => v)); });
@@ -94,49 +95,62 @@ function overviewDetailed(sub) {
   for (const tx of lensed(txInRange(addDays(today(), -53 * 7), today()))) for (const l of txLines(tx)) if (isDailySpend(l)) days[tx.date] = (days[tx.date] || 0) - l.amount;
   const goals = state.goals.slice(0, 4);
 
-  return pageHead('Overview', sub, `${ciButton()}${bankButton()}<button class="btn" data-act="import">Import</button><button class="btn primary" data-act="add-txn">Add transaction</button>`) + lensNote() + `
+  return greetHead(sub, `${ciButton()}${bankButton()}<button class="btn" data-act="import">Import</button><button class="btn primary" data-act="add-txn">Add transaction</button>`) + lensNote() + `
+  <div class="ov-grid">
   <section class="hero">
     <div class="hero-figure">
       <span class="hero-label">${nwLabel()}</span>
       <span class="hero-num num">${money(t.netWorth, { cents: false })}</span>
       <span class="hero-delta">${prevNW == null ? '<span class="muted">History builds month by month. Add past balances from each account’s History.</span>' : `${deltaChip(t.netWorth, prevNW, { pct: true })} <span class="muted">since the end of ${MONTHS[+prev.slice(5) - 1]}</span>`}</span>
-      <dl class="hero-split">
-        <div><dt>Assets</dt><dd class="num">${money(t.assets, { cents: false })}</dd></div>
-        <div><dt>Liabilities</dt><dd class="num">${money(t.liabilities, { cents: false })}</dd></div>
-        <div><dt>Cash and investments</dt><dd class="num">${money(t.liquid, { cents: false })}</dd></div>
-      </dl>
-      ${outEstateLine(t)}
     </div>
+    <div class="seg small hero-range" role="group" aria-label="Range">${nwRanges.map(([k, l]) => `<button class="${UI.nwRange === k ? 'on' : ''}" data-nwrange="${k}">${l}</button>`).join('')}</div>
     <div class="hero-chart">
-      <div class="seg small" role="group" aria-label="Range">${nwRanges.map(([k, l]) => `<button class="${UI.nwRange === k ? 'on' : ''}" data-nwrange="${k}">${l}</button>`).join('')}</div>
-      ${chartHost({ h: 220, label: 'Net worth by month', end: v => money(v, { cents: false }), series: [{ points: shown, color: 'var(--ink-accent)', area: true }], xFmt: x => monthLabel(x, true), pick: i => drillNetWorth(shown[i].x), pickLabel: 'See what changed',
+      ${chartHost({ h: 220, fill: true, label: 'Net worth by month', end: v => money(v, { cents: false }), series: [{ points: shown, color: 'var(--ink-accent)', area: true }], xFmt: x => monthLabel(x, true), pick: i => drillNetWorth(shown[i].x), pickLabel: 'See what changed',
         tip: i => { const p = shown[i], q = shown[i - 1]; return `<strong>${monthLabel(p.x)}</strong><br><span class="num">${money(p.y, { cents: false })}</span>${q ? `<br><span class="num ${signClass(p.y - q.y)}">${money(p.y - q.y, { cents: false, sign: true })}</span> <span class="muted">in the month</span>` : ''}`; } })}
     </div>
+    <dl class="hero-split">
+      <div><dt>Assets</dt><dd class="num">${money(t.assets, { cents: false })}</dd></div>
+      <div><dt>Liabilities</dt><dd class="num">${money(t.liabilities, { cents: false })}</dd></div>
+      <div><dt>Cash and investments</dt><dd class="num">${money(t.liquid, { cents: false })}</dd></div>
+    </dl>
+    ${outEstateLine(t)}
   </section>
+
+  <section class="kpis-row ov-month">
+    <div class="month-strip${pay ? ' has-pay' : ''}" style="--n:${longest(f.income, f.spending, K.savedThroughPay, K.kept)}" role="group" aria-label="This month: money in, less what was spent${pay ? ', plus what was saved through pay,' : ''} is what was kept">
+    <div class="kpi kpi-in" data-drill="in|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Money in this month</span><span class="kpi-value num ${f.income > 0 ? 'pos' : ''}">${money(f.income, { cents: false })}</span><span class="kpi-sub">${lastIn ? `${money(lastIn, { cents: false })} in ${MONTHS[+prev.slice(5) - 1]}` : 'Paychecks and other money coming in'}</span>${line(inSeries, 'var(--c2)')}</div>
+    <div class="kpi kpi-out" data-drill="out|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Spent in ${MONTHS[new Date().getMonth()]}</span><span class="kpi-value num">${money(f.spending, { cents: false })}</span><span class="kpi-sub">${lensActive() && UI.lens !== 'nokids' ? `${esc(lensLabel())}’s share of the spending` : planned ? `of ${money(planned, { cents: false })} planned · ${pct(f.spending / planned, 0)}` : 'No budget set'}</span>${line(spendSeries, 'var(--c3)')}</div>
+    ${pay ? `<a class="kpi kpi-pay" href="#/taxes" title="From your pay stubs: open Taxes"><span class="kpi-label">Saved through pay</span><span class="kpi-value num pos">${money(K.savedThroughPay, { cents: false })}</span><span class="kpi-sub">${esc(payrollKindsText(K.byKind))}</span>${line(year.map(x => x.savedThroughPay), 'var(--c4)')}</a>` : ''}
+    <div class="kpi kpi-kept" data-drill="kept|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Kept this month</span><span class="kpi-value num ${signClass(K.kept)}">${money(K.kept, { cents: false })}</span><span class="kpi-sub">${isFinite(K.rate) ? `${pct(K.rate, 0)} of income` : 'No income yet'}</span>${line(year.map(x => x.kept), 'var(--c1)')}</div>
+    </div>
+  </section>
+
+  ${keptPanel(year)}
 
   ${briefPanel(mk)}
 
-  <section class="kpis-row">
-    <div class="month-strip${pay ? ' has-pay' : ''}" role="group" aria-label="This month: money in, less what was spent${pay ? ', plus what was saved through pay,' : ''} is what was kept">
-    <div class="kpi kpi-in" data-drill="in|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Money in this month</span><span class="kpi-value num ${f.income > 0 ? 'pos' : ''}">${money(f.income, { cents: false })}</span><span class="kpi-sub">${lastIn ? `${money(lastIn, { cents: false })} in ${MONTHS[+prev.slice(5) - 1]}` : 'Paychecks and other money coming in'}</span>${sparkline(inSeries, { color: 'var(--pos)' })}</div>
-    <div class="kpi kpi-out" data-drill="out|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Spent in ${MONTHS[new Date().getMonth()]}</span><span class="kpi-value num">${money(f.spending, { cents: false })}</span><span class="kpi-sub">${lensActive() && UI.lens !== 'nokids' ? `${esc(lensLabel())}’s share of the spending` : planned ? `of ${money(planned, { cents: false })} planned · ${pct(f.spending / planned, 0)}` : 'No budget set'}</span>${sparkline(spendSeries, { color: 'var(--c4)' })}</div>
-    ${pay ? `<a class="kpi kpi-pay" href="#/taxes" title="From your pay stubs: open Taxes"><span class="kpi-label">Saved through pay</span><span class="kpi-value num pos">${money(K.savedThroughPay, { cents: false })}</span><span class="kpi-sub">${esc(payrollKindsText(K.byKind))}</span></a>` : ''}
-    <div class="kpi kpi-kept" data-drill="kept|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Kept this month</span><span class="kpi-value num ${signClass(K.kept)}">${money(K.kept, { cents: false })}</span><span class="kpi-sub">${isFinite(K.rate) ? `${pct(K.rate, 0)} of income` : 'No income yet'}</span>${sparkline(keptSeries, { color: 'var(--pos)' })}</div>
-    </div>
-    <a class="kpi kpi-bal" href="#/cashflow"><span class="kpi-label">Cash on hand</span><span class="kpi-value num">${money(t.cash, { cents: false })}</span><span class="kpi-sub">${state.recurring.length ? `Low of ${money(fc.low.y, { cents: false })} on ${dateLabel(fc.low.x)}` : 'Add bills to forecast'}</span>${sparkline(cashSeries, { color: 'var(--c2)' })}</a>
-    <a class="kpi kpi-bal" href="#/investments"><span class="kpi-label">Investments</span><span class="kpi-value num">${money(t.invest, { cents: false })}</span><span class="kpi-sub">${(() => { const p = invSeries[invSeries.length - 2]; return p ? `${money(t.invest - p, { cents: false, sign: true })} this month` : '&nbsp;'; })()}</span>${sparkline(invSeries, { color: 'var(--c1)' })}</a>
+  <section class="panel ov-where">
+    <header class="panel-head"><h2>Where it went</h2><a href="#/reports?r=spending&p=m">Breakdown</a></header>
+    ${items.length ? `<div class="donut-wrap">${chartHost({ type: 'donut', h: 200, label: 'Where the money went this month', items, center: { value: money(spendTotal, { cents: false }), label: 'spent so far' }, pick: it => drillGroup(it.label, mk) })}${legendList(items, spendTotal)}</div>` : '<p class="muted">No spending recorded this month yet.</p>'}
   </section>
 
+  <section class="kpis-row ov-balances"><div class="ov-pair" style="--n:${longest(t.cash, t.invest)}">
+    <a class="kpi kpi-bal" href="#/cashflow"><span class="kpi-label">Cash on hand</span><span class="kpi-value num">${money(t.cash, { cents: false })}</span><span class="kpi-sub">${state.recurring.length ? `Low of ${money(fc.low.y, { cents: false })} on ${dateLabel(fc.low.x)}` : 'Add bills to forecast'}</span>${sparkline(cashSeries, { color: 'var(--c2)' })}</a>
+    <a class="kpi kpi-bal" href="#/investments"><span class="kpi-label">Investments</span><span class="kpi-value num">${money(t.invest, { cents: false })}</span><span class="kpi-sub">${(() => { const p = invSeries[invSeries.length - 2]; return p ? `${money(t.invest - p, { cents: false, sign: true })} this month` : '&nbsp;'; })()}</span>${sparkline(invSeries, { color: 'var(--c1)' })}</a>
+  </div></section>
+  </div>
+
   <div class="cols">
-    <section class="panel">
-      <header class="panel-head"><h2>Where it went</h2><a href="#/reports?r=spending&p=m">Breakdown</a></header>
-      ${items.length ? `<div class="donut-wrap">${chartHost({ type: 'donut', h: 200, label: 'Where the money went this month', items, center: { value: money(spendTotal, { cents: false }), label: 'spent so far' }, pick: it => drillGroup(it.label, mk) })}${legendList(items, spendTotal)}</div>` : '<p class="muted">No spending recorded this month yet.</p>'}
-    </section>
     <section class="panel">
       <header class="panel-head"><h2>Flexible spending</h2><a href="#/budget">Budget</a></header>
       ${budgeted.length ? `<ul class="meters">${budgeted.map(({ c, v }) => `
         <li><div class="meter-row"><span>${esc(c.name)}${c.rollover ? ' <span class="tag soft">rolls over</span>' : ''}</span><span class="num ${v.available < 0 ? 'neg' : ''}">${money(v.actual, { cents: false })} <span class="muted">of ${money(v.budget + (v.carry || 0), { cents: false })}</span></span></div>${bar(v.actual, v.budget + (v.carry || 0), { pace: (v.budget + (v.carry || 0)) * dayShare })}</li>`).join('')}</ul>
         <p class="muted small">The tick marks an even pace for this point in the month.</p>` : `<p class="muted">No budgets yet. <a href="#/budget">Set targets</a> for the categories you care about.</p>`}
+    </section>
+    <section class="panel">
+      <header class="panel-head"><h2>Coming up</h2><a href="#/cashflow">Calendar</a></header>
+      ${up.length ? `<table class="ledger compact"><tbody>${up.slice(0, 8).map(u => `<tr><td class="nowrap muted">${dateLabel(u.date)}</td><td>${esc(u.name)}</td><td class="num ${signClass(u.amount)}">${money(u.amount)}</td></tr>`).join('')}</tbody></table>`
+        : `<p class="muted">Nothing scheduled in the next two weeks. Add paychecks and bills on the <a href="#/cashflow">Cash flow</a> page.</p>`}
     </section>
   </div>
 
@@ -144,19 +158,34 @@ function overviewDetailed(sub) {
     <header class="panel-head"><h2>Daily spending</h2><span class="muted small">Darker days mean more spending. Mortgage, rent and other fixed bills are left out.</span></header>
     ${chartHost({ type: 'heatmap', label: 'Daily spending', days, weeks: 52, pick: iso => drillDay(iso) })}
   </section>
-
-  <div class="cols">
-    <section class="panel">
-      <header class="panel-head"><h2>Coming up</h2><a href="#/cashflow">Calendar</a></header>
-      ${up.length ? `<table class="ledger compact"><tbody>${up.slice(0, 8).map(u => `<tr><td class="nowrap muted">${dateLabel(u.date)}</td><td>${esc(u.name)}</td><td class="num ${signClass(u.amount)}">${money(u.amount)}</td></tr>`).join('')}</tbody></table>`
-        : `<p class="muted">Nothing scheduled in the next two weeks. Add paychecks and bills on the <a href="#/cashflow">Cash flow</a> page.</p>`}
-    </section>
-    <section class="panel">
-      <header class="panel-head"><h2>Needs attention</h2>${checkinOn() && att.length ? '<a href="#/checkin">Go through it</a>' : ''}</header>
-      ${att.length ? `<ul class="attention">${att.map(a => `<li class="${a.tone}">${a.act ? `<button class="linklike" data-act="${a.act}">${esc(a.text)}</button>` : `<a href="${a.go}">${esc(a.text)}</a>`}</li>`).join('')}</ul>` : '<p class="muted">Everything is categorized, current and on budget.</p>'}
-    </section>
-  </div>
   ${goals.length ? `<section class="panel"><header class="panel-head"><h2>Goals</h2><a href="#/planning">All goals</a></header><div class="goal-strip">${goals.map(goalTile).join('')}</div></section>` : ''}`;
+}
+
+/* How many characters the longest of these amounts takes: the row's figures are sized to fit it. */
+/* How many digits wide the longest figure is; the heading font's minus is nearly two digits wide. */
+const figWidth = text => text.length + (/[−+]/.test(text) ? 0.75 : 0);
+const longest = (...v) => Math.max(...v.map(x => figWidth(money(x, { cents: false }))));
+
+/* "Good evening", under the day. */
+function greetHead(day, actions) {
+  const h = new Date().getHours();
+  return `<header class="page-head greet"><div><p class="sub">${day}</p><h1>${h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening'}</h1></div><div class="actions">${actions}</div></header>`;
+}
+
+/* Kept, month by month: twelve months of what was kept (money in, less spent, plus saved through pay), the best one capped in
+   gold and the month still under way striped. months: keptWithPayroll for each, oldest first, with its month as mk. */
+function keptPanel(months) {
+  const from = months.findIndex(x => x.moneyIn || x.spent || x.savedThroughPay), xs = from < 0 ? [] : months.slice(from);
+  const head = '<header class="panel-head"><h2>Kept, month by month</h2><button class="linklike" data-act="our-year">Open Our year</button></header>';
+  if (xs.length < 2) return `<section class="panel ov-kept">${head}<p class="muted">This fills in month by month: what came in, less what you spent.</p></section>`;
+  const sm = n => money(n, { cents: false }), M = x => MONTHS[+x.mk.slice(5) - 1], now = xs.length - 1, cur = xs[now], done = xs.slice(0, -1);
+  const top = xs.reduce((b, x, i) => (x.kept > xs[b].kept ? i : b), 0), best = xs[top].kept > 0 ? top : null;
+  const ytd = sum(xs.filter(x => x.mk.slice(0, 4) === cur.mk.slice(0, 4)).map(x => x.kept)), all = keptWithPayrollRange(`${xs[0].mk}-01`, monthEnd(cur.mk));
+  return `<section class="panel ov-kept">${head}
+    <p class="muted">${ytd >= 0 ? `${sm(ytd)} kept so far this year.` : `${sm(-ytd)} more went out than came in so far this year.`} ${best == null ? '' : best === now ? `${M(cur)} is the best month yet, and it isn’t over.` : `${M(xs[best])} kept the most, and ${M(cur)} isn’t over yet.`}</p>
+    ${chartHost({ type: 'bars', h: 260, fill: true, padL: 50, label: 'Kept by month', labels: xs.map(x => MON[+x.mk.slice(5) - 1]), initials: true, maxBar: 46, base: true, best, open: now, name: best == null || best === now ? [now] : [best, now], series: [{ values: xs.map(x => x.kept), color: 'var(--c1)' }],
+      pick: i => drillKept(xs[i].mk), tip: i => { const x = xs[i]; return `<strong>${monthLabel(x.mk)}</strong><br><span class="num ${signClass(x.kept)}">${sm(x.kept)}</span> kept${isFinite(x.rate) ? `<br><span class="muted">${pct(x.rate, 0)} of what came in</span>` : ''}`; } })}
+    <dl class="kept-stats"><div><dt>${best == null ? 'Best month' : `Best month, ${MON[+xs[best].mk.slice(5) - 1]}`}</dt><dd class="num">${best == null ? '—' : sm(xs[best].kept)}</dd></div><div><dt>A usual month</dt><dd class="num">${sm(sum(done.map(x => x.kept)) / done.length)}</dd></div><div><dt>Share kept</dt><dd class="num">${isFinite(all.rate) ? pct(all.rate, 0) : '—'}</dd></div></dl></section>`;
 }
 
 function goalTile(g) {
@@ -176,8 +205,8 @@ function overviewSimple(sub) {
   const series = netWorthSeries(true).slice(-13);
   return `<header class="page-head simple-head"><div><p class="sub">${sub}</p><h1 class="big-sentence">${who} spent <span class="num">${money(f.spending, { cents: false })}</span>${!lensActive() && planned ? ` of the <span class="num">${money(planned, { cents: false })}</span> we planned` : ''} this month.</h1></div>${checkinOn() ? `<div class="actions">${ciButton()}</div>` : ''}</header>
   <section class="simple-cards">
-    <div class="s-card"><span class="s-label">Came in</span><span class="s-value num">${money(f.income, { cents: false })}</span><span class="s-sub">${MONTHS[+mk.slice(5) - 1]} so far</span></div>
-    <div class="s-card"><span class="s-label">Went out</span><span class="s-value num">${money(f.spending, { cents: false })}</span><span class="s-sub">${planned ? `${pct(Math.min(9.99, f.spending / planned), 0)} of the plan` : '&nbsp;'}</span></div>
+    <div class="s-card in"><span class="s-label">Came in</span><span class="s-value num">${money(f.income, { cents: false })}</span><span class="s-sub">${MONTHS[+mk.slice(5) - 1]} so far</span></div>
+    <div class="s-card out"><span class="s-label">Went out</span><span class="s-value num">${money(f.spending, { cents: false })}</span><span class="s-sub">${planned ? `${pct(Math.min(9.99, f.spending / planned), 0)} of the plan` : '&nbsp;'}</span></div>
     ${(() => { const K = keptWithPayroll(mk); return `<div class="s-card accent"><span class="s-label">Kept</span><span class="s-value num ${signClass(K.kept)}">${money(K.kept, { cents: false })}</span><span class="s-sub">${isFinite(K.rate) ? `${pct(K.rate, 0)} of what came in${K.savedThroughPay > 0 ? `, counting ${money(K.savedThroughPay, { cents: false })} saved through pay` : ''}` : '&nbsp;'}</span></div>`; })()}
   </section>
   ${briefPanel(mk)}
@@ -217,6 +246,11 @@ function memoWorthShowing(t) {
   if (!t.memo) return false;
   const m = normPayee(t.memo), r = normPayee(t.rawPayee || t.payee), q = normPayee(t.payee);
   return !!m && m !== r && m !== q && !r.startsWith(m) && !m.startsWith(r);
+}
+/* What the listed ones add up to, over the list. moved: transfers among them, shown but not counted; null when there are none. */
+function txTotals(inflow, outflow, moved) {
+  const net = round2(inflow + outflow), n = Math.max(...[inflow, outflow, net].map(v => figWidth(money(v))));
+  return `<dl class="tx-totals${moved == null ? '' : ' has-moved'}" style="--n:${n}"><div><dt>Money in</dt><dd class="num">${money(inflow)}</dd></div><div><dt>Money out</dt><dd class="num">${money(outflow)}</dd></div><div><dt>Net</dt><dd class="num ${signClass(net)}">${money(net)}</dd></div>${moved == null ? '' : `<div class="moved"><dt>Transfers, not counted</dt><dd class="num">${money(moved, { sign: true })}</dd></div>`}</dl>`;
 }
 VIEWS.transactions = p => {
   const month = p.m || thisMonth();
@@ -283,6 +317,7 @@ VIEWS.transactions = p => {
     <button class="btn small" data-act="bulk-flag">Flag</button><button class="btn small ghost" data-act="bulk-unflag">Clear flag</button>
     <button class="btn small ghost danger-text" data-act="bulk-del">Delete</button>
   </div>
+  ${shown.length ? txTotals(inflow, outflow, nMoved ? moved : null) : ''}
   ${shown.length ? `<div class="scroll-table">${UI.txSelect ? `<label class="tx-selall"><input type="checkbox" id="tx-all-sm" ${allTicked ? 'checked' : ''}><span>Select all ${list.length.toLocaleString()}</span></label>` : ''}<table class="ledger tx-table ${UI.txSelect ? 'selecting' : ''}" id="tx-table">
     <thead><tr><th class="cb"><input type="checkbox" id="tx-all" aria-label="Select all ${list.length.toLocaleString()}" ${allTicked ? 'checked' : ''}></th>${txSortHead('date', sort)}${txSortHead('payee', sort)}${txSortHead('cat', sort)}${multi ? txSortHead('who', sort, 'hide-sm detail-only') : ''}${txSortHead('acct', sort, 'hide-sm')}${txSortHead('amount', sort, 'num')}</tr></thead>
     <tbody>${shown.map(t => {
@@ -297,7 +332,6 @@ VIEWS.transactions = p => {
       <td class="hide-sm muted">${esc(acctById(t.accountId)?.name || '—')}</td>
       <td class="num tx-amt ${signClass(t.amount)}">${money(t.amount)}</td></tr>`;
     }).join('')}</tbody>
-    <tfoot><tr><td colspan="${multi ? 4 : 3}" class="tx-foot-pad"></td><td class="hide-sm"></td><td class="muted">Money in<br>Money out<br><strong>Net</strong>${nMoved ? '<br><span class="small">Transfers (not counted)</span>' : ''}</td><td class="num total">${money(inflow)}<br>${money(outflow)}<br><strong class="${signClass(inflow + outflow)}">${money(round2(inflow + outflow))}</strong>${nMoved ? `<br><span class="small muted">${money(moved, { sign: true })}</span>` : ''}</td></tr></tfoot>
   </table></div>
   ${list.length > limit ? `<p class="center"><button class="btn ghost" data-more="${limit + 250}">Show ${Math.min(250, list.length - limit)} more</button></p>` : ''}`
   : p.flag ? emptyState('Nothing flagged', 'When you’re not sure what a transaction was for, tap its flag (or check “Flag it” when you open it). Flagged ones collect here until you pick a category.', `<a class="btn" href="#/transactions">Back to transactions</a>`)
@@ -320,7 +354,7 @@ VIEWS.budget = p => {
   const groups = groupBy(cats, c => c.group);
   const order = Object.keys(groups).sort((a, b) => (groups[a][0].kind === 'income' && !groups[a][0].rental ? -1 : 0) - (groups[b][0].kind === 'income' && !groups[b][0].rental ? -1 : 0));
   const head = pageHead('Budget', UI.mode === 'simple' ? 'How each part of the budget is doing.' : 'Targets repeat every month. Yearly categories compare with spending so far this year; rollover categories carry what’s left forward.', monthNav(mk) +
-    `<button class="btn ghost detail-only" data-act="budget-avg">Fill from averages</button>`);
+    `<button class="btn ghost detail-only" data-act="budget-avg">Fill from averages</button><button class="btn detail-only" data-act="add-cat">Add a category</button>`);
   const summary = `<section class="flows"><table class="ledger flows-table"><thead><tr><th></th><th class="num">Expected income</th><th class="num">Planned spending</th><th class="num">Unplanned</th><th class="num">Spent in ${MONTHS[+mk.slice(5) - 1]}</th></tr></thead>
     <tbody><tr><th scope="row">Per month</th><td class="num">${money(expIncome, { cents: false })}</td><td class="num">${money(planned, { cents: false })}</td><td class="num ${signClass(expIncome - planned)}">${money(expIncome - planned, { cents: false })}</td><td class="num">${money(f.spending, { cents: false })}</td></tr></tbody></table>
     ${mk === thisMonth() && planned > 0 ? (() => { const day = new Date().getDate(), dim = +monthEnd(mk).slice(8); return `<div class="pace"><div class="pace-row"><span>Day ${day} of ${dim}</span><span>${pct(f.spending / planned, 0)} of the plan spent, ${pct(day / dim, 0)} of the month gone</span></div>${bar(f.spending, planned, { pace: planned * day / dim })}</div>`; })() : ''}
@@ -364,7 +398,7 @@ VIEWS.budget = p => {
       ${isRental ? `<tfoot><tr><th scope="row">Cash flow after debt service</th><td></td><td class="num total ${signClass(pnl.cashFlow)}">${money(pnl.cashFlow, { cents: false })}</td><td colspan="3" class="muted small">NOI ${money(pnl.noi, { cents: false })} this month</td></tr></tfoot>`
       : cs[0].kind === 'expense' && cs.length > 1 ? `<tfoot><tr><th scope="row">Monthly total</th><td class="num total">${money(tt.b, { cents: false })}</td><td class="num total">${money(tt.a, { cents: false })}</td><td class="num total ${tt.b - tt.a < 0 ? 'neg' : ''}">${money(tt.b - tt.a, { cents: false })}</td><td></td><td class="hide-sm"></td></tr></tfoot>` : ''}
     </table></section>`;
-  }).join('') + `<p class="center"><button class="btn ghost" data-act="add-cat">Add a category</button></p>`;
+  }).join('');
 };
 
 /* ================= Accounts ================= */

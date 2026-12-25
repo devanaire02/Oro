@@ -9,7 +9,7 @@ function chartHost(spec) {
   const id = 'ch-' + uid();
   ChartSpecs[id] = spec;
   const auto = spec.type === 'sankey' || spec.type === 'heatmap';
-  const host = `<div class="chart-host${spec.pick ? ' pickable' : ''}" id="${id}" ${auto ? '' : `style="height:${spec.h || 220}px"`} tabindex="0" role="group" aria-label="${esc(spec.label || 'Chart')}. Use the arrow keys to read the values."></div>`;
+  const host = `<div class="chart-host${spec.pick ? ' pickable' : ''}${spec.fill ? ' fill' : ''}" id="${id}" ${auto ? '' : `style="${spec.fill ? 'min-height' : 'height'}:${spec.h || 220}px"`} tabindex="0" role="group" aria-label="${esc(spec.label || 'Chart')}. Use the arrow keys to read the values."></div>`;
   if (!spec.ranges) return host;
   const cur = chartRange(spec);
   return `<div class="chart-wrap"><div class="seg small chart-ranges" role="group" aria-label="Range">${spec.ranges.map(([label, n]) => `<button type="button" class="${+n === cur ? 'on' : ''}" data-chart-range="${n}" data-chart="${id}">${esc(label)}</button>`).join('')}</div>${host}</div>`;
@@ -50,13 +50,13 @@ function niceTicks(min, max, count = 4) {
 }
 /* A chart is drawn again whenever its own width changes: Talk opening beside the page, a window resized, an iPad turned. */
 const chartRO = typeof ResizeObserver === 'function' ? new ResizeObserver(debounce(() => {
-  for (const host of $$('.chart-host')) if (host._w && Math.abs(host.clientWidth - host._w) > 1) drawChart(host, false);
+  for (const host of $$('.chart-host')) if (host._w && (Math.abs(host.clientWidth - host._w) > 1 || (host.classList.contains('fill') && Math.abs(host.clientHeight - host._h) > 1))) drawChart(host, false);
 }, 120)) : null;
 function drawChart(host, fresh) {
   const full = ChartSpecs[host.id]; if (!full) return;
-  const spec = chartView(full), w = Math.max(240, host.clientWidth);
+  const view = chartView(full), spec = full.fill ? { ...view, h: Math.max(full.h || 220, host.clientHeight) } : view, w = Math.max(240, host.clientWidth);   // fill: as tall as the card has room for
   if (!host._w && chartRO) chartRO.observe(host);
-  host._w = host.clientWidth;
+  host._w = host.clientWidth; host._h = host.clientHeight;
   host.innerHTML = spec.type === 'bars' ? svgBars(spec, w) : spec.type === 'stack' ? svgStack(spec, w) : spec.type === 'sankey' ? svgSankey(spec, w) : spec.type === 'donut' ? svgDonut(spec, w) : spec.type === 'treemap' ? svgTreemap(spec, w) : spec.type === 'heatmap' ? svgHeatmap(spec, w) : svgLine(spec, w);
   host.classList.toggle('anim', !!fresh && !reduceMotion());
   host.classList.remove('hot', 'held');
@@ -133,13 +133,13 @@ function svgBars(spec, W) {
   const ticks = niceTicks(Math.min(0, ...all), Math.max(0, ...all), spec.ticks || 4);
   const y0 = ticks[0], y1 = ticks[ticks.length - 1];
   const Y = v => P.t + ih - ((v - y0) / (y1 - y0 || 1)) * ih;
-  const band = iw / n, k = stacked ? 1 : spec.series.length, bw = Math.max(3, Math.min(stacked ? 40 : 26, (band * 0.72) / k));
+  const band = iw / n, k = stacked ? 1 : spec.series.length, bw = Math.max(3, Math.min(spec.maxBar || (stacked ? 40 : 26), (band * 0.72) / k));
   const X = i => P.l + band * i + band / 2;
   spec._geom = { X, Y, n, P, iw, ih, H, band, ys: [spec.labels.map((_, i) => Y(stacked ? tops[i] : Math.max(0, ...spec.series.map(s => s.values[i] || 0))))] };
   let g = '';
   for (const t of ticks) g += `<line class="grid" x1="${P.l}" x2="${P.l + iw}" y1="${Y(t)}" y2="${Y(t)}"/><text class="tick" x="${P.l - 8}" y="${Y(t) + 4}" text-anchor="end">${esc(moneyCompact(t))}</text>`;
-  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 46))));
-  spec.labels.forEach((l, i) => { if (i % every === 0) g += `<text class="tick" x="${X(i)}" y="${H - 8}" text-anchor="middle">${esc(l)}</text>`; });
+  const thin = !!spec.initials && band < 34, every = thin ? 1 : Math.max(1, Math.ceil(n / Math.max(2, Math.floor(iw / 46))));   // thin bars: months by their first letter
+  spec.labels.forEach((l, i) => { if (i % every === 0) g += `<text class="tick" x="${X(i)}" y="${H - 8}" text-anchor="middle">${esc(thin ? l[0] : l)}</text>`; });
   g += `<rect class="guide-band" x="0" y="${P.t}" width="${band}" height="${ih}" rx="4" style="opacity:0"/>`;
   const hatch = {};   // a soft series (hoped for, not guaranteed) is filled with stripes of its colour and outlined: never faded, which vanished in dark mode
   spec.series.forEach((s, j) => { if (s.soft) { hatch[j] = 'h' + uid(); g += `<defs><pattern id="${hatch[j]}" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:${s.color};opacity:.2"/><rect width="2.5" height="6" style="fill:${s.color}"/></pattern></defs>`; } });
@@ -151,10 +151,11 @@ function svgBars(spec, W) {
     const from = !stacked ? 0 : v >= 0 ? up[i] : down[i], to = from + v;
     if (stacked) { if (v >= 0) up[i] = to; else down[i] = to; }
     const x = stacked ? X(i) - bw / 2 : X(i) - (bw * k) / 2 + j * bw, y = Y(Math.max(from, to)), h = Math.abs(Y(to) - Y(from));
-    g += `<rect class="bar${v < 0 ? ' down' : ''}${s.soft ? ' soft' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(stacked ? 2 : 3, (bw - 1) / 2)}" style="fill:${s.soft ? `url(#${hatch[j]})` : i === spec.open && !j ? `url(#${openId})` : s.color};${s.soft ? `stroke:${s.color};` : ''}--i:${i}"/>`;
+    g += `<rect class="bar${v < 0 ? ' down' : ''}${s.soft ? ' soft' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(stacked ? 2 : 3, (bw - 1) / 2)}" style="fill:${s.soft ? `url(#${hatch[j]})` : i === spec.open && !j ? `url(#${openId})` : spec.best != null && i !== spec.best ? `color-mix(in srgb, ${s.color} 84%, var(--sheet))` : s.color};${s.soft ? `stroke:${s.color};` : ''}--i:${i}"/>`;
     if (i === spec.best && !j && v > 0 && h > 8) g += `<rect class="bar-cap" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="3" rx="1.5"/>`;
   }));
-  g += `<line class="zero" x1="${P.l}" x2="${P.l + iw}" y1="${Y(0)}" y2="${Y(0)}"/>`;
+  g += `<line class="zero${spec.base ? ' base-gold' : ''}" x1="${P.l}" x2="${P.l + iw}" y1="${Y(0)}" y2="${Y(0)}"/>`;
+  for (const i of band >= 44 ? spec.name || [] : (spec.name || []).slice(0, 1)) { const v = spec.series[0].values[i]; if (v != null) g += `<text class="tick bar-name" x="${X(i)}" y="${v < 0 ? Y(v) + 16 : Y(v) - 7}" text-anchor="middle">${esc(money(v, { cents: false }))}</text>`; }   // spec.name: the bars that say their figure
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="chart-tip" hidden></div>`;
 }
 /* Words on a chart colour: white on the deep ones, dark on the pale ones (from --c3 on). */

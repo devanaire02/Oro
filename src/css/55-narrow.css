@@ -1,14 +1,10 @@
 /* ---------- responsive ---------- */
 @media (max-width: 1290px) { .plan-layout { grid-template-columns: minmax(0, 1fr); } }   /* three figures and a ring need the room */
 @media (max-width: 1180px) {
-  .kpis-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kpis-row .kpi, .kpis-row .kpi-bal { grid-column: auto; }
-  .kpis-row .kpi-kept { grid-column: 1 / -1; }   /* money in and spent side by side, what was kept under both */
   .cols.wide-left { grid-template-columns: 1fr; }
 }
 @media (max-width: 1100px) {
   .cols { grid-template-columns: 1fr; gap: 0; }
-  .hero { grid-template-columns: 1fr; gap: 18px; }
   .help-grid { grid-template-columns: 1fr; }
   .slide-split { grid-template-columns: 1fr; gap: 28px; }
 }
@@ -16,7 +12,6 @@
   .kpis, .form-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid, .inline-new { grid-template-columns: 1fr; }
   .grand { max-width: none; }
-  .simple-cards { grid-template-columns: 1fr; }
   .holdings-table, .acct-table:not(.grand) { table-layout: auto; }
   .holdings-table col { width: auto !important; }
   .cal-cell { min-height: 60px; }
@@ -26,7 +21,6 @@
   .hide-sm { display: none; }
   .welcome h2 { font-size: 24px; }
   .ledger thead th { white-space: normal; }
-  .hero-split { grid-template-columns: repeat(2, auto); }
   .ledger th, .ledger td { padding: 7px 6px; }
   .flows-table tbody td { font-size: 13.5px; }
   .panel { padding: 14px 14px 12px; }
@@ -37,7 +31,6 @@
   .budget-input { width: 64px; }
   .month-label { min-width: 110px; font-size: 15px; }
   .donut-wrap, .donut-wrap.big { grid-template-columns: 1fr; }
-  .kpis-row { grid-template-columns: 1fr 1fr; gap: 10px; }
   .kpi .spark { display: none; }
   .split-row { grid-template-columns: 1fr 90px 32px; } .split-row input[data-sk="memo"] { display: none; }
   .result-hero { flex-direction: column; text-align: center; }

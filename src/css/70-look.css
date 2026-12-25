@@ -19,7 +19,6 @@
   :root:not([data-look="classic"]) tr.needs .cat-select { border-color: var(--margin); color: var(--gold-ink); background-color: var(--gold-bg); }
 
   @media (max-width: 640px) {
-    :root:not([data-look="classic"]) .hero { padding: 28px 20px 16px; }
     :root:not([data-look="classic"]) .modal { border-radius: 16px 16px 0 0; }
     :root:not([data-look="classic"]) .tx-table tr.needs { box-shadow: inset 3px 0 0 var(--margin); }
     :root:not([data-look="classic"]) .tx-table tr.needs .cat-pill { border-color: var(--margin); color: var(--gold-ink); background: var(--gold-bg); }
