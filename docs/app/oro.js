@@ -963,7 +963,7 @@ const lensSingleOut = () => lensActive() && UI.lens !== 'nokids' && !inEstate(UI
 /* A new account's owner: the person the menu is showing, otherwise joint */
 function defaultOwner() { return UI.lens && members().some(m => m.id === UI.lens) ? UI.lens : 'joint'; }
 function lensed(txs) { const s = lensOwners(); return s ? txs.filter(t => s.has(personOf(t))) : txs; }
-/* "Net worth", "Net worth · Without the kids", or "Amara’s accounts" when the menu shows one child or trust */
+/* "Net worth", "Net worth · Without the kids", or "Maya’s accounts" when the menu shows one child or trust */
 function nwLabel() { return !lensActive() ? 'Net worth' : lensSingleOut() ? `${memberName(UI.lens)}’s accounts` : UI.lens === 'nokids' ? 'Net worth' : `Net worth · ${memberName(UI.lens)}`; }
 
 /* ---------- memo (cleared on every commit/render) ---------- */
@@ -1186,7 +1186,7 @@ function investableAllocation(includePrivate = true, accts) {
 /* ---------- recurring + forecast ---------- */
 /* The next date for something that repeats. A day a shorter month doesn't have falls on that month's last day and goes
    back to its own day afterwards (the 31st: Jan 31, Feb 28, Mar 31), so `day` is the day of the month it started on. */
-/* Twice a month is the 15th and the last day of the month (Deejay's choice, Nov 12, 2026) whenever the schedule sits on
+/* Twice a month is the 15th and the last day of the month (chosen Nov 12, 2026) whenever the schedule sits on
    the 15th, on the 30th or 31st, or on a month's last day. Any other day pairs with the day 15 later: the 1st and 16th,
    the 5th and 20th. semiDay gives the day such a schedule is counted from (15 = the 15th and the last day). */
 const semiDay = iso => { const d = +iso.slice(8); return d === 15 || d >= 30 || iso === monthEnd(iso.slice(0, 7)) ? 15 : d; };
@@ -1610,7 +1610,7 @@ function shareCashEvents(from, to, useLens = false) {
 
 /* ================= Year by year: past years' money in and out, then the years ahead as layers =================
    The years ahead are the Shares page's three. After June's pay day those start next year, so this year comes first as
-   well (Deejay, Dec 23: "show the rest of this year"). This year blends what came in and went out so far with the rest
+   well (asked for Dec 23: "show the rest of this year"). This year blends what came in and went out so far with the rest
    of the year projected; nothing already received is projected again. Layers, each with a switch:
    scheduled money in (pay), the yearly bonus, share payments from awards held and hoped for, and spending. The bonus and
    share payments belong to the shares' owner, so the whose-money menu leaves them out when it leaves that person out. */
@@ -6027,7 +6027,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const ORO_BUILD = '8f06962';
+const ORO_BUILD = '0de8785';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -8829,7 +8829,7 @@ function txnModal(id) {
       <div class="field" id="cat-field"></div>
       ${multi ? `<label class="field"><span>Whose</span><select name="person">${memberOptions(v.person || '', `Account owner (${memberName(acctById(v.accountId)?.owner || 'joint')})`, true)}</select></label>` : ''}
       <label class="field ${multi ? '' : 'wide'}"><span>Tags</span><input name="tags" value="${esc((v.tags || []).join(', '))}" placeholder="e.g. vacation, tax" list="tag-list-m"><datalist id="tag-list-m">${allTags().map(x => `<option value="${esc(x)}">`).join('')}</datalist></label>
-      <label class="field wide"><span>Memo</span><input name="memo" value="${esc(v.memo || '')}" placeholder="${v.flag ? 'What to check, e.g. ask Julissa' : ''}"></label>
+      <label class="field wide"><span>Memo</span><input name="memo" value="${esc(v.memo || '')}" placeholder="${v.flag ? 'What to check, e.g. ask Sam' : ''}"></label>
       <label class="check wide flag-check"><input type="checkbox" name="flag" id="tx-flag" ${v.flag ? 'checked' : ''}> ${FLAG_ICON} Flag it: not sure what this was for</label>
       <div class="wide" id="split-box"></div>
       ${t ? '<div class="wide tx-rule" id="tx-rule"></div>' : ''}
@@ -11668,7 +11668,7 @@ function ciIntroHtml() {
       <li>“Chase savings is 12,400” · “the home is worth 675k”</li>
       <li>“Alex’s 401k is 312,000 and the Roth is 85k”</li>
       <li>“rename the Amex to Blue Cash” · “Sam’s card ends in 1234”</li>
-      <li>“change the owner of the brokerage to Julissa” · “the mortgage rate is 6.125 percent”</li>
+      <li>“change the owner of the brokerage to Sam” · “the mortgage rate is 6.125 percent”</li>
       <li>“add a savings account at Ally with 40,000” · “archive the old Citi card”</li>
     </ul>
     <div class="ci-actions"><button class="btn" data-ci="tell-start" data-v="account">Add an account</button><button class="btn" data-ci="tell-start" data-v="property">Add a property</button><a class="btn ghost" href="#/accounts?update=1">Type in balances instead</a></div>
@@ -11827,8 +11827,8 @@ VIEWS.checkin = p => {
   const last = CI.last ? `<p class="ci-last">${esc(CI.last.text)}${canUndoLast(CI.last) ? ' <button class="linklike" data-ci="undo">Undo</button>' : ''}</p>` : '';
   // the answer box sits above the card, so with the phone's keyboard up the card is still in view
   const say = prefs.box ? `<form class="ci-say" data-ci-say autocomplete="off"><input id="ci-say" type="text" enterkeyhint="go" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${isTouch() ? 'Tap here, then the keyboard’s mic' : q.cur || CI.draft ? 'Type an answer' : 'Say “add a savings account at Chase…”'}" aria-label="Answer"${CI.intro && !isTouch() ? ' autofocus' : ''}><button class="btn" type="submit">Go</button></form>` : '';
-  const hint = (say ? `<p class="ci-hint muted small">${CI.draft?.step === 'update' ? 'Say “yes” to save, “cancel” to stop, or add another change: “and the Roth is 85k”.' : CI.draft?.step === 'tx' ? 'Say “yes” to save, or change it: “actually groceries”, “for Julissa”, “and make a rule”. Say “cancel” to stop.' : CI.draft ? 'Answer the question, or change anything: “call it Chase Sapphire”, “the balance is 13,000”, “it’s Julissa’s”. Say “cancel” to stop.'
-    : 'Say “yes”, a category, a person, “flag it”, “skip”, “back” or “always”. For a split: “half groceries, half household”. Add a note with “note:” and what to write. To add an account: “add a checking account at Chase ending 4321 with 12,400 for Julissa”. To update one: “Chase savings is 12,400”, “rename the Amex to Blue Cash”.'}</p>` : '')
+  const hint = (say ? `<p class="ci-hint muted small">${CI.draft?.step === 'update' ? 'Say “yes” to save, “cancel” to stop, or add another change: “and the Roth is 85k”.' : CI.draft?.step === 'tx' ? 'Say “yes” to save, or change it: “actually groceries”, “for Sam”, “and make a rule”. Say “cancel” to stop.' : CI.draft ? 'Answer the question, or change anything: “call it Chase Sapphire”, “the balance is 13,000”, “it’s Sam’s”. Say “cancel” to stop.'
+    : 'Say “yes”, a category, a person, “flag it”, “skip”, “back” or “always”. For a split: “half groceries, half household”. Add a note with “note:” and what to write. To add an account: “add a checking account at Chase ending 4321 with 12,400 for Sam”. To update one: “Chase savings is 12,400”, “rename the Amex to Blue Cash”.'}</p>` : '')
     + (CI.draft ? '' : '<div class="ci-add-row"><button class="btn ghost" data-ci="tell-start" data-v="account">Add an account</button><button class="btn ghost" data-ci="tell-start" data-v="property">Add a property</button></div>');
   let card = CI.draft ? tellCardHtml() : CI.intro ? ciIntroHtml() : q.cur ? ciCardHtml(q.cur, q) : '';
   if (!q.cur && !CI.draft && !CI.intro) {
@@ -12122,7 +12122,7 @@ const CI_SAY = {
   skip: /^(skip|next|later|not now|pass|move on|skip (it|this|this one))$/,
   back: /^(back|go back|previous|last one|the last one)$/,
   undo: /^undo( that)?$/,
-  flag: /\b(flag|flagged|not sure|don'?t know|no idea|come back|unsure|ask (her|him|julissa|later))\b/,
+  flag: /\b(flag|flagged|not sure|don'?t know|no idea|come back|unsure|ask (her|him|them|later))\b/,
   stop: /^(stop|done|that'?s (it|all)|finish(ed)?|exit|quit|end|i'?m done|stop reading)$/,
   again: /^(repeat|again|say (it|that) again|read (it|that) again|what|huh|come again|one more time)$/,
   unflag: /^(unflag|it'?s fine|keep it|leave it|clear (the )?flag|that'?s fine|it'?s right|fine)$/,
@@ -12134,6 +12134,9 @@ const CI_SAY = {
   send: /\b(send|send (it|them))\b/,
   older: /\b(older|those too|them too|go through)\b/,
 };
+// "ask Sam" flags it, for anyone in the household by name, whole names only ("ask Samantha" isn't "ask Sam"); s is lowercased
+const ciAsksSomeone = s => members().some(m => m.id !== 'joint' && String(m.name || '').trim()
+  && new RegExp(`(^|[^\\p{L}\\p{M}])ask ${escRe(String(m.name).trim().toLowerCase())}(?![\\p{L}\\p{M}])`, 'u').test(s));
 const CI_STOP = new Set(['the', 'a', 'an', 'it', 'its', 'is', 'was', 'that', 'this', 'for', 'to', 'of', 'under', 'as', 'in', 'put', 'file', 'filed', 'make', 'mark', 'call', 'categorize', 'category', 'please', 'just', 'one', 'into', 'on', 'my', 'our', 'should', 'be', 'go', 'goes', 'should', 'thats', 'like', 'um', 'uh', 'so', 'actually', 'yes', 'yeah', 'no', 'and', 'with']);
 const CI_SYNONYMS = {
   gas: ['fuel', 'gas', 'gasoline'], fuel: ['gas', 'fuel'], food: ['grocery', 'dining', 'food'], restaurant: ['dining', 'restaurant'], restaurants: ['dining', 'restaurant'], eating: ['dining'], takeout: ['dining'],
@@ -12223,7 +12226,7 @@ function ciUnderstand(text, item) {
   switch (item.kind) {
     case 'uncat': case 'flag': {
       const t = ciTx(item);
-      if (CI_SAY.flag.test(s) && !/\bunflag\b/.test(s)) return { act: 'flag' };
+      if ((CI_SAY.flag.test(s) || ciAsksSomeone(s)) && !/\bunflag\b/.test(s)) return { act: 'flag' };
       if (item.kind === 'flag' && CI_SAY.unflag.test(s)) return { act: 'unflag' };
       const always = CI_SAY.always.test(s);
       let rest = s.replace(new RegExp(CI_SAY.always.source, 'g'), ' ');
@@ -12268,7 +12271,7 @@ function ciUnderstand(text, item) {
 }
 
 /* ================= Adding accounts and properties by talking =================
-   In Check-in's answer box (typed or dictated): "add a checking account at Chase ending 4321 with 12,400 for Julissa",
+   In Check-in's answer box (typed or dictated): "add a checking account at Chase ending 4321 with 12,400 for Sam",
    "add a property, our home, worth 650,000, with a mortgage of 310,000 at 6.25 percent". Ọrọ̀ fills in what it heard,
    asks for what's missing one question at a time, shows everything before adding, then asks what to do about
    transactions. Everything is understood on the device from a small set of patterns. */
@@ -12503,7 +12506,7 @@ function tellAnswer(raw) {
     if (/^(none|no|not linked|neither)$/.test(s)) { f.propertyId = null; took = true; }
     else { const props = activeAccounts().filter(a => a.type === 'realestate'), hit = props.find(a => ciTokens(a.name).some(w => ciTokens(raw).includes(w))); if (hit) { f.propertyId = hit.id; took = true; } }
   }
-  // corrections anywhere: "call it Chase Sapphire", "the balance is 13,000", "it's for Julissa", "it's a savings account"
+  // corrections anywhere: "call it Chase Sapphire", "the balance is 13,000", "it's for Sam", "it's a savings account"
   if (!took) {
     const more = tellParse(raw);
     const keys = Object.keys(more).filter(x => !(x === 'type' && f.type && more.type === 'realestate' && f.type !== 'realestate'));
@@ -12692,7 +12695,7 @@ function gapSpeech(item) {
 
 /* ================= Updating accounts by talking =================
    "Chase savings is 12,400", "the home is worth 675k", "Alex's 401k is 312,000 and the Roth is 85k",
-   "rename the Amex to Blue Cash", "change the owner of the brokerage to Julissa", "the mortgage rate is 6.125 percent",
+   "rename the Amex to Blue Cash", "change the owner of the brokerage to Sam", "the mortgage rate is 6.125 percent",
    "Sam's card ends in 1234", "archive the SUV". Ọrọ̀ finds the account by its name (and type, owner, last 4), shows each
    change as old → new, asks which one when two accounts could match, and saves only after "yes". */
 const UPD_VERB = /^(?:(?:can you|could you|please|let'?s|i want to|i need to)\s+)*(update|set|change|make|rename|name|call|archive|close|mark|correct|fix)\b/;
@@ -12724,7 +12727,7 @@ function updByType(seg) {
   return same.length && same.length <= 4 ? same.map(a => ({ a, s: same.length === 1 ? 1.6 : 1.5 })) : [];
 }
 /* A new name, and which account it's for, kept apart so the words of the new name never pick the account
-   ("call it Fidelity #1234–Deejay–Savings" is about the open account, not the savings account).
+   ("call it Schwab #1234–Sam–Savings" is about the open account, not the savings account).
    "rename the Amex to Blue Cash", "rename it Blue Cash", "name this account …", "call it …", "change the name of this
    account to …", "change its name to …", "its name should be …", "the Amex should be called …". */
 const UPD_PRONOUN = /^(?:it|its|this|that|this (?:account|card|one)|that (?:account|card|one)|the (?:account|card)|this account's|its own)$/i;
@@ -12743,7 +12746,7 @@ function updRename(seg) {
   else return null;
   name = name.replace(/[.!?]+$/, '').replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').trim()
     .replace(/\b(?:number|pound|hashtag|hash)\s+(?=\d)/gi, '#')                  // said aloud: "number 1234" → #1234
-    .replace(/\s+(?:dash|hyphen)\s+/gi, '–');                                    // "Deejay dash Savings" → Deejay–Savings
+    .replace(/\s+(?:dash|hyphen)\s+/gi, '–');                                    // "Sam dash Savings" → Sam–Savings
   target = target.trim().replace(/^(?:the|my|our)\s+(?=account$|card$)/i, 'the ');
   return name ? { name, target, pronoun: UPD_PRONOUN.test(target) } : null;
 }
@@ -12963,7 +12966,7 @@ function updCardHtml() {
    A Talk button in the top bar opens a panel beside the page (a sheet on the iPhone), so you can keep looking at a
    transaction or an account while you say what to change. It knows what you're looking at: the transaction or account
    you last opened, transactions you've selected, or the list on screen. It handles transactions ("this one is groceries
-   and make a rule", "the Jewel Osco one on Tuesday is for Julissa", "make a rule: Starbucks, Dunkin and Peet's are
+   and make a rule", "the Jewel Osco one on Tuesday is for Sam", "make a rule: Starbucks, Dunkin and Peet's are
    coffee"), account updates ("Chase ending 1234 is 12,400") and new accounts. Nothing changes until you say yes. */
 const TALK = { open: false, draft: null, heard: '', last: null, speak: null, queue: [], ai: null };   // ai: Claude help (67-claude.js)
 const talkOn = () => voicePrefs().talk !== false;
@@ -13015,8 +13018,8 @@ function closeTalk() {
 function talkExamples(ctx) {
   const ex = [];
   const exp = state.categories.filter(c => c.kind === 'expense' && !c.rental).map(c => c.name), c1 = (exp.find(n => /grocer/i.test(n)) || exp[0] || 'groceries').toLowerCase(), c2 = (exp.find(n => /^shopping$/i.test(n)) || exp.find(n => /^household|^home goods|^shopping/i.test(n) && n.toLowerCase() !== c1) || exp[1] || 'shopping').toLowerCase();
-  if (ctx.t) ex.push(`this one is ${c1}, and make a rule`, `it’s for ${members().find(m => m.id !== 'joint')?.name || 'Julissa'}`, `split it half ${c1}, half ${c2}`, 'flag it', 'note: Costco run for the party');
-  else if (ctx.sel.length) ex.push('these are groceries', `these are for ${members().find(m => m.id !== 'joint')?.name || 'Julissa'}`, 'flag these');
+  if (ctx.t) ex.push(`this one is ${c1}, and make a rule`, `it’s for ${members().find(m => m.id !== 'joint')?.name || 'Sam'}`, `split it half ${c1}, half ${c2}`, 'flag it', 'note: Costco run for the party');
+  else if (ctx.sel.length) ex.push('these are groceries', `these are for ${members().find(m => m.id !== 'joint')?.name || 'Sam'}`, 'flag these');
   else if (ctx.page === 'transactions' || ctx.page === 'checkin' || ctx.page === 'budget') ex.push('the Jewel Osco one on Tuesday is groceries', 'the $84.12 charge should be household, and make a rule', 'make a rule: Starbucks, Dunkin and Peet’s are coffee', 'flag the Best Buy charge');
   if (ctx.a) ex.push('the balance is 12,400', `rename it to ${ctx.a.name.split(' ')[0]} …`, 'it ends in 1234');
   if (!ctx.t && !ctx.sel.length && ['accounts', 'overview', 'property', 'investments', 'planning'].includes(ctx.page)) ex.push('Chase ending 1234 is 12,400', 'the home is worth 675k', 'rename the Amex to Blue Cash', 'the mortgage rate is 6.125 percent');
@@ -13108,7 +13111,7 @@ function talkUnderstand(text, { split = true } = {}) {
     CI.heard = ''; return aiPrefs().auto || go ? 'Asking Claude…' : th ? 'I didn’t catch that. Claude can try, carrying on from before.' : 'I didn’t catch that. Claude can try.';
   }
   CI.heard = q ? 'I can make changes, but answering questions about your spending needs Claude help, which is off. It’s in Settings › Claude help.'
-    : ctx.t ? 'I didn’t catch that. Try “it’s groceries”, “for Julissa”, “flag it” or “make a rule”.'
+    : ctx.t ? 'I didn’t catch that. Try “it’s groceries”, “for Sam”, “flag it” or “make a rule”.'
     : 'I didn’t catch that. Try naming the transaction or account: “the Jewel Osco one is groceries”, “Chase savings is 12,400”.';
   return CI.heard;
 }
@@ -13408,7 +13411,7 @@ function txAnswer(raw) {
     if (pick) return txChooseCat(pick);
   }
   if (/^(yes|yep|yeah|sure|save( it)?|do it|go ahead|correct|that'?s right|confirm|ok(ay)?|sounds good)\b[.!]?$/.test(s) && !d.needCat && !d.choose?.length) return txApply();
-  // more for the same transactions: "and make a rule", "for Julissa", "actually household"
+  // more for the same transactions: "and make a rule", "for Sam", "actually household"
   const targets = d.ids.map(id => state.transactions.find(t => t.id === id)).filter(Boolean);
   if (targets.length) {
     const more = txAction(raw.replace(/^\s*(yes|yeah|yep|sure|ok(ay)?)\b[,.]?\s*/i, ''), targets, d.set.categoryId);

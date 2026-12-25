@@ -61,7 +61,7 @@ safe = lambda s: s.replace("</script", "<\\/script").replace("</SCRIPT", "<\\/SC
 mark = "data:image/svg+xml," + urllib.parse.quote((root / "assets" / "mark.svg").read_text())
 font = lambda m: "data:font/woff2;base64," + base64.b64encode((root / "assets" / "fonts" / f"{m.group(1)}.woff2").read_bytes()).decode()
 css = re.sub(r"__FONT_([a-z0-9-]+)__", font, css).replace("__MARK_SVG__", mark)
-# The cloth, also inlined: Deejay's àdìrẹ panel (a picture) and the kente strip (one drawn repeat)
+# The cloth, also inlined: the àdìrẹ cloth panel (a picture) and the kente strip (one drawn repeat)
 css = css.replace("__KENTE__", "data:image/svg+xml," + urllib.parse.quote((root / "assets" / "kente.svg").read_text()))
 css = css.replace("__CLOTH__", "data:image/webp;base64," + base64.b64encode((root / "assets" / "adire-panel.webp").read_bytes()).decode())
 html = html.replace("__MARK_SVG__", mark)

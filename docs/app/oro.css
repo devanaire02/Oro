@@ -129,7 +129,7 @@ body.simple .detail-only { display: none !important; }
 
 /* ---------- the frame ----------
    What surrounds every page. From 861px wide: a deep green side panel, with the woven kente strip along its top, the menu
-   and Deejay's àdìrẹ cloth below it; beside it the tools row, then the page. Up to 860px (iPhone, and iPad held upright):
+   and the àdìrẹ cloth below it; beside it the tools row, then the page. Up to 860px (iPhone, and iPad held upright):
    a one-line header, and a tab bar at the foot. Classic's own frame is in 99-classic.css. */
 .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); min-height: 100vh; }
 .main-wrap { min-width: 0; position: relative; }

@@ -1,5 +1,5 @@
 /* ================= Adding accounts and properties by talking =================
-   In Check-in's answer box (typed or dictated): "add a checking account at Chase ending 4321 with 12,400 for Julissa",
+   In Check-in's answer box (typed or dictated): "add a checking account at Chase ending 4321 with 12,400 for Sam",
    "add a property, our home, worth 650,000, with a mortgage of 310,000 at 6.25 percent". Ọrọ̀ fills in what it heard,
    asks for what's missing one question at a time, shows everything before adding, then asks what to do about
    transactions. Everything is understood on the device from a small set of patterns. */
@@ -234,7 +234,7 @@ function tellAnswer(raw) {
     if (/^(none|no|not linked|neither)$/.test(s)) { f.propertyId = null; took = true; }
     else { const props = activeAccounts().filter(a => a.type === 'realestate'), hit = props.find(a => ciTokens(a.name).some(w => ciTokens(raw).includes(w))); if (hit) { f.propertyId = hit.id; took = true; } }
   }
-  // corrections anywhere: "call it Chase Sapphire", "the balance is 13,000", "it's for Julissa", "it's a savings account"
+  // corrections anywhere: "call it Chase Sapphire", "the balance is 13,000", "it's for Sam", "it's a savings account"
   if (!took) {
     const more = tellParse(raw);
     const keys = Object.keys(more).filter(x => !(x === 'type' && f.type && more.type === 'realestate' && f.type !== 'realestate'));

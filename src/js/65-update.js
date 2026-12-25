@@ -1,6 +1,6 @@
 /* ================= Updating accounts by talking =================
    "Chase savings is 12,400", "the home is worth 675k", "Alex's 401k is 312,000 and the Roth is 85k",
-   "rename the Amex to Blue Cash", "change the owner of the brokerage to Julissa", "the mortgage rate is 6.125 percent",
+   "rename the Amex to Blue Cash", "change the owner of the brokerage to Sam", "the mortgage rate is 6.125 percent",
    "Sam's card ends in 1234", "archive the SUV". Ọrọ̀ finds the account by its name (and type, owner, last 4), shows each
    change as old → new, asks which one when two accounts could match, and saves only after "yes". */
 const UPD_VERB = /^(?:(?:can you|could you|please|let'?s|i want to|i need to)\s+)*(update|set|change|make|rename|name|call|archive|close|mark|correct|fix)\b/;
@@ -32,7 +32,7 @@ function updByType(seg) {
   return same.length && same.length <= 4 ? same.map(a => ({ a, s: same.length === 1 ? 1.6 : 1.5 })) : [];
 }
 /* A new name, and which account it's for, kept apart so the words of the new name never pick the account
-   ("call it Fidelity #1234–Deejay–Savings" is about the open account, not the savings account).
+   ("call it Schwab #1234–Sam–Savings" is about the open account, not the savings account).
    "rename the Amex to Blue Cash", "rename it Blue Cash", "name this account …", "call it …", "change the name of this
    account to …", "change its name to …", "its name should be …", "the Amex should be called …". */
 const UPD_PRONOUN = /^(?:it|its|this|that|this (?:account|card|one)|that (?:account|card|one)|the (?:account|card)|this account's|its own)$/i;
@@ -51,7 +51,7 @@ function updRename(seg) {
   else return null;
   name = name.replace(/[.!?]+$/, '').replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').trim()
     .replace(/\b(?:number|pound|hashtag|hash)\s+(?=\d)/gi, '#')                  // said aloud: "number 1234" → #1234
-    .replace(/\s+(?:dash|hyphen)\s+/gi, '–');                                    // "Deejay dash Savings" → Deejay–Savings
+    .replace(/\s+(?:dash|hyphen)\s+/gi, '–');                                    // "Sam dash Savings" → Sam–Savings
   target = target.trim().replace(/^(?:the|my|our)\s+(?=account$|card$)/i, 'the ');
   return name ? { name, target, pronoun: UPD_PRONOUN.test(target) } : null;
 }

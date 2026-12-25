@@ -1,6 +1,6 @@
 /* ================= Year by year: past years' money in and out, then the years ahead as layers =================
    The years ahead are the Shares page's three. After June's pay day those start next year, so this year comes first as
-   well (Deejay, Dec 23: "show the rest of this year"). This year blends what came in and went out so far with the rest
+   well (asked for Dec 23: "show the rest of this year"). This year blends what came in and went out so far with the rest
    of the year projected; nothing already received is projected again. Layers, each with a switch:
    scheduled money in (pay), the yearly bonus, share payments from awards held and hoped for, and spending. The bonus and
    share payments belong to the shares' owner, so the whose-money menu leaves them out when it leaves that person out. */

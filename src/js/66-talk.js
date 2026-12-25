@@ -2,7 +2,7 @@
    A Talk button in the top bar opens a panel beside the page (a sheet on the iPhone), so you can keep looking at a
    transaction or an account while you say what to change. It knows what you're looking at: the transaction or account
    you last opened, transactions you've selected, or the list on screen. It handles transactions ("this one is groceries
-   and make a rule", "the Jewel Osco one on Tuesday is for Julissa", "make a rule: Starbucks, Dunkin and Peet's are
+   and make a rule", "the Jewel Osco one on Tuesday is for Sam", "make a rule: Starbucks, Dunkin and Peet's are
    coffee"), account updates ("Chase ending 1234 is 12,400") and new accounts. Nothing changes until you say yes. */
 const TALK = { open: false, draft: null, heard: '', last: null, speak: null, queue: [], ai: null };   // ai: Claude help (67-claude.js)
 const talkOn = () => voicePrefs().talk !== false;
@@ -54,8 +54,8 @@ function closeTalk() {
 function talkExamples(ctx) {
   const ex = [];
   const exp = state.categories.filter(c => c.kind === 'expense' && !c.rental).map(c => c.name), c1 = (exp.find(n => /grocer/i.test(n)) || exp[0] || 'groceries').toLowerCase(), c2 = (exp.find(n => /^shopping$/i.test(n)) || exp.find(n => /^household|^home goods|^shopping/i.test(n) && n.toLowerCase() !== c1) || exp[1] || 'shopping').toLowerCase();
-  if (ctx.t) ex.push(`this one is ${c1}, and make a rule`, `it’s for ${members().find(m => m.id !== 'joint')?.name || 'Julissa'}`, `split it half ${c1}, half ${c2}`, 'flag it', 'note: Costco run for the party');
-  else if (ctx.sel.length) ex.push('these are groceries', `these are for ${members().find(m => m.id !== 'joint')?.name || 'Julissa'}`, 'flag these');
+  if (ctx.t) ex.push(`this one is ${c1}, and make a rule`, `it’s for ${members().find(m => m.id !== 'joint')?.name || 'Sam'}`, `split it half ${c1}, half ${c2}`, 'flag it', 'note: Costco run for the party');
+  else if (ctx.sel.length) ex.push('these are groceries', `these are for ${members().find(m => m.id !== 'joint')?.name || 'Sam'}`, 'flag these');
   else if (ctx.page === 'transactions' || ctx.page === 'checkin' || ctx.page === 'budget') ex.push('the Jewel Osco one on Tuesday is groceries', 'the $84.12 charge should be household, and make a rule', 'make a rule: Starbucks, Dunkin and Peet’s are coffee', 'flag the Best Buy charge');
   if (ctx.a) ex.push('the balance is 12,400', `rename it to ${ctx.a.name.split(' ')[0]} …`, 'it ends in 1234');
   if (!ctx.t && !ctx.sel.length && ['accounts', 'overview', 'property', 'investments', 'planning'].includes(ctx.page)) ex.push('Chase ending 1234 is 12,400', 'the home is worth 675k', 'rename the Amex to Blue Cash', 'the mortgage rate is 6.125 percent');
@@ -147,7 +147,7 @@ function talkUnderstand(text, { split = true } = {}) {
     CI.heard = ''; return aiPrefs().auto || go ? 'Asking Claude…' : th ? 'I didn’t catch that. Claude can try, carrying on from before.' : 'I didn’t catch that. Claude can try.';
   }
   CI.heard = q ? 'I can make changes, but answering questions about your spending needs Claude help, which is off. It’s in Settings › Claude help.'
-    : ctx.t ? 'I didn’t catch that. Try “it’s groceries”, “for Julissa”, “flag it” or “make a rule”.'
+    : ctx.t ? 'I didn’t catch that. Try “it’s groceries”, “for Sam”, “flag it” or “make a rule”.'
     : 'I didn’t catch that. Try naming the transaction or account: “the Jewel Osco one is groceries”, “Chase savings is 12,400”.';
   return CI.heard;
 }
@@ -447,7 +447,7 @@ function txAnswer(raw) {
     if (pick) return txChooseCat(pick);
   }
   if (/^(yes|yep|yeah|sure|save( it)?|do it|go ahead|correct|that'?s right|confirm|ok(ay)?|sounds good)\b[.!]?$/.test(s) && !d.needCat && !d.choose?.length) return txApply();
-  // more for the same transactions: "and make a rule", "for Julissa", "actually household"
+  // more for the same transactions: "and make a rule", "for Sam", "actually household"
   const targets = d.ids.map(id => state.transactions.find(t => t.id === id)).filter(Boolean);
   if (targets.length) {
     const more = txAction(raw.replace(/^\s*(yes|yeah|yep|sure|ok(ay)?)\b[,.]?\s*/i, ''), targets, d.set.categoryId);

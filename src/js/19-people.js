@@ -32,5 +32,5 @@ const lensSingleOut = () => lensActive() && UI.lens !== 'nokids' && !inEstate(UI
 /* A new account's owner: the person the menu is showing, otherwise joint */
 function defaultOwner() { return UI.lens && members().some(m => m.id === UI.lens) ? UI.lens : 'joint'; }
 function lensed(txs) { const s = lensOwners(); return s ? txs.filter(t => s.has(personOf(t))) : txs; }
-/* "Net worth", "Net worth · Without the kids", or "Amara’s accounts" when the menu shows one child or trust */
+/* "Net worth", "Net worth · Without the kids", or "Maya’s accounts" when the menu shows one child or trust */
 function nwLabel() { return !lensActive() ? 'Net worth' : lensSingleOut() ? `${memberName(UI.lens)}’s accounts` : UI.lens === 'nokids' ? 'Net worth' : `Net worth · ${memberName(UI.lens)}`; }

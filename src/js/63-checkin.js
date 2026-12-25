@@ -338,7 +338,7 @@ function ciIntroHtml() {
       <li>“Chase savings is 12,400” · “the home is worth 675k”</li>
       <li>“Alex’s 401k is 312,000 and the Roth is 85k”</li>
       <li>“rename the Amex to Blue Cash” · “Sam’s card ends in 1234”</li>
-      <li>“change the owner of the brokerage to Julissa” · “the mortgage rate is 6.125 percent”</li>
+      <li>“change the owner of the brokerage to Sam” · “the mortgage rate is 6.125 percent”</li>
       <li>“add a savings account at Ally with 40,000” · “archive the old Citi card”</li>
     </ul>
     <div class="ci-actions"><button class="btn" data-ci="tell-start" data-v="account">Add an account</button><button class="btn" data-ci="tell-start" data-v="property">Add a property</button><a class="btn ghost" href="#/accounts?update=1">Type in balances instead</a></div>
@@ -497,8 +497,8 @@ VIEWS.checkin = p => {
   const last = CI.last ? `<p class="ci-last">${esc(CI.last.text)}${canUndoLast(CI.last) ? ' <button class="linklike" data-ci="undo">Undo</button>' : ''}</p>` : '';
   // the answer box sits above the card, so with the phone's keyboard up the card is still in view
   const say = prefs.box ? `<form class="ci-say" data-ci-say autocomplete="off"><input id="ci-say" type="text" enterkeyhint="go" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${isTouch() ? 'Tap here, then the keyboard’s mic' : q.cur || CI.draft ? 'Type an answer' : 'Say “add a savings account at Chase…”'}" aria-label="Answer"${CI.intro && !isTouch() ? ' autofocus' : ''}><button class="btn" type="submit">Go</button></form>` : '';
-  const hint = (say ? `<p class="ci-hint muted small">${CI.draft?.step === 'update' ? 'Say “yes” to save, “cancel” to stop, or add another change: “and the Roth is 85k”.' : CI.draft?.step === 'tx' ? 'Say “yes” to save, or change it: “actually groceries”, “for Julissa”, “and make a rule”. Say “cancel” to stop.' : CI.draft ? 'Answer the question, or change anything: “call it Chase Sapphire”, “the balance is 13,000”, “it’s Julissa’s”. Say “cancel” to stop.'
-    : 'Say “yes”, a category, a person, “flag it”, “skip”, “back” or “always”. For a split: “half groceries, half household”. Add a note with “note:” and what to write. To add an account: “add a checking account at Chase ending 4321 with 12,400 for Julissa”. To update one: “Chase savings is 12,400”, “rename the Amex to Blue Cash”.'}</p>` : '')
+  const hint = (say ? `<p class="ci-hint muted small">${CI.draft?.step === 'update' ? 'Say “yes” to save, “cancel” to stop, or add another change: “and the Roth is 85k”.' : CI.draft?.step === 'tx' ? 'Say “yes” to save, or change it: “actually groceries”, “for Sam”, “and make a rule”. Say “cancel” to stop.' : CI.draft ? 'Answer the question, or change anything: “call it Chase Sapphire”, “the balance is 13,000”, “it’s Sam’s”. Say “cancel” to stop.'
+    : 'Say “yes”, a category, a person, “flag it”, “skip”, “back” or “always”. For a split: “half groceries, half household”. Add a note with “note:” and what to write. To add an account: “add a checking account at Chase ending 4321 with 12,400 for Sam”. To update one: “Chase savings is 12,400”, “rename the Amex to Blue Cash”.'}</p>` : '')
     + (CI.draft ? '' : '<div class="ci-add-row"><button class="btn ghost" data-ci="tell-start" data-v="account">Add an account</button><button class="btn ghost" data-ci="tell-start" data-v="property">Add a property</button></div>');
   let card = CI.draft ? tellCardHtml() : CI.intro ? ciIntroHtml() : q.cur ? ciCardHtml(q.cur, q) : '';
   if (!q.cur && !CI.draft && !CI.intro) {
@@ -792,7 +792,7 @@ const CI_SAY = {
   skip: /^(skip|next|later|not now|pass|move on|skip (it|this|this one))$/,
   back: /^(back|go back|previous|last one|the last one)$/,
   undo: /^undo( that)?$/,
-  flag: /\b(flag|flagged|not sure|don'?t know|no idea|come back|unsure|ask (her|him|julissa|later))\b/,
+  flag: /\b(flag|flagged|not sure|don'?t know|no idea|come back|unsure|ask (her|him|them|later))\b/,
   stop: /^(stop|done|that'?s (it|all)|finish(ed)?|exit|quit|end|i'?m done|stop reading)$/,
   again: /^(repeat|again|say (it|that) again|read (it|that) again|what|huh|come again|one more time)$/,
   unflag: /^(unflag|it'?s fine|keep it|leave it|clear (the )?flag|that'?s fine|it'?s right|fine)$/,
@@ -804,6 +804,9 @@ const CI_SAY = {
   send: /\b(send|send (it|them))\b/,
   older: /\b(older|those too|them too|go through)\b/,
 };
+// "ask Sam" flags it, for anyone in the household by name, whole names only ("ask Samantha" isn't "ask Sam"); s is lowercased
+const ciAsksSomeone = s => members().some(m => m.id !== 'joint' && String(m.name || '').trim()
+  && new RegExp(`(^|[^\\p{L}\\p{M}])ask ${escRe(String(m.name).trim().toLowerCase())}(?![\\p{L}\\p{M}])`, 'u').test(s));
 const CI_STOP = new Set(['the', 'a', 'an', 'it', 'its', 'is', 'was', 'that', 'this', 'for', 'to', 'of', 'under', 'as', 'in', 'put', 'file', 'filed', 'make', 'mark', 'call', 'categorize', 'category', 'please', 'just', 'one', 'into', 'on', 'my', 'our', 'should', 'be', 'go', 'goes', 'should', 'thats', 'like', 'um', 'uh', 'so', 'actually', 'yes', 'yeah', 'no', 'and', 'with']);
 const CI_SYNONYMS = {
   gas: ['fuel', 'gas', 'gasoline'], fuel: ['gas', 'fuel'], food: ['grocery', 'dining', 'food'], restaurant: ['dining', 'restaurant'], restaurants: ['dining', 'restaurant'], eating: ['dining'], takeout: ['dining'],
@@ -893,7 +896,7 @@ function ciUnderstand(text, item) {
   switch (item.kind) {
     case 'uncat': case 'flag': {
       const t = ciTx(item);
-      if (CI_SAY.flag.test(s) && !/\bunflag\b/.test(s)) return { act: 'flag' };
+      if ((CI_SAY.flag.test(s) || ciAsksSomeone(s)) && !/\bunflag\b/.test(s)) return { act: 'flag' };
       if (item.kind === 'flag' && CI_SAY.unflag.test(s)) return { act: 'unflag' };
       const always = CI_SAY.always.test(s);
       let rest = s.replace(new RegExp(CI_SAY.always.source, 'g'), ' ');

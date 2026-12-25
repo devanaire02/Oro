@@ -218,7 +218,7 @@ function investableAllocation(includePrivate = true, accts) {
 /* ---------- recurring + forecast ---------- */
 /* The next date for something that repeats. A day a shorter month doesn't have falls on that month's last day and goes
    back to its own day afterwards (the 31st: Jan 31, Feb 28, Mar 31), so `day` is the day of the month it started on. */
-/* Twice a month is the 15th and the last day of the month (Deejay's choice, Nov 12, 2026) whenever the schedule sits on
+/* Twice a month is the 15th and the last day of the month (chosen Nov 12, 2026) whenever the schedule sits on
    the 15th, on the 30th or 31st, or on a month's last day. Any other day pairs with the day 15 later: the 1st and 16th,
    the 5th and 20th. semiDay gives the day such a schedule is counted from (15 = the 15th and the last day). */
 const semiDay = iso => { const d = +iso.slice(8); return d === 15 || d >= 30 || iso === monthEnd(iso.slice(0, 7)) ? 15 : d; };
