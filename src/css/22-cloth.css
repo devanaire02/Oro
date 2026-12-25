@@ -3,11 +3,10 @@
    date, the foot of a page. (Along the top of the side menu it's in 20-frame.css.) --kh is how tall it is. Classic has none. */
 @media screen {
   :root:not([data-look="classic"]) {
-    .hero, .modal-head, .ci-card::before, .empty:not(.cal-cell)::before, .lock-card::before, .welcome::after, .colophon::before, .chart-tip::before, .md-woven, .md-decided::before {
+    .hero, .modal-head, .ci-card::before, .empty:not(.cal-cell)::before, .lock-card::before, .welcome::after, .colophon::before, .md-woven, .md-decided::before {
       background: var(--kente-light) 0 0 / 100% var(--kh) no-repeat, var(--kente-weft) 0 0 / 100% var(--kh) no-repeat, var(--kente-tile) 0 0 / auto var(--kh) repeat-x;
     }
     .hero { --kh: 9px; background-color: var(--hero-bg); padding-top: 31px; }
-    .chart-tip::before { --kh: 5px; content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; }
     .modal-head { --kh: 5px; padding-top: 20px; border-radius: var(--radius) var(--radius) 0 0; }
     .ci-card, .empty:not(.cal-cell), .lock-card { position: relative; overflow: hidden; }
     .ci-card::before, .empty:not(.cal-cell)::before, .lock-card::before, .welcome::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--kh); }

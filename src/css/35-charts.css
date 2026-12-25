@@ -61,7 +61,7 @@
 @classic .sk-value { font: 11.5px var(--sans); fill: var(--muted); }
 @oro .sk-value { font: 12.5px var(--sans); fill: var(--muted); }
 @classic .chart-tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--sheet); font-size: 12.5px; line-height: 1.45; padding: 8px 11px; border-radius: 10px; white-space: nowrap; z-index: 5; box-shadow: 0 10px 28px rgba(0, 0, 0, .22); }
-@oro .chart-tip { --tip-ink: #15211B; position: absolute; pointer-events: none; background: #FFFEFA; color: var(--tip-ink); font-size: var(--fs-small); line-height: 1.5; padding: 14px 14px 10px; border-radius: 10px; white-space: nowrap; z-index: 5; box-shadow: 0 14px 30px rgba(10, 30, 22, .26), 0 0 0 1px rgba(21, 33, 27, .07); overflow: hidden; }
+@oro .chart-tip { --tip-ink: #15211B; position: absolute; pointer-events: none; background: #FFFEFA; color: var(--tip-ink); font-size: var(--fs-small); line-height: 1.5; padding: 10px 14px; border-radius: 10px; white-space: nowrap; z-index: 5; box-shadow: 0 14px 30px rgba(10, 30, 22, .26), 0 0 0 1px rgba(21, 33, 27, .07); overflow: hidden; }
 @classic .chart-tip .pos { color: color-mix(in srgb, var(--pos) 55%, var(--sheet)); }
 @oro .chart-tip .pos { color: #007A49; }
 @classic .chart-tip .neg { color: color-mix(in srgb, var(--neg) 45%, var(--sheet)); }
