@@ -6034,7 +6034,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const ORO_BUILD = 'f4d5284';
+const ORO_BUILD = 'fa8a684';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -8675,7 +8675,7 @@ function loanModal(id) {
     for (const r of proj.rows) {
       const y = r.m.slice(0, 4); let g = years[years.length - 1];
       if (!g || g.y !== y) years.push(g = { y, n: 0, interest: 0, principal: 0, balance: 0 });
-      g.n++; g.interest += r.interest; g.principal += r.principal; g.balance = r.balance;
+      g.n++; g.interest = round2(g.interest + r.interest); g.principal = round2(g.principal + r.principal); g.balance = r.balance;   // to the cent, so a year ending in exactly 50 cents rounds up
     }
     const pts = proj.rows.filter((r, i) => i === proj.rows.length - 1 || r.m.endsWith('-12')).map(r => ({ x: r.m, y: r.balance }));
     pts.unshift({ x: addMonths(startM, -1), y: L.balance });

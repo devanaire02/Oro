@@ -41,7 +41,7 @@ function loanModal(id) {
     for (const r of proj.rows) {
       const y = r.m.slice(0, 4); let g = years[years.length - 1];
       if (!g || g.y !== y) years.push(g = { y, n: 0, interest: 0, principal: 0, balance: 0 });
-      g.n++; g.interest += r.interest; g.principal += r.principal; g.balance = r.balance;
+      g.n++; g.interest = round2(g.interest + r.interest); g.principal = round2(g.principal + r.principal); g.balance = r.balance;   // to the cent, so a year ending in exactly 50 cents rounds up
     }
     const pts = proj.rows.filter((r, i) => i === proj.rows.length - 1 || r.m.endsWith('-12')).map(r => ({ x: r.m, y: r.balance }));
     pts.unshift({ x: addMonths(startM, -1), y: L.balance });
