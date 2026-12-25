@@ -61,7 +61,6 @@
     .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .brand-tag { font: italic 13px/1.3 var(--serif); color: var(--muted); margin: -2px 0 12px 31px; letter-spacing: .01em; }
     .side .brand + .brand-tag { margin-top: -20px; text-wrap: initial; }
-    .present-top .brand { font-size: 22px; }
     @media (hover: none) { .nav a:hover { background: none; } }
     @media (min-width: 861px) and (max-width: 1180px) {
       .app { grid-template-columns: 196px 1fr; }

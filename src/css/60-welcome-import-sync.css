@@ -6,8 +6,6 @@
 .colophon .wordmark { color: var(--ink); font-size: 16px; }
 .colophon em, .about-line em { font-family: var(--serif); }
 .about-line .wordmark { color: var(--ink); }
-.slide-sign { margin-top: 28px; color: var(--muted); font: italic 15px var(--serif); }
-.slide-sign .wordmark { font-style: normal; color: var(--ink); }
 
 .rule-preview { border-top: 1px solid var(--rule); padding-top: 10px; display: grid; gap: 6px; }
 .rule-preview p { margin: 0; }

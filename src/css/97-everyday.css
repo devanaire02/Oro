@@ -16,12 +16,13 @@
 .tx-totals .moved { margin-left: auto; }
 .tx-totals .moved dt, .tx-totals .moved dd { text-align: right; } .tx-totals .moved dd { font: 500 15px/1.7 var(--sans); color: var(--muted); }
 @container main (max-width: 700px) {
-  .tx-totals { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 6px 10px; padding: 10px 14px; }
+  .filters:has(+ .tx-totals) { margin-bottom: 10px; }
+  .tx-totals { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 4px 10px; margin-bottom: 10px; padding: 8px 14px; }   /* close together, so the first payment shows before you scroll */
   .tx-totals dd { font-size: clamp(12.5px, calc((100cqi - 20px) / 3 / var(--n) * 1.72), 21px); }
-  .tx-totals .moved { grid-column: 1 / -1; margin: 0; display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--rule); padding-top: 5px; } .tx-totals .moved dd { font-size: 13px; }
+  .tx-totals .moved { grid-column: 1 / -1; margin: 0; display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--rule); padding-top: 3px; } .tx-totals .moved dd { font-size: 13px; }
 }
-@media (max-width: 640px) { .filters .field.inline { min-width: 0; } .filters .field.inline select { width: 100%; min-width: 0; } }
-@media (max-width: 360px) { #main .filters .field.inline select { padding-inline: 8px 0; letter-spacing: -.02em; } }
+@media (max-width: 640px) { .filters .field.inline { min-width: 0; } #main .filters .field.inline select { width: 100%; min-width: 0; padding-inline: 10px 4px; } }
+@media (max-width: 360px) { .filters .field.inline { flex-basis: 100%; } }   /* the smallest iPhone: one to a row, or “September 2026” is cut short */
 .budget-table tbody td, .budget-table tbody th { vertical-align: baseline; }
 @media (min-width: 641px) { .tx-table tbody td { vertical-align: baseline; } }
 
@@ -68,4 +69,7 @@
   .simple-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .simple-cards .s-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding-block: 12px; }
   .simple-cards .s-value { grid-column: 2; grid-row: 1 / 3; }
+}
+@oro {
+  @container main (max-width: 700px) { .scroll-table:has(> .tx-table) { padding-top: 2px; } }
 }

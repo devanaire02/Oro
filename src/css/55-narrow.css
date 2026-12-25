@@ -5,7 +5,6 @@
 @media (max-width: 1100px) {
   .cols { grid-template-columns: 1fr; gap: 0; }
   .help-grid { grid-template-columns: 1fr; }
-  .slide-split { grid-template-columns: 1fr; gap: 28px; }
 }
 @media (max-width: 860px) {
   .kpis, .form-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }

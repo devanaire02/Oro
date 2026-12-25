@@ -3,7 +3,7 @@
    date, the foot of a page. (Across the top of every page it's in 20-frame.css.) --kh is how tall it is. Classic has none. */
 @media screen {
   :root:not([data-look="classic"]) {
-    .hero, .modal-head, .ci-card::before, .empty:not(.cal-cell)::before, .lock-card::before, .welcome::after, .colophon::before, .md-band, .chart-tip::before, .present .present-prog button.done {
+    .hero, .modal-head, .ci-card::before, .empty:not(.cal-cell)::before, .lock-card::before, .welcome::after, .colophon::before, .chart-tip::before, .md-woven, .md-decided::before {
       background: var(--kente-light) 0 0 / 100% var(--kh) no-repeat, var(--kente-weft) 0 0 / 100% var(--kh) no-repeat, var(--kente-tile) 0 0 / auto var(--kh) repeat-x;
     }
     .hero { --kh: 9px; background-color: var(--hero-bg); padding-top: 31px; }
@@ -17,8 +17,6 @@
     .empty::before, .lock-card::before, .welcome::after { --kh: 9px; }
     .lock-card { padding-top: 38px; }
     .colophon::before { --kh: 10px; content: ""; display: block; width: 140px; height: 10px; margin: 0 auto 16px; border-radius: 2px; }
-    .md-band { --kh: 14px; }
-    .present .present-prog button.done { --kh: 8px; opacity: 1; }
     @media (max-width: 640px) {
       .hero { --kh: 7px; padding-top: 28px; }
       .modal-head { border-radius: 16px 16px 0 0; }

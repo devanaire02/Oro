@@ -2378,12 +2378,14 @@ function taxSavedByPretax(year) {
 }
 
 /* Paychecks that came into your accounts that year (Money in, in categories named for pay). */
+const isPayCategory = c => !!c && c.kind === 'income' && !c.rental && /pay|salary|wage|bonus/i.test(c.name);
 function paychecksIn(year) {
-  const isPay = c => c && c.kind === 'income' && !c.rental && /pay|salary|wage|bonus/i.test(c.name);
   let total = 0;
-  for (const t of txInRange(`${year}-01-01`, `${year}-12-31`)) for (const l of txLines(t)) if (l.amount > 0 && isPay(catById(l.categoryId))) total += l.amount;
+  for (const t of txInRange(`${year}-01-01`, `${year}-12-31`)) for (const l of txLines(t)) if (l.amount > 0 && isPayCategory(catById(l.categoryId))) total += l.amount;
   return round2(total);
 }
+/* The days in a month that pay came in */
+const paydaysIn = mk => new Set(txInMonth(mk).filter(t => txLines(t).some(l => l.amount > 0 && isPayCategory(catById(l.categoryId)))).map(t => t.date)).size;
 
 /* ================= Pay stubs: from pay before tax to the paycheck, the year so far, and What if… =================
    A pay stub is kept as numbers and row labels only (state.paystubs): whose it is, the employer, the pay date and
@@ -6070,7 +6072,7 @@ function acctOptions(sel, filter, emptyLabel) {
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
 const amt = (n, opts) => `<span class="num ${signClass(n)}">${money(n, opts)}</span>`;
-const ORO_BUILD = '60c22d7';
+const ORO_BUILD = 'ac3d9fa';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -9371,10 +9373,80 @@ function ruleModal(id, preset = {}) {
   if (r) $('#del').onclick = () => { state.rules = state.rules.filter(x => x.id !== r.id); closeModal(); commit(); };
 }
 
+/* ================= Money date's drawings: the cloth behind it, and the month's seal =================
+   Both are drawn here from a few numbers, so nothing is fetched. The cloth is an àdìrẹ field: eight of the cloth's own
+   shapes on a grid, gold knots where the lines cross, sparks that run along the lines, and about once a second one shape
+   that traces itself in gold. The seal is different every month, because the month's own figures draw it. */
+const artN = v => Math.round(v * 10) / 10;
+const artRing = (x, y, r) => `M${x - r},${y}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0`;
+const artTimes = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
+/* The eight shapes, each on a 100 by 100 square */
+const MD_SHAPES = (() => {
+  const leaf = deg => {
+    const a = deg * Math.PI / 180, turn = ([x, y]) => `${artN(50 + (x - 50) * Math.cos(a) - (y - 78) * Math.sin(a))} ${artN(78 + (x - 50) * Math.sin(a) + (y - 78) * Math.cos(a))}`;
+    const p = [[50, 70], [34, 56], [34, 30], [50, 14], [66, 30], [66, 56], [50, 70], [50, 20], [50, 90]].map(turn);
+    return `M${p[0]}C${p[1]} ${p[2]} ${p[3]}C${p[4]} ${p[5]} ${p[6]}ZM${p[6]}L${p[7]}M${p[6]}L${p[8]}`;
+  };
+  return {
+    rings: [34, 24, 14, 4].map(r => artRing(50, 50, r)).join(''),
+    leaves: leaf(-32) + leaf(32),
+    comb: artTimes(7, k => { const x = 26 + k * 8; return `M${x} 30L${x} 70${artRing(x, 21, 2)}${artRing(x, 79, 2)}`; }).join(''),
+    diamonds: [34, 25, 16, 7].map(d => `M50 ${50 - d}L${50 + d} 50L50 ${50 + d}L${50 - d} 50Z`).join(''),
+    spiral: artTimes(141, k => { const t = k / 140 * Math.PI * 6, r = 2 + t * 1.75; return `${k ? 'L' : 'M'}${artN(50 + r * Math.cos(t))},${artN(50 + r * Math.sin(t))}`; }).join(''),
+    cowrie: `M50 14C76 28 76 72 50 86C24 72 24 28 50 14ZM50 24C56 40 56 60 50 76C44 60 44 40 50 24Z${artTimes(7, k => { const y = 32 + k * 6; return `M46 ${y}L42 ${y}M54 ${y}L58 ${y}`; }).join('')}M16 40L8 36M14 50L6 50M16 60L8 64M84 40L92 36M86 50L94 50M84 60L92 64`,
+    chevrons: `${[36, 50, 64, 78].map(y => `M30 ${y}L50 ${y - 14}L70 ${y}`).join('')}${artRing(50, 14, 2.5)}${artRing(50, 88, 2.5)}`,
+    stool: 'M20 26C20 18 80 18 80 26C80 34 20 34 20 26ZM28 32C38 42 38 62 26 72M72 32C62 42 62 62 74 72M22 72L78 72L78 80L22 80ZM44 36L44 70M56 36L56 70',
+  };
+})();
+/* The field, 1440 by 900 on a 180 grid. The first layer (lines and knots) is on every page; the moving ones are on the
+   first page only (98-money-date.css). The same "random" numbers each time, so the cloth is always the same cloth. */
+function mdField() {
+  const W = 1440, H = 900, G = 180, names = Object.keys(MD_SHAPES); let seed = 7;
+  const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280, at = (dur, delay) => `style="animation-duration:${artN(dur)}s;animation-delay:${artN(delay)}s"`;
+  const xs = artTimes(W / G + 1, i => i * G), ys = artTimes(H / G + 1, i => i * G);
+  const cells = ys.slice(0, -1).flatMap((y, r) => xs.slice(0, -1).map((x, c) => ({ col: c, use: `href="#md-${names[(r * 3 + c) % names.length]}" transform="translate(${x + 20} ${y + 20}) scale(1.4)"` })));
+  const knots = xs.flatMap(x => ys.map(y => `<circle cx="${x}" cy="${y}" r="2.2" ${at(4 + rnd() * 4, -rnd() * 8)}/>`)).join('');
+  const spark = (line, kind, dur, delay, back) => ['glow', 'core'].map(c => `<line ${line} pathLength="1" class="md-spark ${kind} ${c}${back ? ' back' : ''}" ${at(dur, delay)}/>`).join('');
+  const sparks = xs.slice(1, -1).map(x => spark(`x1="${x}" y1="0" x2="${x}" y2="${H}"`, 'down', 4.5 + rnd() * 3.5, -rnd() * 8)).join('')
+    + ys.slice(1, -1).map(y => spark(`x1="0" y1="${y}" x2="${W}" y2="${y}"`, 'over', 7 + rnd() * 4, -rnd() * 10, rnd() > 0.5)).join('');
+  const pool = cells.filter(c => c.col >= 2);   // the shapes clear of the words on a wide screen
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const traced = pool.slice(0, 16).map((c, i) => ['glow', 'core'].map(k => `<use ${c.use} class="md-trace ${k}" style="animation-delay:${artN(0.6 + i)}s"/>`).join('')).join('');
+  const svg = (cls, inner) => `<svg class="${cls}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">${inner}</svg>`;
+  return `<div class="md-field" aria-hidden="true">
+    ${svg('md-lines', `<defs>${names.map(k => `<path id="md-${k}" d="${MD_SHAPES[k]}" pathLength="1"/>`).join('')}<g id="md-cloth"><path d="${xs.map(x => `M${x} 0L${x} ${H}`).join('')}${ys.map(y => `M0 ${y}L${W} ${y}`).join('')}"/>${cells.map(c => `<use ${c.use}/>`).join('')}</g></defs><use href="#md-cloth"/>${knots}`)}
+    ${svg('md-shimmer', '<use href="#md-cloth"/>')}
+    ${svg('md-sparks', traced + sparks)}</div>`;
+}
+/* What draws a month's seal: its number (the ring of small circles), the share kept (how wide the petals open) and its
+   paydays (how finely the border is cut). */
+const sealFigures = mk => { const K = keptWithPayroll(mk, { lens: false }); return { m: +mk.slice(5), kept: isFinite(K.rate) ? clamp(K.rate * 100, 0, 60) : 0, paydays: paydaysIn(mk) }; };
+/* One petalled line around the middle (c, c): k petals, swinging amp either side of R, turned by rot */
+const sealRose = (c, R, amp, k, rot, steps) => `${artTimes(steps + 1, j => { const t = j / steps * Math.PI * 2, r = R + amp * Math.sin(k * t); return `${j ? 'L' : 'M'}${artN(c + r * Math.cos(t + rot))} ${artN(c + r * Math.sin(t + rot))}`; }).join('')}Z`;
+function sealArt(mk) {
+  const F = sealFigures(mk), C = 150, on = (r, a) => `${artN(C + r * Math.cos(a))} ${artN(C + r * Math.sin(a))}`, cuts = 54 + F.paydays * 18, gold = 'fill="none" stroke="var(--seal)"';
+  const border = artTimes(cuts, i => { const a = i / cuts * Math.PI * 2, o = i % 2 ? 4 : 0; return `M${on(133 + o / 2, a)}L${on(145 - o / 2, a + 0.05)}`; }).join('');
+  const months = artTimes(F.m, i => { const [x, y] = on(92, i / F.m * Math.PI * 2 - Math.PI / 2).split(' '); return `<circle cx="${x}" cy="${y}" r="7.5" ${gold} stroke-width="1.2"/><circle cx="${x}" cy="${y}" r="2.6" fill="var(--seal)"/>`; }).join('');
+  const petals = artTimes(7, i => `<path d="${sealRose(C, 50, 5 + F.kept * 0.55, F.m, i * Math.PI / (F.m * 3.5), 420)}" ${gold} stroke-width=".6" opacity=".9"/>`).join('');
+  return `<svg class="seal" viewBox="0 0 300 300" role="img" aria-label="${monthLabel(mk)}’s seal, drawn from the month’s own figures">
+    <circle cx="150" cy="150" r="150" fill="var(--seal-ground)"/><circle cx="150" cy="150" r="147" ${gold} stroke-width="2"/><circle cx="150" cy="150" r="131" ${gold} stroke-width="1.2"/>
+    <path d="${border}" ${gold} stroke-width="1"/>
+    <path id="seal-words" d="${artRing(150, 150, 119)}" fill="none"/><text class="seal-text"><textPath href="#seal-words" startOffset="2%">${monthLabel(mk)}, reviewed together</textPath></text>
+    <circle cx="150" cy="150" r="108" ${gold} stroke-width=".8"/>${months}<circle cx="150" cy="150" r="76" ${gold} stroke-width=".8" stroke-dasharray="1.5 3"/>${petals}
+    <path d="M150 142.5L157.5 150L150 157.5L142.5 150Z" fill="var(--seal)"/><path d="M150 135L165 150L150 165L135 150ZM150 127.5L172.5 150L150 172.5L127.5 150Z" ${gold} stroke-width="1.3"/></svg>`;
+}
+/* The small seals of a year, one for each month: drawn once it has been reviewed, an empty ring until then */
+function sealRow(months) {
+  const done = months.filter(m => state.reviews[m]?.completedAt);
+  const mini = m => { const M = MONTHS[+m.slice(5) - 1], ok = done.includes(m), F = ok && sealFigures(m); return `<svg viewBox="0 0 34 34" class="${ok ? 'on' : ''}" role="img" aria-label="${M}, ${ok ? 'reviewed' : 'not reviewed'}"><title>${M}, ${ok ? 'reviewed' : 'not reviewed'}</title><circle cx="17" cy="17" r="15"/>${ok ? `<path d="${sealRose(17, 8, 0.8 + F.kept * 0.07, F.m, 0, 96)}"/><path class="mid" d="M17 13.5L20.5 17L17 20.5L13.5 17Z"/>` : ''}</svg>`; };
+  return `<div class="md-seals"><p>${done.length ? `Reviewed together: ${done.length} of ${months.length} months` : 'No months reviewed together yet'}</p><div>${months.map(mini).join('')}</div></div>`;
+}
+
 /* ================= Money date: the month, one page at a time, for the two of you =================
-   It has an evening look of its own (deep forest, with the àdìrẹ field), a strip of cloth that is woven as you go, the few
-   things that matter up front, and every chart and figure opens into what's behind it without leaving the date. */
-const MD = { i: 0, mk: null, slides: [], dir: 1, lens: '' };
+   It has an evening look of its own (deep forest, with the àdìrẹ field drawn in 59-money-date-art.js), a strip of kente
+   across the top that is woven as you go, the few things that matter up front, and every chart and figure opens into
+   what's behind it without leaving the date. A month ends with its seal; the year shows its twelve. */
+const MD = { i: 0, mk: null, slides: [], dir: 1, lens: '', pick: null, pressed: null };   // pick: the month being read in Our year; pressed: the month whose seal was pressed just now
 /* A Yoruba proverb for the first page: it is with the hands gathered together that we beat the chest. */
 const MD_PROVERB = ['Àgbájọ ọwọ́ la fi ń sọ̀yà.', 'We are strongest with our hands together.'];
 function startMoneyDate(mk) {
@@ -9391,11 +9463,11 @@ function startYearDate(year) {
   mdOpen(() => buildYearSlides(MD.year));
 }
 function mdOpen(build) {
-  MD.i = 0; MD.dir = 1;
+  MD.i = 0; MD.dir = 1; MD.pick = null; MD.pressed = null;
   if (!$('#present')) { MD.lens = UI.lens; UI.lens = ''; }   // a Money date is about the whole household
   MD.slides = build();
   let el = $('#present');
-  if (!el) { el = document.createElement('div'); el.id = 'present'; el.className = 'present'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Money date'); document.body.appendChild(el); }
+  if (!el) { el = document.createElement('div'); el.id = 'present'; el.className = 'present'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Money date'); el.innerHTML = `${mdField()}<div class="md-strip"><i class="md-woven"></i><div class="present-prog" role="group" aria-label="Pages"></div></div>`; document.body.appendChild(el); }
   document.body.classList.add('presenting');
   paintSlide();
 }
@@ -9421,13 +9493,16 @@ function paintSlide() {
   for (const k in ChartSpecs) delete ChartSpecs[k];
   const n = MD.slides.length, s = MD.slides[MD.i], last = MD.i === n - 1;
   el.dataset.kind = s.kind || '';
-  el.innerHTML = `
-    <header class="present-top"><span class="brand" title="Ọrọ̀ is Yoruba for wealth">${BRAND_MARK}</span><span class="present-title">${MD.year ? `Our year · ${MD.year}` : `Money date · ${monthLabel(MD.mk)}`}</span>
-      <div class="present-prog" role="group" aria-label="Pages">${MD.slides.map((x, k) => `<button type="button" class="${k === MD.i ? 'on' : k < MD.i ? 'done' : ''}" data-md="go:${k}" aria-label="Page ${k + 1}: ${esc(x.title)}"${k === MD.i ? ' aria-current="step"' : ''}></button>`).join('')}</div>
+  // the cloth and the strip stay put from page to page, so they carry on moving; only the page itself is new
+  el.querySelectorAll('.present-top, .slide, .present-nav').forEach(x => x.remove());
+  $('.md-woven', el).style.width = `${(MD.i + 1) / n * 100}%`;
+  $('.present-prog', el).innerHTML = MD.slides.map((x, k) => `<button type="button" class="${k === MD.i ? 'on' : k < MD.i ? 'done' : ''}" data-md="go:${k}" title="${esc(x.title)}" aria-label="Page ${k + 1}: ${esc(x.title)}"${k === MD.i ? ' aria-current="step"' : ''}></button>`).join('');
+  el.insertAdjacentHTML('beforeend', `
+    <header class="present-top"><span class="brand" title="Ọrọ̀ is Yoruba for wealth">${BRAND_MARK}</span><span class="present-title"><i>${MD.year ? 'Our year' : 'Money date'} · </i>${MD.year || monthLabel(MD.mk)}</span>
       ${document.fullscreenEnabled && !isTouch() ? '<button class="icon-btn present-full" data-md="full" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>' : ''}
-      <button class="icon-btn" data-md="close" aria-label="Exit Money date">×</button></header>
+      <button class="linklike present-leave" data-md="close">Leave<span> ${MD.year ? 'Our year' : 'Money date'}</span></button></header>
     <section class="slide ${MD.dir < 0 ? 'back' : MD.dir > 0 ? 'fwd' : 'still'}" aria-live="polite"><div class="slide-in">${s.html()}</div></section>
-    <footer class="present-nav"><button class="btn ghost" data-md="prev" ${MD.i ? '' : 'disabled'}>Back</button><span class="muted">${MD.i + 1} of ${n} · ${esc(s.title)}</span><button class="btn primary" data-md="next">${last ? 'Finish' : MD.i === 0 ? 'Begin' : 'Next'}</button></footer>`;
+    <footer class="present-nav"><button class="btn ghost" data-md="prev" ${MD.i ? '' : 'disabled'}>Back</button><span class="muted">${MD.i + 1} of ${n}<i> · ${esc(s.title)}</i></span><button class="btn primary" data-md="next">${last ? 'Finish' : 'Next'}</button></footer>`);
   if (MD.dir) CHART.page = null;   // a new page's charts draw themselves in
   drawCharts(el);
 }
@@ -9439,8 +9514,32 @@ function mdRefresh() {
   paintSlide();
   if (y) el.querySelector('.slide').scrollTop = y;
 }
+/* ---------- pieces the month and the year share ---------- */
+const mdSm = n => money(n, { cents: false });
+const mdAdults = () => people().filter(m => roleOf(m.id) === 'adult').map(m => m.name);
+/* The first page: the day, the name of the month or year, the proverb, and one button to begin */
+function mdCover({ title, about, start, foot }) {
+  const day = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }), names = mdAdults(), who = names.length === 2 ? `${names[0]} and ${names[1]}` : names.length === 1 ? names[0] : '';
+  return `<div class="md-cover">
+      <p class="md-when">${day}.${people().length > 1 ? ' Everyone at the table.' : ''}</p>
+      <h1 class="md-month">${title}</h1>
+      <p class="md-proverb"><span lang="yo">${MD_PROVERB[0]}</span> ${MD_PROVERB[1]}</p>
+      <p class="slide-lede">${who ? `${esc(who)}: ` : ''}${about}</p>
+      <div class="actions"><button class="btn primary md-start" data-md="next">${start}</button></div>${foot}</div>`;
+}
+/* One bar in parts, each named underneath: [{ w, color, label }] */
+const mdSplit = parts => `<div class="md-split"><div class="md-split-bar" aria-hidden="true">${parts.map(p => `<i style="flex:${Math.max(p.w, 0.5)} 1 0;background:${p.color}"></i>`).join('')}</div><ul>${parts.map(p => `<li><i style="background:${p.color}"></i>${p.label}</li>`).join('')}</ul></div>`;
+/* Of every dollar that came in: how many cents went out and how many were kept */
+function mdDollar(K) {
+  if (!isFinite(K.rate)) return '';
+  const kept = Math.round(K.rate * 100), all = K.savedThroughPay > 0 ? 'Of every dollar, counting what was saved through pay' : 'Of every dollar that came in';
+  const parts = kept >= 0 ? [{ w: 100 - kept, color: 'var(--md-out)', label: `<b class="num">${100 - kept}¢</b> went out` }, { w: kept, color: 'var(--md-kept)', label: `<b class="num">${kept}¢</b> kept` }]
+    : [{ w: 100, color: 'var(--md-out)', label: 'The whole dollar went out' }, { w: -kept, color: 'var(--neg)', label: `and <b class="num">${money(-kept / 100)}</b> more` }];
+  return `<div class="md-dollar"><p>${all}</p>${mdSplit(parts)}</div>`;
+}
+const mdFig = (label, value, tone, drill = '', cls = '') => (drill ? `<button class="md-fig ${tone}" data-drill="${drill}">` : `<div class="md-fig still ${tone}">`) + `<span>${label}</span><strong class="num ${cls}">${value}</strong>` + (drill ? '</button>' : '</div>');
 function buildSlides(mk) {
-  const prev = addMonths(mk, -1), cur = mk === thisMonth(), sm = n => money(n, { cents: false });
+  const prev = addMonths(mk, -1), cur = mk === thisMonth(), sm = mdSm;
   const txs = txInMonth(mk), f = flowSummary(txs);
   const K = keptWithPayroll(mk, { lens: false }), pay = K.savedThroughPay > 0;   // what was saved through pay counts as kept
   const avg = [1, 2, 3].map(i => flowSummary(txInMonth(addMonths(mk, -i))));
@@ -9454,32 +9553,16 @@ function buildSlides(mk) {
   const wins = exp.filter(x => x.v.available > 0.005).sort((a, b) => b.v.available - a.v.available).slice(0, 4);
   const misses = exp.filter(x => x.v.available < -0.005).sort((a, b) => a.v.available - b.v.available).slice(0, 4);
   const notes = insights(mk, { limit: 4 });
-  const adults = people().filter(m => roleOf(m.id) === 'adult').map(m => m.name);
-  const who = adults.length === 2 ? `${adults[0]} and ${adults[1]}` : adults.length === 1 ? adults[0] : '';
-  const slides = [];
-  slides.push({ title: 'Welcome', kind: 'cover', html: () => `<div class="md-cover">
-      <p class="md-kicker">Money date</p>
-      <h1 class="md-month">${M} <span>${mk.slice(0, 4)}</span></h1>
-      <div class="md-band" aria-hidden="true"></div>
-      <p class="slide-lede">${who ? `${esc(who)}: the` : 'The'} month in ${slides.length} short pages. Tap any chart or figure to see what’s behind it.</p>
-      <p class="md-proverb"><span lang="yo">${MD_PROVERB[0]}</span> ${MD_PROVERB[1]}</p>
-      ${yearMonths(+mk.slice(0, 4)).length >= 3 ? `<button class="linklike md-year-link" data-md="year:${mk.slice(0, 4)}">Or look back over the whole year: Our ${mk.slice(0, 4)}</button>` : ''}</div>` });
-  slides.push({ title: 'The big picture', kind: 'big', html: () => `<div class="slide-center">
-      <p class="eyebrow-plain">${monthLabel(mk)}</p>
-      <h1 class="slide-h">${K.kept >= 0 ? `We kept <span class="num pos">${sm(K.kept)}</span> ${cur ? 'so far this month' : 'this month'}.` : `We spent <span class="num neg">${sm(-K.kept)}</span> more than came in.`}</h1>
-      <p class="slide-lede">${sm(f.income)} came in and ${sm(f.spending)} went out${pay ? `, ${sm(K.savedThroughPay)} more was saved through pay before it reached the bank` : ''}${nwChange != null ? `, and our net worth ${nwChange >= 0 ? 'grew' : 'fell'} by ${sm(Math.abs(nwChange))}` : ''}.</p>
-      <div class="md-trio${pay ? ' four' : ''}">
-        <button class="md-fig" data-drill="in|${mk}"><span>Came in</span><strong class="num">${sm(f.income)}</strong></button>
-        <button class="md-fig" data-drill="out|${mk}"><span>Went out</span><strong class="num">${sm(f.spending)}</strong></button>
-        ${pay ? `<div class="md-fig still"><span>Saved through pay</span><strong class="num">${sm(K.savedThroughPay)}</strong></div>` : ''}
-        <button class="md-fig" data-drill="kept|${mk}"><span>Kept</span><strong class="num ${signClass(K.kept)}">${sm(K.kept)}</strong></button></div></div>` });
+  const slides = [], year = mk.slice(0, 4);
+  slides.push({ title: 'Welcome', kind: 'cover', html: () => mdCover({ title: mdAdults().length > 1 ? `${M}, together` : M, start: 'Start our Money date',
+    about: `${monthLabel(mk)} in ${slides.length} short pages. Tap any chart or figure to see what’s behind it.`,
+    foot: yearMonths(+year).length >= 3 ? `<button class="linklike md-year-link" data-md="year:${year}">Or look back over the whole year: Our ${year}</button>` : '' }) });
   const lastMk = Object.keys(state.reviews).filter(k => k < mk && (state.reviews[k]?.notes || '').trim()).sort().pop();
-  if (lastMk) {
-    const lines = state.reviews[lastMk].notes.split(/\n+/).map(x => x.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean), done = state.reviews[lastMk].done || {};
-    slides.push({ title: 'Last time', kind: 'last', html: () => `<div class="slide-narrow"><h2 class="slide-h2">Last time we decided</h2>
-      <p class="slide-lede">From ${monthLabel(lastMk)}’s Money date. Tick what got done.</p>
-      <ul class="md-last">${lines.map((t, i) => `<li><label><input type="checkbox" data-md-done="${lastMk}:${i}" ${done[i] ? 'checked' : ''}><span>${esc(t)}</span></label></li>`).join('')}</ul></div>` });
-  }
+  slides.push({ title: 'The big picture', kind: 'big', html: () => `<div class="${lastMk ? 'slide-split top md-big' : 'md-big'}"><div>
+      <h1 class="slide-h">${K.kept >= 0 ? `We kept <span class="num pos">${sm(K.kept)}</span> ${cur ? 'so far this month' : 'this month'}.` : `We spent <span class="num neg">${sm(-K.kept)}</span> more than came in.`}</h1>
+      ${nwChange != null ? `<p class="slide-lede">Our net worth ${nwChange >= 0 ? 'grew' : 'fell'} by ${sm(Math.abs(nwChange))}.</p>` : ''}
+      <div class="md-trio${pay ? ' four' : ''}">${mdFig('Came in', sm(f.income), 'in', `in|${mk}`)}${mdFig('Went out', sm(f.spending), 'out', `out|${mk}`)}${pay ? mdFig('Saved through pay', sm(K.savedThroughPay), 'pay') : ''}${mdFig('Kept', sm(K.kept), 'kept', `kept|${mk}`, signClass(K.kept))}</div>
+      ${mdDollar(K)}</div>${lastMk ? mdDecided(lastMk) : ''}</div>` });
   slides.push({ title: 'What matters', kind: 'matters', html: () => `<h2 class="slide-h2">What matters ${cur ? 'now' : `from ${M}`}</h2>${briefPanel(mk, { head: false, big: true, inert: true, max: 3 })}` });
   if (endNW != null) {
     const series = netWorthSeries().filter(p => p.x <= mk).slice(-13);
@@ -9493,29 +9576,26 @@ function buildSlides(mk) {
   }
   slides.push({ title: 'Money in and out', kind: 'io', html: () => {
     const mx = Math.max(f.income, f.spending, 1), ms = Array.from({ length: 6 }, (_, i) => addMonths(mk, i - 5)), kept = ms.map(m => keptWithPayroll(m, { lens: false }).kept);
-    return `<div class="slide-split">
-      <div><h2 class="slide-h2">In and out</h2>
-        <div class="io-bars"><button class="io-row" data-drill="in|${mk}"><span>Came in</span><div class="io-track"><span style="width:${f.income / mx * 100}%;background:var(--pos)"></span></div><strong class="num">${sm(f.income)}</strong></button>
-        <button class="io-row" data-drill="out|${mk}"><span>Went out</span><div class="io-track"><span style="width:${f.spending / mx * 100}%;background:var(--c4)"></span></div><strong class="num">${sm(f.spending)}</strong></button></div>
-        <p class="slide-lede">Spending was ${avgSpend ? `${sm(Math.abs(f.spending - avgSpend))} ${f.spending > avgSpend ? 'more' : 'less'} than` : 'compared with'} our usual month.</p>
-        <div class="md-mini"><h3>Kept, the last six months</h3>${chartHost({ type: 'bars', h: 150, label: 'Kept by month', labels: ms.map(m => MON[+m.slice(5) - 1]), series: [{ name: 'Kept', values: kept, color: 'var(--ink-accent)' }], pick: i => drillMonth(ms[i]), pickLabel: 'Open the month', tip: i => `<strong>${monthLabel(ms[i])}</strong><br>Kept ${money(kept[i], { cents: false })}` })}</div></div>
-      <div class="slide-center">${ring(isFinite(K.rate) ? Math.max(0, K.rate) : 0, { size: 220, width: 20, label: isFinite(K.rate) ? pct(K.rate, 0) : '—', color: K.rate >= 0.2 ? 'var(--pos)' : K.rate >= 0 ? 'var(--ink-accent)' : 'var(--neg)' })}<p class="slide-lede">of what came in, we kept${pay ? `<br><span class="small">counting ${sm(K.savedThroughPay)} saved through pay</span>` : ''}</p></div></div>`;
+    return `<h2 class="slide-h2">In and out</h2><div class="slide-split">
+      <div><div class="io-bars"><button class="io-row" data-drill="in|${mk}"><span>Came in</span><div class="io-track"><span style="width:${f.income / mx * 100}%;background:var(--md-in)"></span></div><strong class="num">${sm(f.income)}</strong></button>
+        <button class="io-row" data-drill="out|${mk}"><span>Went out</span><div class="io-track"><span style="width:${f.spending / mx * 100}%;background:var(--md-out)"></span></div><strong class="num">${sm(f.spending)}</strong></button></div>
+        ${avgSpend ? `<p class="slide-lede">Spending was ${sm(Math.abs(f.spending - avgSpend))} ${f.spending > avgSpend ? 'more' : 'less'} than our usual month.</p>` : ''}</div>
+      <div><h3>Kept, the last six months</h3>${chartHost({ type: 'bars', h: 270, label: 'Kept by month', labels: ms.map(m => MON[+m.slice(5) - 1]), series: [{ name: 'Kept', values: kept, color: 'var(--c1)' }], pick: i => drillMonth(ms[i]), pickLabel: 'Open the month', tip: i => `<strong>${monthLabel(ms[i])}</strong><br>Kept ${money(kept[i], { cents: false })}` })}</div></div>`;
   } });
-  if (items.length) slides.push({ title: 'Where it went', kind: 'where', html: () => `<div class="slide-split">
+  if (items.length) slides.push({ title: 'Where it went', kind: 'where', html: () => `<h2 class="slide-h2">Where it went</h2><div class="slide-split">
       <div>${chartHost({ type: 'donut', h: 330, label: 'Where the money went', items, center: { value: sm(spendTotal), label: 'spent' }, pick: it => drillGroup(it.label, mk) })}</div>
-      <div><h2 class="slide-h2">Where it went</h2>${legendList(items, spendTotal)}
-      <p class="slide-lede">${groups[0] ? `${esc(groups[0].label)} was the biggest piece at ${pct(groups[0].value / spendTotal, 0)}.` : ''}</p></div></div>` });
-  if (wins.length || misses.length) slides.push({ title: 'Budget', kind: 'budget', html: () => `<h2 class="slide-h2 center">How the budget did</h2><div class="slide-split top">
+      <div>${legendList(items, spendTotal)}</div></div>` });
+  if (wins.length || misses.length) slides.push({ title: 'Budget', kind: 'budget', html: () => `<h2 class="slide-h2">How the budget did</h2><div class="slide-split top">
       <div class="wins"><h3>Under budget</h3>${wins.length ? wins.map(x => `<button class="wm good" data-drill="cat|${x.c.id}|${mk}"><span>${esc(x.c.name)}</span><strong class="num">${sm(x.v.available)} under</strong>${bar(x.v.actual, x.v.budget + (x.v.carry || 0))}</button>`).join('') : '<p class="muted">Nothing came in under.</p>'}</div>
       <div class="misses"><h3>Over budget</h3>${misses.length ? misses.map(x => `<button class="wm bad" data-drill="cat|${x.c.id}|${mk}"><span>${esc(x.c.name)}</span><strong class="num">${sm(-x.v.available)} over</strong>${bar(x.v.actual, x.v.budget + (x.v.carry || 0))}</button>`).join('') : '<p class="slide-lede pos">Every category stayed within budget.</p>'}</div></div>` });
   if (people().length > 1) {
     const per = people().map(m => ({ m, f: flowSummary(txs.filter(t => personOf(t) === m.id)), a: categoryActuals(txs.filter(t => personOf(t) === m.id)) })).filter(x => x.f.spending > 0);
     const tot = sum(per.map(x => x.f.spending)) || 1;
-    if (per.length > 1) slides.push({ title: 'Who spent what', kind: 'who', html: () => `<h2 class="slide-h2 center">Who spent what</h2>
+    if (per.length > 1) slides.push({ title: 'Who spent what', kind: 'who', html: () => `<h2 class="slide-h2">Who spent what</h2>
       <div class="stack huge">${shareStrip(per.map(x => ({ share: x.f.spending / tot, color: memberColor(x.m.id) })))}</div>
       <div class="people-cards">${per.map(x => `<div class="person-card" style="--pc:${memberColor(x.m.id)}"><span class="person-name">${esc(x.m.name)}</span><span class="s-value num">${sm(x.f.spending)}</span><span class="muted">${pct(x.f.spending / tot, 0)}</span><ul>${Object.entries(x.a).filter(([id, v]) => v > 0 && catById(id)?.kind === 'expense').sort((p, q) => q[1] - p[1]).slice(0, 3).map(([id, v]) => `<li><span>${esc(catName(id))}</span><span class="num">${sm(v)}</span></li>`).join('')}</ul></div>`).join('')}</div>` });
   }
-  if (state.goals.length) slides.push({ title: 'Goals', kind: 'goals', html: () => `<h2 class="slide-h2 center">Our goals</h2><div class="goal-strip big">${state.goals.map(goalTile).join('')}</div>` });
+  if (state.goals.length) slides.push({ title: 'Goals', kind: 'goals', html: () => `<h2 class="slide-h2">Our goals</h2><div class="goal-strip big">${state.goals.map(goalTile).join('')}</div>` });
   const nextFrom = cur ? today() : `${addMonths(mk, 1)}-01`;
   const ahead = []; for (const r of state.recurring) for (const d of occurrences(r, nextFrom, addDays(nextFrom, 40))) ahead.push({ d, r });
   ahead.sort((a, b) => a.d.localeCompare(b.d));
@@ -9526,10 +9606,26 @@ function buildSlides(mk) {
   slides.push({ title: 'Decisions', kind: 'decide', html: () => { const open = whatMatters(mk).decide.slice(0, 4); return `<div class="slide-narrow"><h2 class="slide-h2">What we decided</h2>
       ${open.length ? `<div class="md-settle"><h3>Still to settle</h3><ul>${open.map(o => `<li>${esc(o.text)}</li>`).join('')}</ul></div>` : ''}
       <p class="slide-lede">Write down anything you agreed to change. It’s saved with ${M}’s review.</p>
-      <textarea data-review-notes="${mk}" rows="6" placeholder="e.g. Move $300 a month from dining out to the roof fund">${esc(state.reviews[mk]?.notes || '')}</textarea>
-      <div class="actions"><button class="btn primary" data-md="done">Mark ${M} as reviewed</button></div>
-      <p class="slide-sign"><span class="wordmark">Ọrọ̀</span> · ${ORO_TAGLINE}</p></div>`; } });
+      <textarea data-review-notes="${mk}" rows="6" placeholder="e.g. Move $300 a month from dining out to the roof fund">${esc(state.reviews[mk]?.notes || '')}</textarea></div>`; } });
+  slides.push({ title: 'The seal', kind: 'seal', html: () => mdSealPage(mk) });
   return slides;
+}
+/* What was written down at an earlier Money date, to tick off */
+function mdDecided(mk) {
+  const R = state.reviews[mk], done = R.done || {}, lines = R.notes.split(/\n+/).map(x => x.replace(/^\s*[-•*]\s*/, '').trim()).filter(Boolean);
+  return `<aside class="md-decided"><h2>Last time we decided</h2><p>From ${monthLabel(mk)}’s Money date. Tick what got done.</p>
+      <ul class="md-last">${lines.map((t, i) => `<li><label><input type="checkbox" data-md-done="${mk}:${i}" ${done[i] ? 'checked' : ''}><span>${esc(t)}</span></label></li>`).join('')}</ul></aside>`;
+}
+/* The last page: mark the month as reviewed, and its seal is pressed */
+function mdSealPage(mk) {
+  const M = MONTHS[+mk.slice(5) - 1], year = mk.slice(0, 4), done = state.reviews[mk]?.completedAt, fresh = MD.pressed === mk; MD.pressed = null;
+  return `<div class="md-sealed${fresh ? ' fresh' : ''}"><div class="md-seal-at">${done ? `<div class="md-press">${sealArt(mk)}<i class="md-sheen" aria-hidden="true"></i></div>` : `<p class="md-unsealed">${M}’s seal appears here</p>`}</div>
+    <div><h2 class="slide-h2">${done ? 'Reviewed together' : `Mark ${M} as reviewed`}</h2>
+      ${done ? `<p class="slide-lede">${M}’s seal is drawn from its own figures: a small ring for each month of the year so far, petals that open wider the more we kept, and a border cut finer with each payday. No two months match.</p>
+        ${sealRow(yearMonths(+year))}<div class="actions"><button class="btn primary md-start" data-md="year:${year}">See Our ${year}</button></div>`
+    : `<p class="slide-lede">When ${mdAdults().length > 1 ? 'you’re both' : 'you’re'} happy with the month, press its seal. It joins the others in Our ${year}.</p>
+        <div class="actions"><button class="btn primary md-start" data-md="done">Mark ${M} as reviewed</button></div>`}
+      <p class="slide-sign"><span class="wordmark">Ọrọ̀</span> · ${ORO_TAGLINE}</p></div></div>`;
 }
 /* A tick beside something decided last time is kept with that month's review. */
 document.addEventListener('change', e => {
@@ -9547,7 +9643,7 @@ function yearMonths(year) {
   return out.filter(m => txInMonth(m).length);
 }
 function buildYearSlides(year) {
-  const ms = yearMonths(year), sm = n => money(n, { cents: false }), curYear = year === new Date().getFullYear();
+  const ms = yearMonths(year), sm = mdSm, curYear = year === new Date().getFullYear();
   const from = `${year}-01-01`, to = curYear ? today() : `${year}-12-31`, lastMk = ms[ms.length - 1] || `${year}-12`;
   const per = ms.map(m => ({ m, K: keptWithPayroll(m, { lens: false }) }));
   const T = { in: round2(sum(per.map(x => x.K.moneyIn))), out: round2(sum(per.map(x => x.K.spent))), pay: round2(sum(per.map(x => x.K.savedThroughPay))), kept: round2(sum(per.map(x => x.K.kept))) };
@@ -9564,25 +9660,30 @@ function buildYearSlides(year) {
   const gPrev = cmp ? Object.fromEntries(spendByGroup(before.flatMap(m => txInMonth(m))).map(g => [g.label, g.value])) : {};
   const shifts = cmp ? groups.map(g => ({ label: g.label, d: round2(g.value - (gPrev[g.label] || 0)) })).filter(x => Math.abs(x.d) >= 100).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 4) : [];
   const best = per.slice().sort((a, b) => b.K.kept - a.K.kept)[0], tight = per.slice().sort((a, b) => a.K.kept - b.K.kept)[0], big = per.slice().sort((a, b) => b.K.spent - a.K.spent)[0];
-  const adults = people().filter(m => roleOf(m.id) === 'adult').map(m => m.name);
-  const who = adults.length === 2 ? `${adults[0]} and ${adults[1]}` : adults.length === 1 ? adults[0] : '';
-  const mName = m => MONTHS[+m.slice(5) - 1];
+  const mName = m => MONTHS[+m.slice(5) - 1], open = curYear ? thisMonth() : null;   // this month isn't over
   const slides = [];
-  slides.push({ title: 'Welcome', kind: 'cover', html: () => `<div class="md-cover">
-      <p class="md-kicker">Our year</p>
-      <h1 class="md-month">${year}${curYear ? ' <span>so far</span>' : ''}</h1>
-      <div class="md-band" aria-hidden="true"></div>
-      <p class="slide-lede">${who ? `${esc(who)}: ` : ''}${ms.length === 12 ? 'twelve months' : ms.length === 1 ? 'one month' : `${ms.length} months`} in ${slides.length} short pages. Tap a month or a chart to see what’s behind it.</p>
-      <p class="md-proverb"><span lang="yo">${MD_PROVERB[0]}</span> ${MD_PROVERB[1]}</p></div>` });
-  slides.push({ title: 'The big picture', kind: 'big', html: () => `<div class="slide-center">
-      <p class="eyebrow-plain">${year}${so}</p>
-      <h1 class="slide-h">${T.kept >= 0 ? `We kept <span class="num pos">${sm(T.kept)}</span> ${curYear ? 'so far this year' : `in ${year}`}.` : `We spent <span class="num neg">${sm(-T.kept)}</span> more than came in.`}</h1>
-      <p class="slide-lede">${sm(T.in)} came in and ${sm(T.out)} went out${pay ? `, ${sm(T.pay)} more was saved through pay before it reached the bank` : ''}${nwChange != null ? `, and our net worth ${nwChange >= 0 ? 'grew' : 'fell'} by ${sm(Math.abs(nwChange))}` : ''}.</p>
-      <div class="md-trio${pay ? ' four' : ''}">
-        <div class="md-fig still"><span>Came in</span><strong class="num">${sm(T.in)}</strong></div>
-        <div class="md-fig still"><span>Went out</span><strong class="num">${sm(T.out)}</strong></div>
-        ${pay ? `<div class="md-fig still"><span>Saved through pay</span><strong class="num">${sm(T.pay)}</strong></div>` : ''}
-        <div class="md-fig still"><span>Kept${isFinite(rate) ? `, ${pct(rate, 0)} of what came in` : ''}</span><strong class="num ${signClass(T.kept)}">${sm(T.kept)}</strong></div></div></div>` });
+  slides.push({ title: 'Welcome', kind: 'cover', html: () => mdCover({ title: `Our ${year}${curYear ? ' <span>so far</span>' : ''}`, start: 'Look back together',
+    about: `${ms.length === 12 ? 'twelve months' : ms.length === 1 ? 'one month' : `${ms.length} months`} in ${slides.length} short pages. Tap a month or a chart to see what’s behind it.`,
+    foot: ms.length ? sealRow(ms) : '' }) });
+  const usual = per.length ? T.kept / per.length : 0;
+  // what the panel beside the bars reads out: the whole year, or the month that was tapped
+  const say = pick => {
+    const x = pick && per.find(p => p.m === pick);
+    const rows = r => `<dl>${r.map(([k, v]) => `<div><dt>${k}</dt><dd class="num">${v}</dd></div>`).join('')}</dl>`;
+    if (!x) return `${rows([['Came in', sm(T.in)], ['Went out', sm(T.out)], ...(pay ? [['Saved through pay', sm(T.pay)]] : []), ['Kept', sm(T.kept)]])}${mdDollar({ rate, savedThroughPay: T.pay })}`;
+    const d = x.K.kept - usual;
+    return `<h3>${mName(x.m)} ${x.K.kept >= 0 ? 'kept' : 'spent more than came in'}</h3><p class="ym-fig num ${signClass(x.K.kept)}">${sm(Math.abs(x.K.kept))}</p>
+      ${rows([['Came in', sm(x.K.moneyIn)], ['Went out', sm(x.K.spent)], ...(x.K.savedThroughPay > 0 ? [['Saved through pay', sm(x.K.savedThroughPay)]] : [])])}
+      <p class="ym-note">${x.m === open ? 'The month isn’t over yet.' : Math.abs(d) < 1 ? 'A usual month.' : `${sm(Math.abs(d))} ${d > 0 ? 'better' : 'less'} than a usual month.`}</p>
+      <div class="actions"><button class="btn" data-md="ym:${x.m}">The whole year</button><button class="btn" data-md="month:${x.m}">Open its Money date</button></div>`;
+  };
+  if (per.length) slides.push({ title: 'The big picture', kind: 'big', say, html: () => `<h1 class="slide-h">${T.kept >= 0 ? `We kept <span class="num pos">${sm(T.kept)}</span> ${curYear ? 'so far this year' : `in ${year}`}.` : `We spent <span class="num neg">${sm(-T.kept)}</span> more than came in.`}</h1>
+      <p class="slide-lede">Each bar is what that month kept. Tap one to read it.${open && ms.includes(open) ? ` ${mName(open)} isn’t over yet, so it’s striped.` : ''}</p>
+      <div class="ym${MD.pick ? ' picking' : ''}">${mdYearBars(per, { best: best.m, open })}<div class="ym-say" aria-live="polite">${say(MD.pick)}</div></div>
+      <div class="md-callouts">
+        <button class="md-fig" data-drill="month|${best.m}"><span>Kept the most</span><strong>${mName(best.m)}</strong><em class="num">${sm(best.K.kept)} kept</em></button>
+        ${per.length > 1 ? `<button class="md-fig" data-drill="month|${tight.m}"><span>${tight.K.kept < 0 ? 'Spent more than came in' : 'Kept the least'}</span><strong>${mName(tight.m)}</strong><em class="num">${tight.K.kept < 0 ? `${sm(-tight.K.kept)} over` : `${sm(tight.K.kept)} kept`}</em></button>
+        <button class="md-fig" data-drill="month|${big.m}"><span>Spent the most</span><strong>${mName(big.m)}</strong><em class="num">${sm(big.K.spent)} went out</em></button>` : ''}</div>` });
   if (endNW != null) {
     const series = netWorthSeries().filter(p => (!startMk || p.x >= startMk) && p.x <= (endMk || lastMk));
     const moves = nwChange != null ? netWorthMoves(endMk, startMk).slice(0, 4) : [];
@@ -9592,25 +9693,18 @@ function buildYearSlides(year) {
         ${moves.length ? `<div class="md-moves"><h3>What moved it most over the year</h3><ul class="simple-list">${moves.map(r => `<li><span>${esc(r.name)}</span><span></span><span class="num ${signClass(r.d)}">${money(r.d, { cents: false, sign: true })}</span></li>`).join('')}</ul></div>` : ''}</div>
       <div>${chartHost({ h: 300, label: `Net worth through ${year}`, series: [{ points: series, color: 'var(--ink-accent)', area: true }], xFmt: x => MON[+x.slice(5) - 1], pick: i => drillNetWorth(series[i].x), pickLabel: 'See what changed', tip: i => `<strong>${monthLabel(series[i].x)}</strong><br>${sm(series[i].y)}` })}</div></div>` });
   }
-  if (per.length) slides.push({ title: 'Month by month', kind: 'months', html: () => `<h2 class="slide-h2">Month by month</h2>
-      ${chartHost({ type: 'bars', h: 260, label: `Money in and out by month, ${year}`, labels: ms.map(m => MON[+m.slice(5) - 1]), series: [{ name: 'Came in', values: per.map(x => x.K.moneyIn), color: 'var(--pos)' }, { name: 'Went out', values: per.map(x => x.K.spent), color: 'var(--c4)' }], pick: i => drillMonth(ms[i]), pickLabel: 'Open the month',
-        tip: i => `<strong>${monthLabel(ms[i])}</strong><br><i class="tip-key" style="background:var(--pos)"></i>${sm(per[i].K.moneyIn)} came in<br><i class="tip-key" style="background:var(--c4)"></i>${sm(per[i].K.spent)} went out<br>Kept ${sm(per[i].K.kept)}` })}
-      <p class="legend"><span><i style="background:var(--pos)"></i>Came in</span><span><i style="background:var(--c4)"></i>Went out</span></p>
-      <div class="md-callouts">
-        <button class="md-fig" data-drill="month|${best.m}"><span>Kept the most</span><strong>${mName(best.m)}</strong><em class="num">${sm(best.K.kept)} kept</em></button>
-        ${per.length > 1 ? `<button class="md-fig" data-drill="month|${tight.m}"><span>${tight.K.kept < 0 ? 'Spent more than came in' : 'Kept the least'}</span><strong>${mName(tight.m)}</strong><em class="num">${tight.K.kept < 0 ? `${sm(-tight.K.kept)} over` : `${sm(tight.K.kept)} kept`}</em></button>
-        <button class="md-fig" data-drill="month|${big.m}"><span>Spent the most</span><strong>${mName(big.m)}</strong><em class="num">${sm(big.K.spent)} went out</em></button>` : ''}</div>` });
-  if (items.length) slides.push({ title: 'Where it went', kind: 'where', html: () => `<div class="slide-split">
-      <div>${chartHost({ type: 'donut', h: 330, label: `Where the money went in ${year}`, items, center: { value: sm(spendTotal), label: `spent${so}` } })}</div>
-      <div><h2 class="slide-h2">Where it went</h2>${legendList(items, spendTotal)}
-        ${shifts.length ? `<div class="md-moves"><h3>Against the same months of ${year - 1}</h3><ul class="simple-list">${shifts.map(x => `<li><span>${esc(x.label)}</span><span></span><span class="num">${sm(Math.abs(x.d))} ${x.d > 0 ? 'more' : 'less'}</span></li>`).join('')}</ul></div>` : `<p class="slide-lede">${groups[0] ? `${esc(groups[0].label)} was the biggest piece at ${pct(groups[0].value / spendTotal, 0)}.` : ''}</p>`}</div></div>` });
+  if (items.length) slides.push({ title: 'Where it went', kind: 'where', html: () => `<h2 class="slide-h2">Where the year went</h2>
+      <p class="slide-lede"><span class="num">${sm(spendTotal)}</span> in all${so}, widest first.</p>
+      <div class="stack huge md-cloth">${shareStrip(items.map(i => ({ share: i.value / spendTotal, color: i.color, title: i.label })))}</div>
+      ${shifts.length ? `<div class="slide-split top"><div>${legendList(items, spendTotal)}</div>
+        <div class="md-moves"><h3>Against the same months of ${year - 1}</h3><ul class="simple-list">${shifts.map(x => `<li><span>${esc(x.label)}</span><span></span><span class="num">${sm(Math.abs(x.d))} ${x.d > 0 ? 'more' : 'less'}</span></li>`).join('')}</ul></div></div>` : `<div class="md-cloth-key two">${legendList(items, spendTotal)}</div>`}` });
   if (people().length > 1) {
     const pp = people().map(m => ({ m, v: flowSummary(txs.filter(t => personOf(t) === m.id)).spending })).filter(x => x.v > 0), tot = sum(pp.map(x => x.v)) || 1;
-    if (pp.length > 1) slides.push({ title: 'Who spent what', kind: 'who', html: () => `<h2 class="slide-h2 center">Who spent what</h2>
+    if (pp.length > 1) slides.push({ title: 'Who spent what', kind: 'who', html: () => `<h2 class="slide-h2">Who spent what</h2>
       <div class="stack huge">${shareStrip(pp.map(x => ({ share: x.v / tot, color: memberColor(x.m.id) })))}</div>
       <div class="people-cards">${pp.map(x => `<div class="person-card" style="--pc:${memberColor(x.m.id)}"><span class="person-name">${esc(x.m.name)}</span><span class="s-value num">${sm(x.v)}</span><span class="muted">${pct(x.v / tot, 0)}</span></div>`).join('')}</div>` });
   }
-  if (state.goals.length) slides.push({ title: 'Goals', kind: 'goals', html: () => `<h2 class="slide-h2 center">Our goals</h2><div class="goal-strip big">${state.goals.map(goalTile).join('')}</div>` });
+  if (state.goals.length) slides.push({ title: 'Goals', kind: 'goals', html: () => `<h2 class="slide-h2">Our goals</h2><div class="goal-strip big">${state.goals.map(goalTile).join('')}</div>` });
   const rep = curYear ? detectRepeating() : [];
   if (rep.length) {
     const fresh = rep.filter(d => d.firstSeen.startsWith(String(year))), changed = priceChanges();
@@ -9622,10 +9716,10 @@ function buildYearSlides(year) {
   const X = taxEstimate(year);
   if (X.H.entered) {
     const D = taxDue(year), due = D.all;
-    slides.push({ title: 'Taxes', kind: 'tax', html: () => `<div class="slide-center">
-      <p class="eyebrow-plain">Of ${sm(X.income)} of pay${X.other ? ' and other income' : ''}${curYear ? ', projected to the end of the year' : ''}</p>
-      <h1 class="slide-h">We keep <span class="num pos">${sm(X.kept)}</span> after tax.</h1>
-      <p class="slide-lede">${pct(X.average, 1)} goes to federal and Illinois income tax, Social Security and Medicare${X.pretax ? `, ${sm(X.pretax)} (${pct(X.pretax / X.income, 0)}) is saved before tax` : ''}, and ${pct(X.kept / X.income, 0)} comes home.${D.withheldAny ? ` At this pace the returns come out ${Math.abs(due) < 0.5 ? 'even' : due > 0 ? `${sm(due)} owed` : `${sm(-due)} back`}.` : ''}</p></div>` });
+    slides.push({ title: 'Taxes', kind: 'tax', html: () => `<h1 class="slide-h">We keep <span class="num pos">${sm(X.kept)}</span> after tax.</h1>
+      <p class="slide-lede">Of ${sm(X.income)} of pay${X.other ? ' and other income' : ''}${curYear ? ', projected to the end of the year' : ''}. Tax here is federal and Illinois income tax, Social Security and Medicare.</p>
+      ${mdSplit([{ w: X.average * 100, color: 'var(--md-out)', label: `<b class="num">${pct(X.average, 1)}</b> goes to tax` }, ...(X.pretax ? [{ w: X.pretax / X.income * 100, color: 'var(--md-in)', label: `<b class="num">${pct(X.pretax / X.income, 0)}</b> is saved before tax, ${sm(X.pretax)}` }] : []), { w: X.kept / X.income * 100, color: 'var(--md-kept)', label: `<b class="num">${pct(X.kept / X.income, 0)}</b> comes home` }])}
+      ${D.withheldAny ? `<p class="slide-lede">At this pace the returns come out ${Math.abs(due) < 0.5 ? 'even' : due > 0 ? `${sm(due)} owed` : `${sm(-due)} back`}.</p>` : ''}` });
   }
   slides.push({ title: 'Where we start next', kind: 'decide', html: () => { const n = Math.max(1, per.length); return `<div class="slide-narrow"><h2 class="slide-h2">Where we start ${curYear ? 'from here' : `${year + 1}`}</h2>
       <ul class="slide-bars">${endNW != null ? `<li><span>Net worth</span><span class="num">${sm(endNW)}</span></li>` : ''}
@@ -9636,6 +9730,23 @@ function buildYearSlides(year) {
       <p class="slide-sign"><span class="wordmark">Ọrọ̀</span> · ${ORO_TAGLINE}</p></div>`; } });
   return slides;
 }
+/* A bar for each month's kept money, up from the gold line, or down from it when more went out than came in. The best
+   month is the solid one, and a month that isn't over is striped. */
+function mdYearBars(per, { best, open }) {
+  const up = Math.max(0, ...per.map(x => x.K.kept)), down = Math.max(0, ...per.map(x => -x.K.kept)), span = up + down || 1, zero = down / span * 100;
+  return `<div class="ym-bars" role="group" aria-label="Kept, month by month" style="--zero:${zero}">${per.map((x, i) => {
+    const k = x.K.kept, M = MONTHS[+x.m.slice(5) - 1], h = Math.max(Math.abs(k) / span * 100, 0.6), cls = `${x.m === best ? ' best' : ''}${x.m === open ? ' open' : ''}${k < 0 ? ' under' : ''}`;
+    return `<button type="button" class="ym-col${cls}" data-md="ym:${x.m}" aria-pressed="${MD.pick === x.m}" aria-label="${M}: ${k >= 0 ? `${mdSm(k)} kept` : `${mdSm(-k)} more went out than came in`}"><span class="ym-track"><i style="${k >= 0 ? `bottom:${zero}%` : `top:${100 - zero}%`};height:${h}%;animation-delay:${120 + i * 55}ms"></i></span><span class="ym-mon"><b>${M[0]}</b><i>${M.slice(1, 3)}</i></span></button>`;
+  }).join('')}</div>`;
+}
+/* Tap a month's bar to read it beside the bars; tap it again, or "The whole year", to go back. Nothing is redrawn. */
+function mdPickMonth(m) {
+  MD.pick = MD.pick === m ? null : m;
+  const el = $('#present .ym'); if (!el) return;
+  el.classList.toggle('picking', !!MD.pick);
+  el.querySelectorAll('.ym-col').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.md === `ym:${MD.pick}`)));
+  $('.ym-say', el).innerHTML = MD.slides[MD.i].say(MD.pick);
+}
 function mdAction(a) {
   if (a === 'close') return endMoneyDate();
   if (a === 'full') { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => {}); return; }
@@ -9643,8 +9754,10 @@ function mdAction(a) {
   if (a === 'prev' && MD.i > 0) { MD.i--; MD.dir = -1; return paintSlide(); }
   if (a === 'next') { if (MD.i < MD.slides.length - 1) { MD.i++; MD.dir = 1; return paintSlide(); } return endMoneyDate(); }
   if (a.startsWith('year:')) return startYearDate(+a.slice(5));
+  if (a.startsWith('month:')) return startMoneyDate(a.slice(6));
+  if (a.startsWith('ym:')) return mdPickMonth(a.slice(3));
   if (a === 'done' && MD.year) { (state.reviews['y' + MD.year] = state.reviews['y' + MD.year] || {}).completedAt = today(); commit({ silent: true }); toast(`${MD.year} looked over together.`); return endMoneyDate(); }
-  if (a === 'done') { (state.reviews[MD.mk] = state.reviews[MD.mk] || {}).completedAt = today(); commit({ silent: true }); toast(`${monthLabel(MD.mk)} marked as reviewed.`); return endMoneyDate(); }
+  if (a === 'done') { (state.reviews[MD.mk] = state.reviews[MD.mk] || {}).completedAt = today(); commit({ silent: true }); MD.pressed = MD.mk; MD.dir = 0; return paintSlide(); }
 }
 
 /* ================= command palette ================= */

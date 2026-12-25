@@ -53,8 +53,4 @@
 
 /* ---------- ideas from other money apps (November 2026): the pace of the month, what was decided last time ---------- */
 .pace-panel .legend { margin: 8px 0 0; }
-.md-last { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; }
-.md-last label { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--rule); background: var(--sheet); font-size: clamp(16px, 1.6vw, 20px); line-height: 1.4; cursor: pointer; }
-.md-last input { width: 22px; height: 22px; margin: 3px 0 0; flex: none; accent-color: var(--ink-accent); }
-.md-last input:checked + span { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
 

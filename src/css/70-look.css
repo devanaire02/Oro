@@ -4,8 +4,7 @@
 @media screen {
 
   /* notebook margins and ruling belong to Classic */
-  :root:not([data-look="classic"]) .present::before, :root:not([data-look="classic"]) .present::after { display: none; }
-  :root:not([data-look="classic"]) .welcome, :root:not([data-look="classic"]) .present { background-image: none; }
+  :root:not([data-look="classic"]) .welcome { background-image: none; }
   :root:not([data-look="classic"]) .welcome { border-radius: var(--radius); }
 
   :root:not([data-look="classic"]) .hero .chart-host .tick { fill: #8FA79A; }

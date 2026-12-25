@@ -114,7 +114,6 @@
 }
 @oro {
   .brief-col { padding-left: 56px; }
-  .brief.big .brief-col { padding-left: 74px; } .brief.big .brief-mark { left: 18px; top: 18px; }   /* on a Money date each group is a card */
   .brief-mark { position: absolute; left: 0; top: 14px; width: 42px; height: 42px; background: var(--tone-sign, var(--tone)); -webkit-mask: var(--sign) 50% / contain no-repeat; mask: var(--sign) 50% / contain no-repeat; }
   .brief-col.decide { --tone-sign: var(--margin); --sign: var(--sign-diamond); } .brief-col.off { --sign: var(--sign-chevrons); } .brief-col.well { --tone-sign: var(--c1); --sign: var(--sign-rings); } .brief-col.changed { --tone-sign: var(--c2); --sign: var(--sign-comb); }
 }

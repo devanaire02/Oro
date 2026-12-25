@@ -185,9 +185,11 @@ function taxSavedByPretax(year) {
 }
 
 /* Paychecks that came into your accounts that year (Money in, in categories named for pay). */
+const isPayCategory = c => !!c && c.kind === 'income' && !c.rental && /pay|salary|wage|bonus/i.test(c.name);
 function paychecksIn(year) {
-  const isPay = c => c && c.kind === 'income' && !c.rental && /pay|salary|wage|bonus/i.test(c.name);
   let total = 0;
-  for (const t of txInRange(`${year}-01-01`, `${year}-12-31`)) for (const l of txLines(t)) if (l.amount > 0 && isPay(catById(l.categoryId))) total += l.amount;
+  for (const t of txInRange(`${year}-01-01`, `${year}-12-31`)) for (const l of txLines(t)) if (l.amount > 0 && isPayCategory(catById(l.categoryId))) total += l.amount;
   return round2(total);
 }
+/* The days in a month that pay came in */
+const paydaysIn = mk => new Set(txInMonth(mk).filter(t => txLines(t).some(l => l.amount > 0 && isPayCategory(catById(l.categoryId)))).map(t => t.date)).size;

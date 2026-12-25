@@ -92,9 +92,5 @@ p.stub-from { margin: 0; }
 @media (max-width: 360px) { .whatif .form-grid.four { grid-template-columns: 1fr; } }
 
 /* ---------- saved through pay joins the month's sum (November 2026) ---------- */
-.md-trio.four { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(980px, 100%); }
-.md-fig.still { cursor: default; }
-.md-fig.still:hover { transform: none; border-color: var(--rule); }
 .drill-pay a { font-weight: 500; }
-@media (max-width: 760px) { .md-trio.four { grid-template-columns: minmax(0, 1fr); } }
 
