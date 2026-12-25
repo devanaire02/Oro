@@ -200,6 +200,7 @@ function txnModal(id) {
 /* ---------- account ---------- */
 function acctModal(id, presetType) {
   const a = id ? acctById(id) : null;
+  if (policyOfAccount(a)) return policyModal(a.policyId);   // a policy's cash value: changed in its policy's window
   if (a) UI.talkCtx = { kind: 'acct', id: a.id, at: Date.now() };
   const v = a || { name: '', type: presetType || 'checking', institution: '', balance: '', balanceDate: today(), owner: defaultOwner() };
   const hasHoldings = a && holdingsFor(a.id).length;
@@ -211,7 +212,7 @@ function acctModal(id, presetType) {
     title: a ? 'Edit account' : 'Add account',
     body: `<form id="f" class="form-grid" data-type="${esc(v.type)}">
       <label class="field wide"><span>Account name</span><input name="acct-label" data-key="name" value="${esc(v.name)}" placeholder="e.g. Joint checking" autocomplete="off" required autofocus></label>
-      <label class="field"><span>Type</span><select name="type" id="acct-type">${BUCKETS.map(b => `<optgroup label="${esc(b.label)}">${b.types.map(t => `<option value="${t}" ${t === v.type ? 'selected' : ''}>${ACCOUNT_TYPES[t].label}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <label class="field"><span>Type</span><select name="type" id="acct-type">${BUCKETS.map(b => `<optgroup label="${esc(b.label)}">${b.types.filter(t => !ACCOUNT_TYPES[t].kept).map(t => `<option value="${t}" ${t === v.type ? 'selected' : ''}>${ACCOUNT_TYPES[t].label}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label class="field"><span>Institution</span><input name="institution" value="${esc(v.institution || '')}" placeholder="Optional"></label>
       ${members().length > 1 ? `<label class="field"><span>Owner</span><select name="owner">${memberOptions(v.owner || 'joint')}</select></label>` : ''}
       <label class="field"><span>Last 4 digits</span><input name="last4" value="${esc(v.last4 || '')}" maxlength="4" inputmode="numeric" placeholder="Matches imports"></label>

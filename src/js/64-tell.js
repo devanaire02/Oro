@@ -390,6 +390,7 @@ function ciGaps() {
   return memo('ci:gaps', () => {
     const out = [];
     for (const a of activeAccounts()) {
+      if (ACCOUNT_TYPES[a.type]?.kept) continue;   // a policy's cash value comes from its policy
       const key = what => `gap:${a.id}:${what}`, quiet = what => ciQuiet(key(what));
       const txs = txByAccount(a.id), holds = holdingsFor(a.id).length;
       if (a.ledger && !txs.length && !quiet('notx')) out.push({ id: key('notx'), key: key('notx'), kind: 'gap', what: 'notx', accountId: a.id });

@@ -77,12 +77,12 @@ function opLabel(o, target) {
   if (o.path[0] === 'shares' && o.path[1] !== 'awards' && o.path[1] !== 'payments') return { guess: 'shares: your guesses', labels: 'shares: the names you gave them', owner: 'shares: whose they are', earnings: `shares: what each share earned${o.path[2] ? ` in ${o.path[2]}` : ''}`, cash: 'shares: the forecast switch' }[o.path[1]] || 'shares';
   if (o.path[0] === 'yearly') return 'cash flow: year by year';
   const v = o.v || (o.op === 'del' ? null : undefined);
-  const where = o.path[0] === 'shares' ? (o.path[1] === 'awards' ? 'share award' : 'share payment') : { transactions: 'transaction', accounts: 'account', categories: 'category', goals: 'goal', holdings: 'holding', recurring: 'recurring item', rules: 'rule', paystubs: 'pay stub' }[o.path[0]] || o.path.join(' › ');
+  const where = o.path[0] === 'shares' ? (o.path[1] === 'awards' ? 'share award' : 'share payment') : { transactions: 'transaction', accounts: 'account', categories: 'category', goals: 'goal', holdings: 'holding', recurring: 'recurring item', rules: 'rule', paystubs: 'pay stub', policies: 'insurance policy' }[o.path[0]] || o.path.join(' › ');
   if (o.op === 'put' || o.op === 'del') {
     const list = walkPath(target, o.path);
     const item = (Array.isArray(list) ? list.find(x => x.id === o.id) : null) || v || {};   // name it as it stands where it was kept
     const share = o.path[0] === 'shares' && item.kind ? (o.path[1] === 'awards' ? `${shareLabel(item.kind)} ${item.start}` : `${shareLabel(item.kind)}, ${dateLabel(item.date)}`) : '';
-    const name = share || (o.path[0] === 'paystubs' && item.date ? stubName(item) : '') || item.payee || item.name || item.text || item.symbol || o.id;   // "Acme, Nov 20"
+    const name = share || (o.path[0] === 'paystubs' && item.date ? stubName(item) : '') || (o.path[0] === 'policies' && item.kind ? policyName(item) : '') || item.payee || item.name || item.text || item.symbol || o.id;   // "Acme, Nov 20"
     return `${where} “${name}”`;
   }
   return o.path.join(' › ');
@@ -180,6 +180,7 @@ async function syncLoad() {
       if (copy && !Array.isArray(copy.paystubs)) copy.paystubs = [];   // a copy from before pay stubs: a stub added here is then sent as one item
       if (copy && !copy.shares) copy.shares = defaultShares();   // a copy from before shares: an award added here goes as one item
       if (copy && !copy.yearly) copy.yearly = defaultYearly();
+      if (copy && !Array.isArray(copy.policies)) copy.policies = [];   // a copy from before policies: a policy added here goes as one item
     }
   } catch (e) { SYNC.rec = null; }
 }
@@ -286,6 +287,7 @@ async function syncOpenText(text, fileName = '', file = null) {
   const merged = new Set(next.meta?.mergedBatches || []);
   SYNC.rec = { base: cloneVal(next), macSaved: next.meta?.modified || null, macSaveNo: nNo || null, openedAt: new Date().toISOString(), fileName, lastSent: prev?.lastSent || null };
   if (SYNC.rec.lastSent && merged.has(SYNC.rec.lastSent.id)) SYNC.rec.lastSent.merged = true;
+  tidyPolicyAccounts(cur);   // a policy and its cash value account merge separately: make the account match the merged policy again
   state = cur; invalidate(); applyTheme(); commit({ silent: true }); resetHistory();
   SYNC.cacheKey = null; SYNC.prepared = null;
   await syncSave();
@@ -451,6 +453,7 @@ async function syncCheckInbox() {
       done.push(f);
     }
     if (tot.batches) {
+      tidyPolicyAccounts(state);   // as above: each cash value account follows its merged policy (and goes with it)
       state.meta.mergedBatches = [...merged].slice(-300);
       state.meta.lastMerge = { at: new Date().toISOString(), device: tot.device, applied: tot.applied, conflicts: tot.conflicts.length, dupes: tot.dupes, files: tot.batches, kept: [...new Set(tot.conflicts)].slice(0, 25) };
       commit();

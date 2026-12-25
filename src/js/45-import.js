@@ -6,7 +6,7 @@ function startImport(preset = {}) {
   openModal({ title: 'Import', wide: true, body: '<div id="imp"></div>', id: 'import-modal' });
   renderImport();
 }
-const txnAccounts = () => activeAccounts().filter(a => !holdingsFor(a.id).length && !['realestate', 'vehicle', 'private'].includes(a.type));
+const txnAccounts = () => activeAccounts().filter(a => !holdingsFor(a.id).length && !['realestate', 'vehicle', 'private'].includes(a.type) && !ACCOUNT_TYPES[a.type]?.kept);
 function txnAccountOptions(sel, newLabel = 'New account…') {
   return `<option value="">Choose an account…</option>` +
     txnAccounts().map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}${a.institution ? ' · ' + esc(a.institution) : ''}</option>`).join('') +
@@ -17,7 +17,7 @@ function invAccountOptions(sel) {
   return accts.map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('') + `<option value="__new" ${sel === '__new' ? 'selected' : ''}>New account…</option>`;
 }
 function newAccountFields(prefix, def = {}) {
-  const types = def.types || Object.keys(ACCOUNT_TYPES);
+  const types = (def.types || Object.keys(ACCOUNT_TYPES)).filter(t => !ACCOUNT_TYPES[t]?.kept);   // kept accounts (a policy's cash value) are made by Ọrọ̀
   return `<div class="inline-new">
     <label class="field"><span>Account name</span><input id="${prefix}-name" value="${esc(def.name || '')}" placeholder="e.g. Checking"></label>
     <label class="field"><span>Type</span><select id="${prefix}-type">${types.map(t => `<option value="${t}" ${t === def.type ? 'selected' : ''}>${ACCOUNT_TYPES[t].label}</option>`).join('')}</select></label>

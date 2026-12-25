@@ -11,6 +11,7 @@ const ACCOUNT_TYPES = {
   realestate:     { label: 'Real estate',           side: 'asset',     bucket: 'illiquid', cls: 'Real estate' },
   vehicle:        { label: 'Vehicle',               side: 'asset',     bucket: 'illiquid', cls: 'Other' },
   otherAsset:     { label: 'Other asset',           side: 'asset',     bucket: 'illiquid', cls: 'Other' },
+  lifeCash:       { label: 'Life insurance cash value', side: 'asset', bucket: 'illiquid', cls: 'Other', kept: true },   // kept by a policy (24-insurance.js), never added by hand
   credit:         { label: 'Credit card',           side: 'liability', bucket: 'debt', ledger: true },
   mortgage:       { label: 'Mortgage',              side: 'liability', bucket: 'debt' },
   loan:           { label: 'Loan',                  side: 'liability', bucket: 'debt' },
@@ -19,7 +20,7 @@ const ACCOUNT_TYPES = {
 const BUCKETS = [
   { id: 'cash',     label: 'Cash',                        types: ['checking', 'savings'] },
   { id: 'invest',   label: 'Investments',                 types: ['brokerage', 'retirement', 'education', 'hsa', 'crypto'] },
-  { id: 'illiquid', label: 'Property and private assets', types: ['realestate', 'private', 'vehicle', 'otherAsset'] },
+  { id: 'illiquid', label: 'Property and private assets', types: ['realestate', 'private', 'vehicle', 'otherAsset', 'lifeCash'] },
   { id: 'debt',     label: 'Liabilities',                 types: ['credit', 'mortgage', 'loan', 'otherLiability'] },
 ];
 const ASSET_CLASSES = ['Cash', 'US stocks', 'International stocks', 'Bonds', 'Real estate', 'Private & alternatives', 'Crypto', 'Other'];
@@ -114,6 +115,7 @@ function defaultState() {
     holdings: [], recurring: [], snapshots: {}, reviews: {}, goals: [], plan: defaultPlan(), tax: {}, banks: { items: [], price: null },
     paystubs: [],   // pay stubs typed in or read from a PDF (29-paystubs.js); numbers and row labels only
     shares: defaultShares(), yearly: defaultYearly(),
+    policies: [],   // insurance policies (24-insurance.js)
   };
 }
 function migrate(s) {
@@ -122,8 +124,10 @@ function migrate(s) {
   s = Object.assign(d, s || {});
   s.settings = Object.assign(defaultState().settings, s.settings || {});
   s.plan = Object.assign(defaultPlan(), s.plan || {});
-  for (const k of ['accounts', 'transactions', 'categories', 'rules', 'holdings', 'recurring', 'goals', 'paystubs']) if (!Array.isArray(s[k])) s[k] = [];
-  s.paystubs = s.paystubs.filter((x, i, all) => x && typeof x === 'object' && typeof x.id === 'string' && x.id && all.findIndex(y => y && y.id === x.id) === i);   // pay stubs (29-paystubs.js): each a whole item with its own id
+  for (const k of ['accounts', 'transactions', 'categories', 'rules', 'holdings', 'recurring', 'goals', 'paystubs', 'policies']) if (!Array.isArray(s[k])) s[k] = [];
+  const wholeWithIds = list => list.filter((x, i, all) => x && typeof x === 'object' && typeof x.id === 'string' && x.id && all.findIndex(y => y && y.id === x.id) === i);
+  s.paystubs = wholeWithIds(s.paystubs);   // pay stubs (29-paystubs.js): each a whole item with its own id
+  s.policies = wholeWithIds(s.policies);   // insurance policies (24-insurance.js), the same
   for (const k of ['snapshots', 'reviews', 'tax']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   if (!s.banks || typeof s.banks !== 'object' || !Array.isArray(s.banks.items)) s.banks = { items: [], price: s.banks?.price ?? null };
   if (!s.categories.length) s.categories = defaultCategories();
@@ -148,6 +152,7 @@ function migrate(s) {
     s.version = 2;
   }
   s.shares = migrateShares(s.shares); fixShareOwner(s); s.yearly = migrateYearly(s.yearly);
+  tidyPolicyAccounts(s);   // cash value accounts follow their policies
   tidyPayees(s);
   return s;
 }
@@ -527,6 +532,11 @@ function recordSnapshot() {
 }
 /* Set an account's balance by hand (anchors ledger accounts). */
 function setBalance(a, value, date = today()) {
+  const pol = policyOfAccount(a);   // a policy's cash value account: the new balance is its cash value (less what's borrowed)
+  if (pol) {
+    if (round2(value) === round2(accountValue(a))) return;   // unchanged: keep the policy's cash value and date (it can't show below $0 when more is borrowed)
+    pol.cashValue = round2(value + Math.max(0, insNum(pol.loan) || 0)); pol.cashDate = date;
+  }
   a.balance = round2(value); a.balanceDate = date;
   if (a.ledger) { a.anchorBalance = round2(value); a.anchorDate = date; }
 }

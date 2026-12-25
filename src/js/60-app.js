@@ -15,6 +15,7 @@ const ACTIONS = {
   'add-rule': () => ruleModal(),
   'add-goal': () => goalModal(),
   'add-share-award': () => shareAwardModal(),
+  'add-policy': () => policyModal(),
   'add-share-payment': () => sharePaymentModal(),
   'share-count': () => shareCountModal(),
   'palette': () => openPalette(),
@@ -315,7 +316,7 @@ function updateBulk() {
 }
 
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-close],[data-imp],[data-act],[data-md],[data-month],[data-nwrange],[data-mode],[data-tab],[data-by],[data-lens],[data-tagfilter],[data-edit-txn],[data-edit-acct],[data-history],[data-reconcile],[data-edit-holding],[data-edit-rec],[data-edit-cat],[data-edit-rule],[data-edit-goal],[data-add-rep],[data-more],[data-review-done],[data-restore],[data-member-del],#save-status,#menu-btn');
+  const el = e.target.closest('[data-close],[data-imp],[data-act],[data-md],[data-month],[data-nwrange],[data-mode],[data-tab],[data-by],[data-lens],[data-tagfilter],[data-edit-txn],[data-edit-acct],[data-policy],[data-history],[data-reconcile],[data-edit-holding],[data-edit-rec],[data-edit-cat],[data-edit-rule],[data-edit-goal],[data-add-rep],[data-more],[data-review-done],[data-restore],[data-member-del],#save-status,#menu-btn');
   if (!el) return;
   const d = el.dataset;
   if ('close' in d) return closeModal();
@@ -341,9 +342,10 @@ document.addEventListener('click', e => {
   if (d.shareAward) return shareAwardModal(d.shareAward);
   if (d.sharePay) return sharePaymentModal(d.sharePay);
   if (d.shareEps) return shareEarningsModal(d.shareEps);
+  if (d.policy) return policyModal(d.policy);
   if (d.addRep) { const r = detectRepeating()[+d.addRep]; if (r) recModal(null, { name: r.payee, amount: -r.monthly, freq: 'monthly', nextDate: nextOccurrence(r.lastDate, 'monthly'), categoryId: r.categoryId }); return; }
   if (d.more) return setParam('limit', d.more);
-  if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); if (UI.lens === id) UI.lens = ''; fixShareOwner(state); commit(); return; }
+  if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); fixPolicyPeople(state, id); if (UI.lens === id) UI.lens = ''; fixShareOwner(state); commit(); return; }
   if (d.restore) {
     (async () => {
       const b = (await listBackups()).find(x => x.name === d.restore); if (!b) return;
@@ -430,7 +432,7 @@ document.addEventListener('input', e => {
 
 /* ---------- keyboard ---------- */
 let _gPending = 0;
-const GO_KEYS = { o: 'overview', t: 'transactions', b: 'budget', c: 'cashflow', a: 'accounts', i: 'investments', p: 'property', r: 'reports', l: 'planning', x: 'taxes', m: 'review', s: 'data', h: 'shares' };
+const GO_KEYS = { o: 'overview', t: 'transactions', b: 'budget', c: 'cashflow', a: 'accounts', i: 'investments', p: 'property', r: 'reports', l: 'planning', x: 'taxes', m: 'review', s: 'data', h: 'shares', u: 'insurance' };
 document.addEventListener('keydown', e => {
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   const mod = e.metaKey || e.ctrlKey;

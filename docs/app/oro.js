@@ -159,6 +159,7 @@ const ACCOUNT_TYPES = {
   realestate:     { label: 'Real estate',           side: 'asset',     bucket: 'illiquid', cls: 'Real estate' },
   vehicle:        { label: 'Vehicle',               side: 'asset',     bucket: 'illiquid', cls: 'Other' },
   otherAsset:     { label: 'Other asset',           side: 'asset',     bucket: 'illiquid', cls: 'Other' },
+  lifeCash:       { label: 'Life insurance cash value', side: 'asset', bucket: 'illiquid', cls: 'Other', kept: true },   // kept by a policy (24-insurance.js), never added by hand
   credit:         { label: 'Credit card',           side: 'liability', bucket: 'debt', ledger: true },
   mortgage:       { label: 'Mortgage',              side: 'liability', bucket: 'debt' },
   loan:           { label: 'Loan',                  side: 'liability', bucket: 'debt' },
@@ -167,7 +168,7 @@ const ACCOUNT_TYPES = {
 const BUCKETS = [
   { id: 'cash',     label: 'Cash',                        types: ['checking', 'savings'] },
   { id: 'invest',   label: 'Investments',                 types: ['brokerage', 'retirement', 'education', 'hsa', 'crypto'] },
-  { id: 'illiquid', label: 'Property and private assets', types: ['realestate', 'private', 'vehicle', 'otherAsset'] },
+  { id: 'illiquid', label: 'Property and private assets', types: ['realestate', 'private', 'vehicle', 'otherAsset', 'lifeCash'] },
   { id: 'debt',     label: 'Liabilities',                 types: ['credit', 'mortgage', 'loan', 'otherLiability'] },
 ];
 const ASSET_CLASSES = ['Cash', 'US stocks', 'International stocks', 'Bonds', 'Real estate', 'Private & alternatives', 'Crypto', 'Other'];
@@ -262,6 +263,7 @@ function defaultState() {
     holdings: [], recurring: [], snapshots: {}, reviews: {}, goals: [], plan: defaultPlan(), tax: {}, banks: { items: [], price: null },
     paystubs: [],   // pay stubs typed in or read from a PDF (29-paystubs.js); numbers and row labels only
     shares: defaultShares(), yearly: defaultYearly(),
+    policies: [],   // insurance policies (24-insurance.js)
   };
 }
 function migrate(s) {
@@ -270,8 +272,10 @@ function migrate(s) {
   s = Object.assign(d, s || {});
   s.settings = Object.assign(defaultState().settings, s.settings || {});
   s.plan = Object.assign(defaultPlan(), s.plan || {});
-  for (const k of ['accounts', 'transactions', 'categories', 'rules', 'holdings', 'recurring', 'goals', 'paystubs']) if (!Array.isArray(s[k])) s[k] = [];
-  s.paystubs = s.paystubs.filter((x, i, all) => x && typeof x === 'object' && typeof x.id === 'string' && x.id && all.findIndex(y => y && y.id === x.id) === i);   // pay stubs (29-paystubs.js): each a whole item with its own id
+  for (const k of ['accounts', 'transactions', 'categories', 'rules', 'holdings', 'recurring', 'goals', 'paystubs', 'policies']) if (!Array.isArray(s[k])) s[k] = [];
+  const wholeWithIds = list => list.filter((x, i, all) => x && typeof x === 'object' && typeof x.id === 'string' && x.id && all.findIndex(y => y && y.id === x.id) === i);
+  s.paystubs = wholeWithIds(s.paystubs);   // pay stubs (29-paystubs.js): each a whole item with its own id
+  s.policies = wholeWithIds(s.policies);   // insurance policies (24-insurance.js), the same
   for (const k of ['snapshots', 'reviews', 'tax']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   if (!s.banks || typeof s.banks !== 'object' || !Array.isArray(s.banks.items)) s.banks = { items: [], price: s.banks?.price ?? null };
   if (!s.categories.length) s.categories = defaultCategories();
@@ -296,6 +300,7 @@ function migrate(s) {
     s.version = 2;
   }
   s.shares = migrateShares(s.shares); fixShareOwner(s); s.yearly = migrateYearly(s.yearly);
+  tidyPolicyAccounts(s);   // cash value accounts follow their policies
   tidyPayees(s);
   return s;
 }
@@ -675,6 +680,11 @@ function recordSnapshot() {
 }
 /* Set an account's balance by hand (anchors ledger accounts). */
 function setBalance(a, value, date = today()) {
+  const pol = policyOfAccount(a);   // a policy's cash value account: the new balance is its cash value (less what's borrowed)
+  if (pol) {
+    if (round2(value) === round2(accountValue(a))) return;   // unchanged: keep the policy's cash value and date (it can't show below $0 when more is borrowed)
+    pol.cashValue = round2(value + Math.max(0, insNum(pol.loan) || 0)); pol.cashDate = date;
+  }
   a.balance = round2(value); a.balanceDate = date;
   if (a.ledger) { a.anchorBalance = round2(value); a.anchorDate = date; }
 }
@@ -1264,7 +1274,7 @@ function attentionItems() {
   else if ((Store.dir || Store.handle) && Store.perm !== 'granted') items.push({ tone: 'warn', text: `Ọrọ̀ needs permission again to save to ${Store.fileName}`, go: '#/data' });
   const unc = state.transactions.filter(isUncat).length;
   if (unc) items.push({ tone: 'warn', text: `${unc} transaction${unc > 1 ? 's' : ''} need a category`, go: '#/transactions?cat=_none&m=all' });
-  const stale = activeAccounts().filter(a => !holdingsFor(a.id).length && !a.ledger && a.balanceDate && daysBetween(a.balanceDate, today()) > (state.settings.staleDays || 35));
+  const stale = activeAccounts().filter(a => !holdingsFor(a.id).length && !a.ledger && !ACCOUNT_TYPES[a.type]?.kept && a.balanceDate && daysBetween(a.balanceDate, today()) > (state.settings.staleDays || 35));
   if (stale.length) items.push({ tone: 'info', text: `${stale.length} balance${stale.length > 1 ? 's are' : ' is'} more than ${state.settings.staleDays} days old`, go: '#/accounts?update=1' });
   const marks = state.holdings.filter(h => h.private && daysBetween(h.priceDate || '2000-01-01', today()) > 90);
   if (marks.length) items.push({ tone: 'info', text: `${marks.length} private holding${marks.length > 1 ? 's' : ''} last valued over 90 days ago`, go: '#/investments' });
@@ -1324,6 +1334,151 @@ function priceChanges() {
     }
     return out.sort((a, b) => Math.abs(b.now - b.was) - Math.abs(a.now - a.was));
   });
+}
+
+/* ================= Insurance: what each policy would pay and costs, and its cash value =================
+   Life insurance (term, group through work, whole, universal), disability and long-term care, in state.policies (whole
+   items with ids, so they sync one by one). The page is 57-insurance.js.
+   - In your estate when the owner is (you, your spouse, joint, a revocable trust); out when an irrevocable trust, a child,
+     a charity or someone else owns it (inEstate, 50-ui.js). Disability and long-term care aren't part of the estate.
+   - What a policy would pay is never counted in net worth. A whole or universal policy's cash value is: through an
+     account Ọrọ̀ keeps for it (type lifeCash, id life-<policy id>, the same on every device; tidyPolicyAccounts).
+   - Premiums are already spending (the Life and disability insurance category, pay stubs), so nothing here adds to cash
+     flow; the cost a year is shown, not counted again. */
+const INS_KINDS = { term: 'Term life', group: 'Group life through work', whole: 'Whole life', universal: 'Universal life', disability: 'Disability', ltc: 'Long-term care' };
+const INS_SHORT = { ...INS_KINDS, group: 'Group life' };   // in a policy's name: "Group life on Alex"
+const INS_LIFE = new Set(['term', 'group', 'whole', 'universal']);
+const INS_CASH = new Set(['whole', 'universal']);          // can build cash value
+const INS_ENDS = new Set(['term', 'universal', 'disability']);   // can have a year the coverage ends
+const INS_SPAN_MAX = 40;
+const insNum = v => (v === '' || v == null || !Number.isFinite(+v) ? null : +v);
+const isLifePolicy = p => INS_LIFE.has(p?.kind);
+const policies = () => (Array.isArray(state.policies) ? state.policies : []);
+
+/* "Term life on Alex", or the name typed for it. `ms` is the household's members (a state not yet in use passes its own). */
+function policyName(p, ms) {
+  const typed = String(p?.name || '').trim();
+  if (typed) return typed;
+  const who = (ms || members()).find(m => m.id === p?.insured)?.name || 'someone';
+  return `${INS_SHORT[p?.kind] || 'Policy'} on ${who}`;
+}
+
+/* A person's yearly pay for group life's "times pay": their regular paycheck from pay stubs times paychecks a year (this
+   year's stubs, else last year's), else the pay typed on Taxes. { pay, from: 'stubs' | 'taxes' } or null. */
+function basePayInfo(id, year) {
+  for (const y of [year, year - 1]) {
+    const j = stubYear(id, y)?.main;
+    const per = j?.freq ? FREQ_PER_YEAR[j.freq] : null;
+    if (j?.regular && per) { const g = stubLines(j.regular).gross; if (g > 0) return { pay: round2(g * per), from: 'stubs' }; }
+  }
+  const typed = insNum(state.tax?.household?.[year]?.people?.[id]?.gross);
+  return typed > 0 ? { pay: typed, from: 'taxes' } : null;
+}
+const basePay = (id, year) => basePayInfo(id, year)?.pay ?? null;
+
+/* Covered in `year`? A policy with an end year counts up to the year before it. */
+const policyActive = (p, year) => !(INS_ENDS.has(p?.kind) && insNum(p.endYear) != null && year >= insNum(p.endYear));
+/* What it would pay: life insurance its death benefit (less anything borrowed against it; group life at times pay uses the
+   pay of `year`); disability and long-term care their monthly benefit. */
+function policyPays(p, year) {
+  if (!p) return 0;
+  if (p.kind === 'group' && insNum(p.timesPay) > 0) return round2(insNum(p.timesPay) * (basePay(p.insured, year) || 0));
+  const b = Math.max(0, insNum(p.benefit) || 0);
+  return INS_CASH.has(p.kind) ? round2(Math.max(0, b - Math.max(0, insNum(p.loan) || 0))) : round2(b);
+}
+/* Its cash value less anything borrowed (whole and universal life), or null. */
+function policyCash(p) {
+  if (!INS_CASH.has(p?.kind) || insNum(p.cashValue) == null) return null;
+  return round2(Math.max(0, insNum(p.cashValue) - Math.max(0, insNum(p.loan) || 0)));
+}
+const policyYearCost = p => round2(Math.max(0, insNum(p?.premium) || 0) * (FREQ_PER_YEAR[p?.freq] || 12));
+const policyOwner = p => p?.owner || p?.insured || 'joint';
+const policyInEstate = p => inEstate(policyOwner(p));
+
+/* The household's coverage now: would pay (life, in force), in and out of your estate, cash value (in and out), cost a
+   year (policies in force), and each insured person's life coverage, through work, disability and long-term care benefit
+   a month and cost. */
+function insuranceTotals(now) {
+  const year = yearOfISO(now), t = { pays: 0, inEstate: 0, outEstate: 0, cash: 0, cashIn: 0, cashOut: 0, cost: 0, people: {} };
+  for (const p of policies()) {
+    const cash = policyCash(p), inside = policyInEstate(p);
+    if (cash != null) { t.cash += cash; if (inside) t.cashIn += cash; else t.cashOut += cash; }   // counted while it's typed, as net worth counts its account, even after the coverage ends
+    if (!policyActive(p, year)) continue;
+    const who = t.people[p.insured] || (t.people[p.insured] = { life: 0, work: 0, dis: 0, ltc: 0, cost: 0 });
+    const v = policyPays(p, year), c = policyYearCost(p);
+    t.cost += c; who.cost += c;
+    if (isLifePolicy(p)) { t.pays += v; if (inside) t.inEstate += v; else t.outEstate += v; who.life += v; if (p.kind === 'group') who.work += v; }
+    else if (p.kind === 'disability') who.dis += v;
+    else if (p.kind === 'ltc') who.ltc += v;
+  }
+  for (const k of ['pays', 'inEstate', 'outEstate', 'cash', 'cashIn', 'cashOut', 'cost']) t[k] = round2(t[k]);
+  for (const w of Object.values(t.people)) for (const k of Object.keys(w)) w[k] = round2(w[k]);
+  return t;
+}
+/* What life insurance would pay, by owner, in or out of your estate: { ownerId: amount } (Balance sheet). */
+function lifeByOwner(now, inside) {
+  const year = yearOfISO(now), out = {};
+  for (const p of policies()) {
+    if (!isLifePolicy(p) || !policyActive(p, year) || policyInEstate(p) !== inside) continue;
+    const o = policyOwner(p); out[o] = round2((out[o] || 0) + policyPays(p, year));
+  }
+  return out;
+}
+/* Life insurance year by year, from this year to the year after the last one ends (at least ten years, at most forty):
+   [{ year, own, work }]. Each policy keeps this year's amount (group life this year's pay). */
+function insuranceYears(now) {
+  const y0 = yearOfISO(now), life = policies().filter(isLifePolicy);
+  const last = Math.max(0, ...life.filter(p => INS_ENDS.has(p.kind)).map(p => insNum(p.endYear) || 0));
+  const y1 = Math.min(y0 + INS_SPAN_MAX - 1, Math.max(y0 + 9, last + 1));
+  const amt = new Map(life.map(p => [p, policyPays(p, y0)]));
+  const out = [];
+  for (let y = y0; y <= y1; y++) {
+    let own = 0, work = 0;
+    for (const p of life) if (policyActive(p, y)) { if (p.kind === 'group') work += amt.get(p); else own += amt.get(p); }
+    out.push({ year: y, own: round2(own), work: round2(work) });
+  }
+  return out;
+}
+/* Each year life insurance falls, by how much, and which policies end then: [{ year, less, ends: [names] }]. */
+function insuranceDrops(now) {
+  const Y = insuranceYears(now), out = [];
+  for (let i = 1; i < Y.length; i++) {
+    const less = round2(Y[i - 1].own + Y[i - 1].work - Y[i].own - Y[i].work);
+    if (less > 0.005) out.push({ year: Y[i].year, less, ends: policies().filter(p => isLifePolicy(p) && insNum(p.endYear) === Y[i].year).map(p => policyName(p)) });
+  }
+  return out;
+}
+
+/* The accounts that carry cash value into net worth: one per whole or universal policy with a cash value, owned like the
+   policy, worth its cash value less what's borrowed, dated as typed. Made, kept in step and taken away here: on every
+   policy save and in migrate(). Runs the same on every device (same ids, same values), so the Mac and phone agree. */
+function tidyPolicyAccounts(s) {
+  if (!s || !Array.isArray(s.accounts)) return;
+  const want = new Map();
+  for (const p of Array.isArray(s.policies) ? s.policies : []) if (p && p.id && policyCash(p) != null) want.set(`life-${p.id}`, p);
+  s.accounts = s.accounts.filter(a => a?.type !== 'lifeCash' || want.has(a.id));
+  for (const [id, p] of want) {
+    const rec = { name: `${policyName(p, s.settings?.members)}, cash value`, type: 'lifeCash', owner: policyOwner(p), institution: String(p.company || '').trim(),
+      balance: policyCash(p), balanceDate: p.cashDate || null, ledger: false, policyId: p.id };
+    const a = s.accounts.find(x => x.id === id);
+    if (!a) { s.accounts.push({ id, ...rec }); continue; }
+    for (const [k, v] of Object.entries(rec)) if (a[k] !== v) a[k] = v;
+  }
+}
+/* The policy behind a cash value account. */
+const policyOfAccount = a => (a?.type === 'lifeCash' ? policies().find(p => p.id === a.policyId) || null : null);
+/* Who a policy can insure: the household's people, not Joint. */
+function insurablePeople() { const ps = people().filter(m => m.id !== 'joint'); return ps.length ? ps : people(); }
+/* A member taken out of the household: the policies they owned go to Joint, like their accounts, and one that insured
+   them insures the first adult left (as the share awards do), so no policy or cash value account points at someone gone. */
+function fixPolicyPeople(s, id) {
+  const ms = s.settings?.members || [];
+  const adult = ms.find(m => m.id !== 'joint' && (!m.role || m.role === 'adult'));
+  for (const p of Array.isArray(s.policies) ? s.policies : []) {
+    if (p.owner === id) p.owner = 'joint';
+    if (p.insured === id) { p.insured = adult ? adult.id : 'joint'; if (!isLifePolicy(p)) p.owner = p.insured; }
+  }
+  tidyPolicyAccounts(s);
 }
 
 /* ================= Work share awards: the three kinds and what they could pay =================
@@ -3978,7 +4133,7 @@ function startImport(preset = {}) {
   openModal({ title: 'Import', wide: true, body: '<div id="imp"></div>', id: 'import-modal' });
   renderImport();
 }
-const txnAccounts = () => activeAccounts().filter(a => !holdingsFor(a.id).length && !['realestate', 'vehicle', 'private'].includes(a.type));
+const txnAccounts = () => activeAccounts().filter(a => !holdingsFor(a.id).length && !['realestate', 'vehicle', 'private'].includes(a.type) && !ACCOUNT_TYPES[a.type]?.kept);
 function txnAccountOptions(sel, newLabel = 'New account…') {
   return `<option value="">Choose an account…</option>` +
     txnAccounts().map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}${a.institution ? ' · ' + esc(a.institution) : ''}</option>`).join('') +
@@ -3989,7 +4144,7 @@ function invAccountOptions(sel) {
   return accts.map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('') + `<option value="__new" ${sel === '__new' ? 'selected' : ''}>New account…</option>`;
 }
 function newAccountFields(prefix, def = {}) {
-  const types = def.types || Object.keys(ACCOUNT_TYPES);
+  const types = (def.types || Object.keys(ACCOUNT_TYPES)).filter(t => !ACCOUNT_TYPES[t]?.kept);   // kept accounts (a policy's cash value) are made by Ọrọ̀
   return `<div class="inline-new">
     <label class="field"><span>Account name</span><input id="${prefix}-name" value="${esc(def.name || '')}" placeholder="e.g. Checking"></label>
     <label class="field"><span>Type</span><select id="${prefix}-type">${types.map(t => `<option value="${t}" ${t === def.type ? 'selected' : ''}>${ACCOUNT_TYPES[t].label}</option>`).join('')}</select></label>
@@ -5529,7 +5684,7 @@ try { UI.mode = localStorage.getItem('keel.mode') || 'detailed'; UI.lens = sessi
 const PAGES = [
   ['overview', 'Overview', ''], ['checkin', 'Check-in', ''], ['transactions', 'Transactions', ''], ['budget', 'Budget', ''], ['cashflow', 'Cash flow', ''],
   ['accounts', 'Accounts', 'Wealth'], ['balance', 'Balance sheet', 'Wealth'], ['investments', 'Investments', 'Wealth'], ['property', 'Property', 'Wealth'],
-  ['reports', 'Reports', 'Plan'], ['planning', 'Planning', 'Plan'], ['shares', 'Shares', 'Plan'], ['taxes', 'Taxes', 'Plan'], ['review', 'Monthly review', 'Plan'],
+  ['reports', 'Reports', 'Plan'], ['planning', 'Planning', 'Plan'], ['shares', 'Shares', 'Plan'], ['insurance', 'Insurance', 'Plan'], ['taxes', 'Taxes', 'Plan'], ['review', 'Monthly review', 'Plan'],
   ['data', 'Settings', 'end'],
 ];
 /* The whose-money menu filters these pages; Simple/Detailed changes these. Each shows only where it does something. */
@@ -5753,7 +5908,7 @@ function buildShell() {
 /* The More sheet on iPhone: the pages that aren't in the tab bar, plus Money date */
 function morePagesSheet() {
   const { page } = route();
-  const desc = { balance: 'Who owns what, and what’s out of your estate', checkin: 'What needs you today, this week or this month', cashflow: 'Bills, paychecks and the next 90 days', investments: 'Holdings, allocation and fees', property: 'Home, rental and other assets', reports: 'Cash flow, spending, income statement', planning: 'Retirement, goals, debt payoff', shares: 'Work share awards and what they could pay', taxes: 'Schedule E and deductions for your CPA', review: 'Close out the month together', data: 'Sync, security, household, rules' };
+  const desc = { balance: 'Who owns what, and what’s out of your estate', checkin: 'What needs you today, this week or this month', cashflow: 'Bills, paychecks and the next 90 days', investments: 'Holdings, allocation and fees', property: 'Home, rental and other assets', reports: 'Cash flow, spending, income statement', planning: 'Retirement, goals, debt payoff', shares: 'Work share awards and what they could pay', insurance: 'Life, disability and long-term care', taxes: 'Schedule E and deductions for your CPA', review: 'Close out the month together', data: 'Sync, security, household, rules' };
   const links = shownPages().filter(([id]) => !TAB_PAGES.includes(id)).map(([id, label]) => `<a class="more-link ${id === page ? 'on' : ''}" href="#/${id}" data-close><strong>${label}</strong><span>${desc[id] || ''}</span></a>`).join('');
   openModal({ title: 'More', body: `<div class="more-list">${links}</div>
     <div class="more-row"><button class="btn money-date-btn" data-act="more-money-date">Money date</button>
@@ -5892,7 +6047,7 @@ function acctOptions(sel, filter, emptyLabel) {
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
 const amt = (n, opts) => `<span class="num ${signClass(n)}">${money(n, opts)}</span>`;
-const ORO_BUILD = 'c482b02';
+const ORO_BUILD = 'f7e9a0b';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -6760,8 +6915,8 @@ VIEWS.accounts = p => {
         return `<tr>
           <th scope="row" class="acct-name"><button class="linklike" data-edit-acct="${a.id}">${esc(a.name)}</button>${a.institution ? `<div class="muted small">${esc(a.institution)}${a.last4 ? ` ending ${esc(a.last4)}` : ''}</div>` : ''}</th>
           <td class="hide-sm muted">${byOwner || !multi ? `${esc(ACCOUNT_TYPES[a.type]?.label)}${a.rental ? ', rental' : ''}${hs ? `, ${hs} holding${hs > 1 ? 's' : ''}` : ''}` : `<span class="person-dot" style="background:${memberColor(a.owner || 'joint')}"></span>${esc(memberName(a.owner || 'joint'))}`}</td>
-          <td class="acct-asof" data-v="${esc(accountAsOf(a) || '')}">${staleTag(accountAsOf(a))}${a.reconciledThrough ? `<div class="muted small">Reconciled ${dateLabel(a.reconciledThrough)}</div>` : ''}</td>
-          <td class="num acct-val" data-v="${round2(v)}">${updating && !hs ? `<input class="bal-input" data-bal="${a.id}" inputmode="decimal" value="${round2(accountValue(a))}" aria-label="Balance for ${esc(a.name)}">` : `<span class="${byOwner ? signClass(v) : ''}">${money(v)}</span>`}</td>
+          <td class="acct-asof" data-v="${esc(accountAsOf(a) || '')}">${staleTag(accountAsOf(a), ACCOUNT_TYPES[a.type]?.kept ? 400 : undefined)}${a.reconciledThrough ? `<div class="muted small">Reconciled ${dateLabel(a.reconciledThrough)}</div>` : ''}</td>
+          <td class="num acct-val" data-v="${round2(v)}">${updating && !hs && !ACCOUNT_TYPES[a.type]?.kept ? `<input class="bal-input" data-bal="${a.id}" inputmode="decimal" value="${round2(accountValue(a))}" aria-label="Balance for ${esc(a.name)}">` : `<span class="${byOwner ? signClass(v) : ''}">${money(v)}</span>`}</td>
           <td class="acts"><button class="linklike small" data-history="${a.id}">History</button>${a.ledger ? ` <button class="linklike small" data-reconcile="${a.id}">Reconcile</button>` : ''}</td></tr>`;
       }).join('')}</tbody>
       <tfoot><tr><th scope="row">Total</th><td class="hide-sm"></td><td class="acct-pad"></td><td class="num total">${money(subtotal)}</td><td class="acct-pad"></td></tr></tfoot>
@@ -7004,7 +7159,7 @@ VIEWS.review = p => {
     return { b, change: val(e) - val(s) };
   });
   const unc = txs.filter(t => !t.categoryId).length;
-  const stale = activeAccounts().filter(a => !holdingsFor(a.id).length && (!a.balanceDate || a.balanceDate < `${mk}-${pad2(Math.min(25, +monthEnd(mk).slice(8)))}`)).length;
+  const stale = activeAccounts().filter(a => !holdingsFor(a.id).length && !ACCOUNT_TYPES[a.type]?.kept && (!a.balanceDate || a.balanceDate < `${mk}-${pad2(Math.min(25, +monthEnd(mk).slice(8)))}`)).length;
   const marks = state.holdings.filter(h => h.private && daysBetween(h.priceDate || '2000-01-01', monthEnd(mk)) > 90).length;
   const unrec = activeAccounts().filter(a => a.ledger && txByAccount(a.id).some(t => t.date <= monthEnd(mk)) && (!a.reconciledThrough || a.reconciledThrough < monthEnd(mk))).length;
   const newRep = detectRepeating().filter(r => r.firstSeen.startsWith(mk) || (r.isNew && mk === lm));
@@ -7305,6 +7460,7 @@ const BS_ASSETS = [
   ['Cryptocurrency', ['crypto']],
   ['Real estate', ['realestate']],
   ['Private investments', ['private']],
+  ['Life insurance cash value', ['lifeCash']],
   ['Other assets', ['vehicle', 'otherAsset']],
 ];
 const BS_LIABILITIES = [
@@ -7314,12 +7470,12 @@ const BS_LIABILITIES = [
   ['Other liabilities', ['otherLiability']],
 ];
 const BS_ROLE_ORDER = { adult: 0, revocable: 1, joint: 2, kid: 3, irrevocable: 4, charity: 5, other: 6 };
-function bsOwners(list) {
-  const ms = members();
-  return ms.filter(m => list.some(a => (a.owner || 'joint') === m.id))
+function bsOwners(list, extra = []) {   // extra: owners with nothing but life insurance in this statement
+  const ms = members(), ids = new Set([...list.map(a => a.owner || 'joint'), ...extra]);
+  return ms.filter(m => ids.has(m.id))
     .sort((a, b) => BS_ROLE_ORDER[roleOf(a.id)] - BS_ROLE_ORDER[roleOf(b.id)] || ms.indexOf(a) - ms.indexOf(b));
 }
-function bsTable(list, owners, { simple, totalLabel }) {
+function bsTable(list, owners, { simple, totalLabel, life = {} }) {
   const cols = owners.map(m => m.id), n = cols.length + 2;
   const val = a => accountValue(a);
   const cell = v => `<td class="num">${v ? money(v, { cents: false }) : '<span class="muted">—</span>'}</td>`;
@@ -7347,6 +7503,8 @@ function bsTable(list, owners, { simple, totalLabel }) {
   if (L) html += `<tr class="bs-total"><th scope="row">Total liabilities</th>${rowCells(L)}</tr>`;
   const NW = Object.fromEntries(cols.map(c => [c, A[c] - (L ? L[c] : 0)]));
   html += `<tr class="bs-nw"><th scope="row">${totalLabel}</th>${cols.map(c => `<td class="num">${money(NW[c], { cents: false })}</td>`).join('')}<td class="num bs-tot">${money(sum(Object.values(NW)), { cents: false })}</td></tr>`;
+  // what life insurance would pay, by owner: shown under the total, never added to it (24-insurance.js)
+  if (Object.values(life).some(v => v > 0)) html += `<tr class="bs-life"><th scope="row"><a href="#/insurance">Life insurance would pay</a><span class="muted small bs-life-note">Not counted in ${totalLabel === 'Net worth' ? 'net worth' : 'the total'}</span></th>${cols.map(c => cell(life[c] || 0)).join('')}<td class="num bs-tot">${money(sum(Object.values(life)), { cents: false })}</td></tr>`;
   return `${owners.length > 1 ? '<p class="muted small only-sm bs-swipe">Swipe the statement sideways to see each owner.</p>' : ''}<div class="scroll-table bs-wrap"><table class="ledger bs-table">
     <thead><tr><th scope="col"></th>${owners.map(m => `<th scope="col" class="num"><span class="person-dot" style="background:${memberColor(m.id)}"></span>${esc(m.name)}${roleOf(m.id) !== 'adult' && m.id !== 'joint' ? `<span class="muted small bs-role">${esc(OWNER_ROLES[roleOf(m.id)])}</span>` : ''}</th>`).join('')}<th scope="col" class="num">Total</th></tr></thead>
     <tbody>${html}</tbody></table></div>`;
@@ -7354,7 +7512,8 @@ function bsTable(list, owners, { simple, totalLabel }) {
 VIEWS.balance = p => {
   const tab = p.t === 'out' ? 'out' : 'in', simple = UI.mode === 'simple';
   const all = activeAccounts(), inA = all.filter(acctInEstate), outA = all.filter(a => !acctInEstate(a));
-  const t = totals(), assets = inA.filter(a => !isLiability(a)), owners = bsOwners(tab === 'in' ? inA : outA);
+  const lifeIn = lifeByOwner(today(), true), lifeOut = lifeByOwner(today(), false);
+  const t = totals(), assets = inA.filter(a => !isLiability(a)), owners = bsOwners(tab === 'in' ? inA : outA, Object.keys(tab === 'in' ? lifeIn : lifeOut));
   const outTotal = sum(outA.map(signedValue));
   const head = pageHead('Balance sheet', `As of ${dateLabel(today(), true)}. ${tab === 'in' ? 'Who owns what, in your estate.' : 'What children, trusts, charities and others own. Tracked here, not counted in your net worth.'}`,
     `<button class="btn ghost" data-act="print">Print</button>`) + tabs('t', tab, [['in', 'Net worth'], ['out', 'Out of estate']]);
@@ -7364,15 +7523,185 @@ VIEWS.balance = p => {
     return head + `
     <dl class="kpis bs-kpis"><div><dt>Total assets</dt><dd class="num">${money(t.assets, { cents: false })}</dd></div><div><dt>Total liabilities</dt><dd class="num">${money(t.liabilities, { cents: false })}</dd></div><div><dt>Net worth</dt><dd class="num">${money(t.netWorth, { cents: false })}</dd></div>
       ${outA.length ? `<div><dt><a href="#/balance?t=out">Out of estate</a></dt><dd class="num muted">${money(outTotal, { cents: false })}</dd><span class="muted small">Not counted</span></div>` : ''}</dl>
-    ${bsTable(inA, owners, { simple, totalLabel: 'Net worth' })}
+    ${bsTable(inA, owners, { simple, totalLabel: 'Net worth', life: lifeIn })}
     <p class="muted small bs-note">Each account sits in its owner’s column; change an owner in the account. ${simple ? 'Switch to Detailed to see every account.' : 'Switch to Simple for section totals only.'} ${people().length > 1 ? '' : 'Add your spouse and others in Settings › Household to split this by owner.'}</p>`;
   }
+  const lifeOutTotal = round2(sum(Object.values(lifeOut)));
+  if (!outA.length && lifeOutTotal > 0) return head + `<p class="bs-note">No accounts are owned outside your estate. Life insurance owned outside it would pay <strong class="num">${money(lifeOutTotal, { cents: false })}</strong>, not counted here: see <a href="#/insurance">Insurance</a>.</p>`;
   if (!outA.length) return head + emptyState('Nothing out of your estate yet', 'Accounts owned by your children, an irrevocable trust, a charity or donor-advised fund, or someone else show here. Mark who’s who in Settings › Household, then set each account’s owner.', '<a class="btn" href="#/data">Settings › Household</a>');
   return head + `
   <dl class="kpis bs-kpis"><div><dt>Out of estate</dt><dd class="num">${money(outTotal, { cents: false })}</dd></div><div><dt>Your net worth</dt><dd class="num">${money(t.netWorth, { cents: false })}</dd></div><div><dt>Everything tracked</dt><dd class="num">${money(t.netWorth + outTotal, { cents: false })}</dd></div></dl>
-  ${bsTable(outA, owners, { simple, totalLabel: 'Total out of estate' })}
+  ${bsTable(outA, owners, { simple, totalLabel: 'Total out of estate', life: lifeOut })}
   <p class="muted small bs-note">Owners outside your estate: children, irrevocable trusts, charities and donor-advised funds, and anyone else. Change who’s who in <a href="#/data">Settings › Household</a>.</p>`;
 };
+
+/* ================= Insurance: the household's coverage =================
+   What each policy would pay and costs, whose estate it's in, and a whole or universal policy's cash value. The numbers
+   come from 24-insurance.js. Premiums are already counted as spending; the death benefit is never in net worth. */
+const insM0 = n => money(n, { cents: false });
+const INS_ORDER = Object.keys(INS_KINDS);
+
+VIEWS.insurance = () => {
+  const now = today(), list = policies();
+  const add = '<button class="btn primary" data-act="add-policy">Add a policy</button>';
+  const head = pageHead('Insurance', 'What your coverage costs, what it would pay, and whose estate it’s in.', add);
+  if (!list.length) return head + emptyState('No policies yet', 'Add each policy: life insurance (term, through work, whole or universal), disability or long-term care. Ọrọ̀ adds up what it would pay, what it costs and what’s in your estate.', add);
+  const T = insuranceTotals(now);
+  const kpi = (k, label, v, sub = '') => `<div data-k="${k}"><dt>${label}</dt><dd class="num">${insM0(v)}</dd>${sub ? `<span class="muted small">${sub}</span>` : ''}</div>`;
+  return head + `<dl class="kpis ins-kpis">
+      ${kpi('pays', 'Life insurance would pay', T.pays)}
+      ${kpi('in', 'In your estate', T.inEstate)}
+      ${kpi('out', 'Out of your estate', T.outEstate)}
+      ${kpi('cash', 'Cash value', T.cash, T.cash ? `${insM0(T.cashIn)} counted in net worth` : '')}
+      ${kpi('cost', 'Costs a year', T.cost)}
+    </dl>` + insPeoplePanel(T) + insYearsPanel(now) + insListPanel(now) + insNotes();
+};
+
+/* Who's covered: each insured person's life insurance, through work, disability and long-term care, and cost a year. */
+function insPeoplePanel(T) {
+  const ids = Object.keys(T.people).sort((a, b) => members().findIndex(m => m.id === a) - members().findIndex(m => m.id === b));
+  const row = (label, v) => `<div><dt>${label}</dt><dd class="num">${v}</dd></div>`;
+  const cards = ids.map(id => {
+    const w = T.people[id], name = members().find(m => m.id === id)?.name || 'Someone';
+    return `<article class="ins-person" data-person="${esc(id)}"><h3><span class="person-dot" style="background:${memberColor(id)}"></span>${esc(name)}</h3><dl>
+      ${row('Life insurance', insM0(w.life))}${w.work ? row('Through work', insM0(w.work)) : ''}
+      ${w.dis ? row('Disability', `${insM0(w.dis)} a month`) : ''}${w.ltc ? row('Long-term care', `${insM0(w.ltc)} a month`) : ''}
+      ${row('Costs a year', insM0(w.cost))}</dl></article>`;
+  }).join('');
+  return cards ? `<section class="panel ins-people"><header class="panel-head"><h2>Who’s covered</h2></header><div class="ins-people-grid">${cards}</div></section>` : '';
+}
+
+/* Life insurance by year, with each drop and why. Through work is striped: it may not last. */
+function insYearsPanel(now) {
+  if (!policies().some(isLifePolicy)) return '';
+  const Y = insuranceYears(now), D = insuranceDrops(now), work = Y.some(r => r.work > 0);
+  const series = [{ name: 'Your own policies', values: Y.map(r => r.own), color: 'var(--c1)' }];
+  if (work) series.push({ name: 'Through work', values: Y.map(r => r.work), color: 'var(--c2)', soft: true });
+  const ends = names => (names.length ? `${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} end` : `${names[0]} ends`}.` : 'A policy ends.');
+  return `<section class="panel ins-years">
+    <header class="panel-head"><h2>Life insurance by year</h2></header>
+    ${chartHost({ type: 'bars', stacked: true, h: 200, label: 'Life insurance by year', labels: Y.map(r => String(r.year)), series,
+      tip: i => `<strong>${Y[i].year}</strong><br>${insM0(Y[i].own + Y[i].work)}${Y[i].work ? `<br><span class="muted">Through work ${insM0(Y[i].work)}</span>` : ''}` })}
+    <p class="legend">${series.map(s => `<span>${legendKey(s)}${esc(s.name)}</span>`).join('')}</p>
+    ${work ? '<p class="muted small">Through work is striped: it usually stops if you leave the job, though some plans let you keep it.</p>' : ''}
+    ${D.map(d => `<p class="ins-drop"><strong>${d.year}</strong>: ${insM0(d.less)} less. ${esc(ends(d.ends))}</p>`).join('')}
+  </section>`;
+}
+
+/* Every policy, one row each; a row opens its window. */
+function insListPanel(now) {
+  const year = yearOfISO(now), order = id => members().findIndex(m => m.id === id);
+  const rows = policies().slice().sort((a, b) => order(a.insured) - order(b.insured) || INS_ORDER.indexOf(a.kind) - INS_ORDER.indexOf(b.kind)).map(p => {
+    const life = isLifePolicy(p), act = policyActive(p, year), end = insNum(p.endYear), cash = policyCash(p), who = members().find(m => m.id === p.insured)?.name || 'someone';
+    const needsPay = p.kind === 'group' && insNum(p.timesPay) > 0 && !basePay(p.insured, year);
+    const pays = !act ? `Ended ${end}` : needsPay ? `${p.timesPay} times pay: add ${who}’s pay` : life ? `Would pay ${insM0(policyPays(p, year))}` : `Pays ${insM0(policyPays(p, year))} a month`;
+    const lasts = p.kind === 'group' ? 'While you have the job' : end && act ? `Ends ${end}` : p.kind === 'whole' ? 'For life' : '';
+    const kind = INS_KINDS[p.kind] || 'Policy', sub = [policyName(p).startsWith(kind) ? '' : kind, String(p.company || '').trim()].filter(Boolean).join(', ');   // the kind only when the name doesn't already say it
+    const whose = life ? `Owned by ${esc(memberName(policyOwner(p)))}, ${policyInEstate(p) ? 'in your estate' : 'out of your estate'}` : `Covers ${esc(who)}`;
+    return `<button type="button" class="ins-row${act ? '' : ' ended'}" data-policy="${esc(p.id)}">
+      <span class="ins-row-main"><strong>${esc(policyName(p))}</strong>${sub ? `<span class="muted small">${esc(sub)}</span>` : ''}<span class="small${life && !policyInEstate(p) ? ' ins-out' : ''}">${whose}</span></span>
+      <span class="ins-row-figs"><span class="num">${pays}</span>${cash != null ? `<span class="muted small">Cash value ${insM0(cash)}</span>` : ''}<span class="muted small">${insM0(policyYearCost(p))} a year</span>${lasts ? `<span class="muted small">${lasts}</span>` : ''}</span>
+    </button>`;
+  }).join('');
+  return `<section class="panel ins-list"><header class="panel-head"><h2>Policies</h2></header><div class="ins-rows">${rows}</div></section>`;
+}
+
+function insNotes() {
+  return `<section class="ins-notes muted small">
+    <p>Premiums are already counted as spending (the Life and disability insurance category, and your pay stubs), so they aren’t added again here.</p>
+    <p>What a policy would pay isn’t counted in net worth. Cash value is, on the Balance sheet, when the policy is owned in your estate.</p>
+    <p>A policy is in your estate when you, your spouse, joint or a revocable trust owns it, and out when an irrevocable trust or someone else does. One given to a trust less than three years ago still counts in the estate; Ọrọ̀ doesn’t track that.</p>
+  </section>`;
+}
+
+/* ---------- the policy window ---------- */
+function policyModal(id) {
+  const a = id ? policies().find(p => p.id === id) : null;
+  const year = yearOfISO(today()), first = insurablePeople()[0]?.id || 'joint';
+  const v = a || { kind: 'term', insured: first, owner: first, freq: 'monthly', paidFrom: 'bank', cashDate: today() };
+  const val = x => (x == null ? '' : esc(String(x)));
+  const opts = (list, cur) => Object.entries(list).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  const how = v.kind === 'group' && insNum(v.timesPay) > 0 ? 'times' : 'amount';
+  const LIFE = 'term group whole universal';
+  openModal({
+    title: a ? policyName(a) : 'Add a policy',
+    body: `<form id="f" class="form-grid ins-form">
+      <label class="field"><span>Kind</span><select name="kind">${opts(INS_KINDS, v.kind)}</select></label>
+      <label class="field"><span>Who’s insured</span><select name="insured">${insurablePeople().map(m => `<option value="${m.id}" ${m.id === v.insured ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+      <label class="field" data-kinds="${LIFE}"><span>Who owns it</span><select name="owner">${memberOptions(policyOwner(v))}</select><small class="muted" id="estate-hint"></small></label>
+      <label class="field"><span>Company</span><input name="company" value="${val(v.company)}" placeholder="Optional" autocomplete="off"></label>
+      <label class="field" data-kinds="group"><span>How much</span><select name="how"><option value="amount" ${how === 'amount' ? 'selected' : ''}>An amount</option><option value="times" ${how === 'times' ? 'selected' : ''}>Times pay</option></select></label>
+      <label class="field" data-amount><span id="benefit-label">Death benefit</span><input name="benefit" inputmode="decimal" value="${val(v.benefit)}" autocomplete="off"></label>
+      <label class="field" data-kinds="group" data-times><span>Times pay</span><input name="timesPay" inputmode="decimal" value="${val(v.timesPay)}" placeholder="e.g. 2" autocomplete="off"><small class="muted" id="pay-hint"></small></label>
+      <label class="field"><span>Premium</span><input name="premium" inputmode="decimal" value="${val(v.premium)}" placeholder="Optional" autocomplete="off"></label>
+      <label class="field"><span>How often</span><select name="freq">${opts(FREQS, v.freq || 'monthly')}</select></label>
+      <label class="field"><span>Paid from</span><select name="paidFrom"><option value="bank" ${v.paidFrom !== 'pay' ? 'selected' : ''}>A bank account</option><option value="pay" ${v.paidFrom === 'pay' ? 'selected' : ''}>Pay</option></select></label>
+      <label class="field" data-kinds="term universal disability"><span id="end-label">Coverage ends (year)</span><input name="endYear" inputmode="numeric" value="${val(v.endYear)}" autocomplete="off"></label>
+      <label class="field" data-kinds="whole universal"><span>Cash value</span><input name="cashValue" inputmode="decimal" value="${val(v.cashValue)}" placeholder="Optional" autocomplete="off"></label>
+      <label class="field" data-kinds="whole universal"><span>As of</span><input type="date" name="cashDate" value="${val(v.cashDate || today())}"></label>
+      <label class="field" data-kinds="whole universal"><span>Borrowed against it</span><input name="loan" inputmode="decimal" value="${val(v.loan)}" placeholder="Optional" autocomplete="off"></label>
+      <label class="field" data-kinds="${LIFE}"><span>Primary beneficiary</span><input name="primary" value="${val(v.primary)}" placeholder="Names only" autocomplete="off"></label>
+      <label class="field" data-kinds="${LIFE}"><span>Contingent beneficiary</span><input name="contingent" value="${val(v.contingent)}" placeholder="Optional" autocomplete="off"></label>
+      <label class="field wide"><span>Name</span><input name="name" value="${val(v.name)}" autocomplete="off"></label>
+      <label class="field wide"><span>Note</span><input name="note" value="${val(v.note)}" placeholder="Optional" autocomplete="off"></label>
+    </form>`,
+    actions: `${a ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${a ? 'Save' : 'Add policy'}</button>`,
+  });
+  const f = $('#f'), F = f.elements;
+  let ownerTouched = !!a && policyOwner(a) !== a.insured;
+  const payHint = () => {
+    const info = basePayInfo(F.insured.value, year), who = memberName(F.insured.value), t = parseAmount(String(F.timesPay.value || '').trim());
+    $('#pay-hint', f).textContent = !info ? `No pay found for ${who}: add a pay stub on Taxes, or type the amount.`
+      : `${who}’s pay: ${insM0(info.pay)} a year (${info.from === 'stubs' ? 'from pay stubs' : 'typed on Taxes'}).${t > 0 ? ` ${t} times pay is ${insM0(round2(t * info.pay))}.` : ''}`;
+  };
+  const sync = () => {
+    const k = F.kind.value, times = k === 'group' && F.how.value === 'times';
+    $$('[data-kinds]', f).forEach(el => { el.hidden = !el.dataset.kinds.split(' ').includes(k); });
+    $('[data-times]', f).hidden = !times;
+    $('[data-amount]', f).hidden = times;
+    $('#benefit-label', f).textContent = INS_LIFE.has(k) ? 'Death benefit' : 'Monthly benefit';
+    $('#end-label', f).textContent = k === 'disability' ? 'Benefit ends (year)' : 'Coverage ends (year)';
+    $('#estate-hint', f).textContent = inEstate(F.owner.value) ? 'In your estate' : 'Out of your estate';
+    F.name.placeholder = policyName({ kind: k, insured: F.insured.value });
+    payHint();
+  };
+  F.kind.onchange = sync; F.how.onchange = sync;
+  F.owner.onchange = () => { ownerTouched = true; sync(); };
+  F.insured.onchange = () => { if (!ownerTouched) F.owner.value = F.insured.value; sync(); };
+  F.timesPay.addEventListener('input', payHint);
+  sync();
+  $('#save').onclick = () => {
+    const d = formData(f), k = INS_KINDS[d.kind] ? d.kind : 'term', life = INS_LIFE.has(k), times = k === 'group' && d.how === 'times';
+    const amt = raw => { const t = String(raw ?? '').trim(); if (t === '') return null; const x = parseAmount(t); return Number.isFinite(x) ? x : NaN; };
+    const txt = (x, n) => String(x ?? '').trim().slice(0, n);
+    let benefit = null, timesPay = null;
+    if (times) { timesPay = amt(d.timesPay); if (!(timesPay > 0 && timesPay <= 20)) return toast('Type how many times pay, like 2.'); }
+    else { benefit = amt(d.benefit); if (!(benefit > 0)) return toast(life ? 'Type the death benefit, above $0.' : 'Type the monthly benefit, above $0.'); }
+    const premium = amt(d.premium);
+    if (Number.isNaN(premium) || premium < 0) return toast('Type the premium, like 45, or leave it blank.');
+    let endYear = null;
+    if (INS_ENDS.has(k)) {
+      const y = amt(d.endYear);
+      if (y == null ? k === 'term' : !(y >= 2000 && y <= 2100 && y === Math.round(y))) return toast('Type the year the coverage ends, like 2045.');
+      endYear = y;
+    }
+    let cashValue = null, cashDate = null, loan = null;
+    if (INS_CASH.has(k)) {
+      cashValue = amt(d.cashValue); loan = amt(d.loan);
+      if (Number.isNaN(cashValue) || cashValue < 0) return toast('Type the cash value, like 40,000, or leave it blank.');
+      if (Number.isNaN(loan) || loan < 0) return toast('Type what’s borrowed against it, or leave it blank.');
+      if (cashValue != null) cashDate = /^\d{4}-\d{2}-\d{2}$/.test(d.cashDate || '') ? d.cashDate : today();
+    }
+    const r2 = x => (x == null ? null : round2(x));
+    const rec = { kind: k, name: txt(d.name, 60), company: txt(d.company, 60), insured: d.insured, owner: life ? d.owner : d.insured, benefit: r2(benefit), timesPay,
+      premium: r2(premium), freq: FREQS[d.freq] ? d.freq : 'monthly', paidFrom: d.paidFrom === 'pay' ? 'pay' : 'bank', endYear, cashValue: r2(cashValue), cashDate, loan: r2(loan),
+      primary: life ? txt(d.primary, 80) : '', contingent: life ? txt(d.contingent, 80) : '', note: txt(d.note, 120) };
+    if (a) Object.assign(a, rec);
+    else { if (!Array.isArray(state.policies)) state.policies = []; state.policies.push({ id: uid(), ...rec }); }
+    tidyPolicyAccounts(state); closeModal(); commit();
+  };
+  if (a) $('#del').onclick = () => { state.policies = policies().filter(p => p.id !== a.id); tidyPolicyAccounts(state); closeModal(); commit(); toast('Policy deleted.', { label: 'Undo', fn: undo }); };
+}
 
 /* ================= Shares: what work share awards could pay, the next three years =================
    The numbers come from 24-shares.js. Nothing here is counted in net worth, retirement or goals: these are payments
@@ -8545,6 +8874,7 @@ function txnModal(id) {
 /* ---------- account ---------- */
 function acctModal(id, presetType) {
   const a = id ? acctById(id) : null;
+  if (policyOfAccount(a)) return policyModal(a.policyId);   // a policy's cash value: changed in its policy's window
   if (a) UI.talkCtx = { kind: 'acct', id: a.id, at: Date.now() };
   const v = a || { name: '', type: presetType || 'checking', institution: '', balance: '', balanceDate: today(), owner: defaultOwner() };
   const hasHoldings = a && holdingsFor(a.id).length;
@@ -8556,7 +8886,7 @@ function acctModal(id, presetType) {
     title: a ? 'Edit account' : 'Add account',
     body: `<form id="f" class="form-grid" data-type="${esc(v.type)}">
       <label class="field wide"><span>Account name</span><input name="acct-label" data-key="name" value="${esc(v.name)}" placeholder="e.g. Joint checking" autocomplete="off" required autofocus></label>
-      <label class="field"><span>Type</span><select name="type" id="acct-type">${BUCKETS.map(b => `<optgroup label="${esc(b.label)}">${b.types.map(t => `<option value="${t}" ${t === v.type ? 'selected' : ''}>${ACCOUNT_TYPES[t].label}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <label class="field"><span>Type</span><select name="type" id="acct-type">${BUCKETS.map(b => `<optgroup label="${esc(b.label)}">${b.types.filter(t => !ACCOUNT_TYPES[t].kept).map(t => `<option value="${t}" ${t === v.type ? 'selected' : ''}>${ACCOUNT_TYPES[t].label}</option>`).join('')}</optgroup>`).join('')}</select></label>
       <label class="field"><span>Institution</span><input name="institution" value="${esc(v.institution || '')}" placeholder="Optional"></label>
       ${members().length > 1 ? `<label class="field"><span>Owner</span><select name="owner">${memberOptions(v.owner || 'joint')}</select></label>` : ''}
       <label class="field"><span>Last 4 digits</span><input name="last4" value="${esc(v.last4 || '')}" maxlength="4" inputmode="numeric" placeholder="Matches imports"></label>
@@ -9343,6 +9673,7 @@ const ACTIONS = {
   'add-rule': () => ruleModal(),
   'add-goal': () => goalModal(),
   'add-share-award': () => shareAwardModal(),
+  'add-policy': () => policyModal(),
   'add-share-payment': () => sharePaymentModal(),
   'share-count': () => shareCountModal(),
   'palette': () => openPalette(),
@@ -9643,7 +9974,7 @@ function updateBulk() {
 }
 
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-close],[data-imp],[data-act],[data-md],[data-month],[data-nwrange],[data-mode],[data-tab],[data-by],[data-lens],[data-tagfilter],[data-edit-txn],[data-edit-acct],[data-history],[data-reconcile],[data-edit-holding],[data-edit-rec],[data-edit-cat],[data-edit-rule],[data-edit-goal],[data-add-rep],[data-more],[data-review-done],[data-restore],[data-member-del],#save-status,#menu-btn');
+  const el = e.target.closest('[data-close],[data-imp],[data-act],[data-md],[data-month],[data-nwrange],[data-mode],[data-tab],[data-by],[data-lens],[data-tagfilter],[data-edit-txn],[data-edit-acct],[data-policy],[data-history],[data-reconcile],[data-edit-holding],[data-edit-rec],[data-edit-cat],[data-edit-rule],[data-edit-goal],[data-add-rep],[data-more],[data-review-done],[data-restore],[data-member-del],#save-status,#menu-btn');
   if (!el) return;
   const d = el.dataset;
   if ('close' in d) return closeModal();
@@ -9669,9 +10000,10 @@ document.addEventListener('click', e => {
   if (d.shareAward) return shareAwardModal(d.shareAward);
   if (d.sharePay) return sharePaymentModal(d.sharePay);
   if (d.shareEps) return shareEarningsModal(d.shareEps);
+  if (d.policy) return policyModal(d.policy);
   if (d.addRep) { const r = detectRepeating()[+d.addRep]; if (r) recModal(null, { name: r.payee, amount: -r.monthly, freq: 'monthly', nextDate: nextOccurrence(r.lastDate, 'monthly'), categoryId: r.categoryId }); return; }
   if (d.more) return setParam('limit', d.more);
-  if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); if (UI.lens === id) UI.lens = ''; fixShareOwner(state); commit(); return; }
+  if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); fixPolicyPeople(state, id); if (UI.lens === id) UI.lens = ''; fixShareOwner(state); commit(); return; }
   if (d.restore) {
     (async () => {
       const b = (await listBackups()).find(x => x.name === d.restore); if (!b) return;
@@ -9758,7 +10090,7 @@ document.addEventListener('input', e => {
 
 /* ---------- keyboard ---------- */
 let _gPending = 0;
-const GO_KEYS = { o: 'overview', t: 'transactions', b: 'budget', c: 'cashflow', a: 'accounts', i: 'investments', p: 'property', r: 'reports', l: 'planning', x: 'taxes', m: 'review', s: 'data', h: 'shares' };
+const GO_KEYS = { o: 'overview', t: 'transactions', b: 'budget', c: 'cashflow', a: 'accounts', i: 'investments', p: 'property', r: 'reports', l: 'planning', x: 'taxes', m: 'review', s: 'data', h: 'shares', u: 'insurance' };
 document.addEventListener('keydown', e => {
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   const mod = e.metaKey || e.ctrlKey;
@@ -10399,12 +10731,12 @@ function opLabel(o, target) {
   if (o.path[0] === 'shares' && o.path[1] !== 'awards' && o.path[1] !== 'payments') return { guess: 'shares: your guesses', labels: 'shares: the names you gave them', owner: 'shares: whose they are', earnings: `shares: what each share earned${o.path[2] ? ` in ${o.path[2]}` : ''}`, cash: 'shares: the forecast switch' }[o.path[1]] || 'shares';
   if (o.path[0] === 'yearly') return 'cash flow: year by year';
   const v = o.v || (o.op === 'del' ? null : undefined);
-  const where = o.path[0] === 'shares' ? (o.path[1] === 'awards' ? 'share award' : 'share payment') : { transactions: 'transaction', accounts: 'account', categories: 'category', goals: 'goal', holdings: 'holding', recurring: 'recurring item', rules: 'rule', paystubs: 'pay stub' }[o.path[0]] || o.path.join(' › ');
+  const where = o.path[0] === 'shares' ? (o.path[1] === 'awards' ? 'share award' : 'share payment') : { transactions: 'transaction', accounts: 'account', categories: 'category', goals: 'goal', holdings: 'holding', recurring: 'recurring item', rules: 'rule', paystubs: 'pay stub', policies: 'insurance policy' }[o.path[0]] || o.path.join(' › ');
   if (o.op === 'put' || o.op === 'del') {
     const list = walkPath(target, o.path);
     const item = (Array.isArray(list) ? list.find(x => x.id === o.id) : null) || v || {};   // name it as it stands where it was kept
     const share = o.path[0] === 'shares' && item.kind ? (o.path[1] === 'awards' ? `${shareLabel(item.kind)} ${item.start}` : `${shareLabel(item.kind)}, ${dateLabel(item.date)}`) : '';
-    const name = share || (o.path[0] === 'paystubs' && item.date ? stubName(item) : '') || item.payee || item.name || item.text || item.symbol || o.id;   // "Acme, Nov 20"
+    const name = share || (o.path[0] === 'paystubs' && item.date ? stubName(item) : '') || (o.path[0] === 'policies' && item.kind ? policyName(item) : '') || item.payee || item.name || item.text || item.symbol || o.id;   // "Acme, Nov 20"
     return `${where} “${name}”`;
   }
   return o.path.join(' › ');
@@ -10502,6 +10834,7 @@ async function syncLoad() {
       if (copy && !Array.isArray(copy.paystubs)) copy.paystubs = [];   // a copy from before pay stubs: a stub added here is then sent as one item
       if (copy && !copy.shares) copy.shares = defaultShares();   // a copy from before shares: an award added here goes as one item
       if (copy && !copy.yearly) copy.yearly = defaultYearly();
+      if (copy && !Array.isArray(copy.policies)) copy.policies = [];   // a copy from before policies: a policy added here goes as one item
     }
   } catch (e) { SYNC.rec = null; }
 }
@@ -10608,6 +10941,7 @@ async function syncOpenText(text, fileName = '', file = null) {
   const merged = new Set(next.meta?.mergedBatches || []);
   SYNC.rec = { base: cloneVal(next), macSaved: next.meta?.modified || null, macSaveNo: nNo || null, openedAt: new Date().toISOString(), fileName, lastSent: prev?.lastSent || null };
   if (SYNC.rec.lastSent && merged.has(SYNC.rec.lastSent.id)) SYNC.rec.lastSent.merged = true;
+  tidyPolicyAccounts(cur);   // a policy and its cash value account merge separately: make the account match the merged policy again
   state = cur; invalidate(); applyTheme(); commit({ silent: true }); resetHistory();
   SYNC.cacheKey = null; SYNC.prepared = null;
   await syncSave();
@@ -10773,6 +11107,7 @@ async function syncCheckInbox() {
       done.push(f);
     }
     if (tot.batches) {
+      tidyPolicyAccounts(state);   // as above: each cash value account follows its merged policy (and goes with it)
       state.meta.mergedBatches = [...merged].slice(-300);
       state.meta.lastMerge = { at: new Date().toISOString(), device: tot.device, applied: tot.applied, conflicts: tot.conflicts.length, dupes: tot.dupes, files: tot.batches, kept: [...new Set(tot.conflicts)].slice(0, 25) };
       commit();
@@ -12150,6 +12485,7 @@ function ciGaps() {
   return memo('ci:gaps', () => {
     const out = [];
     for (const a of activeAccounts()) {
+      if (ACCOUNT_TYPES[a.type]?.kept) continue;   // a policy's cash value comes from its policy
       const key = what => `gap:${a.id}:${what}`, quiet = what => ciQuiet(key(what));
       const txs = txByAccount(a.id), holds = holdingsFor(a.id).length;
       if (a.ledger && !txs.length && !quiet('notx')) out.push({ id: key('notx'), key: key('notx'), kind: 'gap', what: 'notx', accountId: a.id });
@@ -12195,7 +12531,7 @@ const updName = c => c.coin ? coinName(c.coin) : acctById(c.accountId)?.name || 
 function updFindAccounts(seg) {
   const low = seg.toLowerCase(), toks = ciTokens(seg), type = tellFindType(low), who = ciFindPerson(seg);
   const l4 = (seg.match(/\b(\d{4})\b/g) || []);
-  return activeAccounts().map(a => {
+  return activeAccounts().filter(a => !ACCOUNT_TYPES[a.type]?.kept).map(a => {   // a policy's cash value account changes through its policy
     const name = ciTokens(a.name), weight = n => UPD_GENERIC.has(n) ? 0.5 : 1;
     const hit = sum(name.filter(n => toks.some(w => tokSame(w, n))).map(weight)), total = sum(name.map(weight));
     let s = total ? 2 * hit / total : 0;
@@ -12210,7 +12546,7 @@ const UPD_GENERIC = new Set(['card', 'account', 'credit', 'the', 'my', 'our', 'b
 /* "the car", "the house": with no name to go on, the type picks the account when there's one of it (or offers the few there are) */
 function updByType(seg) {
   const type = tellFindType(seg.toLowerCase()); if (!type) return [];
-  const same = activeAccounts().filter(a => a.type === type);
+  const same = activeAccounts().filter(a => a.type === type && !ACCOUNT_TYPES[a.type]?.kept);
   return same.length && same.length <= 4 ? same.map(a => ({ a, s: same.length === 1 ? 1.6 : 1.5 })) : [];
 }
 /* A new name, and which account it's for, kept apart so the words of the new name never pick the account

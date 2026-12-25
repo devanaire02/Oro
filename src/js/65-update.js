@@ -13,7 +13,7 @@ const updName = c => c.coin ? coinName(c.coin) : acctById(c.accountId)?.name || 
 function updFindAccounts(seg) {
   const low = seg.toLowerCase(), toks = ciTokens(seg), type = tellFindType(low), who = ciFindPerson(seg);
   const l4 = (seg.match(/\b(\d{4})\b/g) || []);
-  return activeAccounts().map(a => {
+  return activeAccounts().filter(a => !ACCOUNT_TYPES[a.type]?.kept).map(a => {   // a policy's cash value account changes through its policy
     const name = ciTokens(a.name), weight = n => UPD_GENERIC.has(n) ? 0.5 : 1;
     const hit = sum(name.filter(n => toks.some(w => tokSame(w, n))).map(weight)), total = sum(name.map(weight));
     let s = total ? 2 * hit / total : 0;
@@ -28,7 +28,7 @@ const UPD_GENERIC = new Set(['card', 'account', 'credit', 'the', 'my', 'our', 'b
 /* "the car", "the house": with no name to go on, the type picks the account when there's one of it (or offers the few there are) */
 function updByType(seg) {
   const type = tellFindType(seg.toLowerCase()); if (!type) return [];
-  const same = activeAccounts().filter(a => a.type === type);
+  const same = activeAccounts().filter(a => a.type === type && !ACCOUNT_TYPES[a.type]?.kept);
   return same.length && same.length <= 4 ? same.map(a => ({ a, s: same.length === 1 ? 1.6 : 1.5 })) : [];
 }
 /* A new name, and which account it's for, kept apart so the words of the new name never pick the account
