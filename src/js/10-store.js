@@ -341,8 +341,8 @@ const History = { past: [], future: [], current: null, max: 40 };
 function resetHistory() { History.past = []; History.future = []; History.current = JSON.stringify(state); }
 function commit(opts = {}) {
   state.meta.modified = new Date().toISOString();
+  invalidate();   // first, so this month's saved balances count the change being saved
   recordSnapshot();
-  invalidate();
   const json = JSON.stringify(state);
   if (History.current && History.current !== json) {
     History.past.push(History.current);

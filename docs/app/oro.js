@@ -493,8 +493,8 @@ const History = { past: [], future: [], current: null, max: 40 };
 function resetHistory() { History.past = []; History.future = []; History.current = JSON.stringify(state); }
 function commit(opts = {}) {
   state.meta.modified = new Date().toISOString();
+  invalidate();   // first, so this month's saved balances count the change being saved
   recordSnapshot();
-  invalidate();
   const json = JSON.stringify(state);
   if (History.current && History.current !== json) {
     History.past.push(History.current);
@@ -6034,7 +6034,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const ORO_BUILD = '2286fa1';
+const ORO_BUILD = 'f4d5284';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
