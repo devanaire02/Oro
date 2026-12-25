@@ -2,10 +2,22 @@
 .chart-host { position: relative; width: 100%; }
 .chart-host svg { display: block; overflow: visible; }
 .chart-host .grid { stroke: var(--rule); stroke-width: 1; }
-.chart-host .tick { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
-.chart-host .line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+@classic .chart-host .tick { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
+@oro .chart-host .tick { fill: var(--muted); font: 11.5px var(--sans); font-variant-numeric: tabular-nums; }
+@classic .chart-host .line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+@oro {
+  .chart-host .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .hero .chart-host .line { stroke-width: 3; }
+  .hero .chart-host { --fill-top: .38; }
+}
 .chart-host .line.dash { stroke-dasharray: 5 5; stroke-width: 1.6; }
-.chart-host .dot { stroke: var(--sheet); stroke-width: 1.2; }
+@classic .chart-host .dot { stroke: var(--sheet); stroke-width: 1.2; }
+@oro {
+  .chart-host .dot { stroke: var(--sheet); stroke-width: 2; }
+  .chart-host .dot:not(.end) { display: none; }
+  .chart-host .halo { stroke-width: 1.5; fill: none; transform-box: fill-box; transform-origin: 50% 50%; }
+  .chart-host .end-label { font: 600 14px var(--sans); fill: var(--ink); }
+}
 .chart-host .zero { stroke: var(--rule-strong); }
 .chart-host .threshold { stroke: var(--margin); stroke-dasharray: 3 4; }
 .chart-host .threshold-label { fill: var(--margin); }
@@ -15,26 +27,46 @@
 .chart-host .guide-band { fill: var(--ink); fill-opacity: .06; }
 .chart-host .vline { stroke: var(--margin); stroke-dasharray: 3 3; }
 .chart-host .vline-label { fill: var(--margin); font-weight: 600; }
-.chart-host .stack-area { opacity: .82; stroke: var(--sheet); stroke-width: .6; }
-.chart-host .bar { opacity: .95; }
+@classic .chart-host .stack-area { opacity: .82; stroke: var(--sheet); stroke-width: .6; }
+@oro .chart-host .stack-area { opacity: 1; stroke: var(--sheet); stroke-width: 1.2; }
+@classic .chart-host .bar { opacity: .95; }
+@oro {
+  .chart-host .bar { opacity: 1; }
+  .chart-host .bar-cap { fill: var(--c3); }
+  .chart-host .base-gold { stroke: var(--c3); stroke-width: 2; }
+}
 .donut-seg { stroke: var(--sheet); stroke-width: 1; transition: opacity .18s, transform .18s cubic-bezier(.3, .7, .2, 1); }
-.donut-value { font: 600 22px var(--serif); fill: var(--ink); }
-.donut-label { font: 12px var(--sans); fill: var(--muted); }
-.treemap .tm-tile { opacity: .9; stroke: var(--sheet); stroke-width: 1; }
+@classic .donut-value { font: 600 22px var(--serif); fill: var(--ink); }
+@oro .donut-value { font: 600 25px var(--serif); fill: var(--ink); }
+@classic .donut-label { font: 12px var(--sans); fill: var(--muted); }
+@oro .donut-label { font: 12.5px var(--sans); fill: var(--muted); }
+@classic .treemap .tm-tile { opacity: .9; stroke: var(--sheet); stroke-width: 1; }
+@oro .treemap .tm-tile { opacity: 1; stroke: var(--sheet); stroke-width: 1; }
 .treemap a:hover .tm-tile { opacity: 1; }
-.tm-label { font: 600 12.5px var(--sans); fill: #fff; pointer-events: none; }
-.tm-value { font: 12px var(--sans); fill: rgba(255, 255, 255, .85); pointer-events: none; text-anchor: start; }
+@classic .tm-label { font: 600 12.5px var(--sans); fill: #fff; pointer-events: none; }
+@oro {
+  .tm-label { font: 600 13px var(--sans); fill: var(--on-c); pointer-events: none; }
+  .tm-value.pale, .tm-label.pale { fill: var(--on-c-pale); }
+}
+@classic .tm-value { font: 12px var(--sans); fill: rgba(255, 255, 255, .85); pointer-events: none; text-anchor: start; }
+@oro .tm-value { font: 12.5px var(--sans); fill: var(--on-c); pointer-events: none; text-anchor: start; }
 .heatmap .hm { fill: var(--ink-accent); }
 .hm.l0 { fill: var(--rule); opacity: .55; } .hm.l1 { opacity: .18; } .hm.l2 { opacity: .35; } .hm.l3 { opacity: .55; } .hm.l4 { opacity: .78; } .hm.l5 { opacity: 1; }
 .sankey .sk-band { opacity: .28; transition: opacity .15s; }
 .sankey .sk-node.center { fill: var(--ink); }
-.sk-label { font: 600 12.5px var(--sans); fill: var(--ink); }
+@classic .sk-label { font: 600 12.5px var(--sans); fill: var(--ink); }
+@oro .sk-label { font: 600 13px var(--sans); fill: var(--ink); }
 .sk-label.saved { fill: var(--pos); }
-.sk-value { font: 11.5px var(--sans); fill: var(--muted); }
-.chart-tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--sheet); font-size: 12.5px; line-height: 1.45; padding: 8px 11px; border-radius: 10px; white-space: nowrap; z-index: 5; box-shadow: 0 10px 28px rgba(0, 0, 0, .22); }
-.chart-tip .pos { color: color-mix(in srgb, var(--pos) 55%, var(--sheet)); }
-.chart-tip .neg { color: color-mix(in srgb, var(--neg) 45%, var(--sheet)); }
-.chart-tip .muted { color: color-mix(in srgb, var(--sheet) 70%, var(--ink)); }
+@classic .sk-value { font: 11.5px var(--sans); fill: var(--muted); }
+@oro .sk-value { font: 12.5px var(--sans); fill: var(--muted); }
+@classic .chart-tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--sheet); font-size: 12.5px; line-height: 1.45; padding: 8px 11px; border-radius: 10px; white-space: nowrap; z-index: 5; box-shadow: 0 10px 28px rgba(0, 0, 0, .22); }
+@oro .chart-tip { --tip-ink: #15211B; position: absolute; pointer-events: none; background: #FFFEFA; color: var(--tip-ink); font-size: 13px; line-height: 1.5; padding: 14px 14px 10px; border-radius: 10px; white-space: nowrap; z-index: 5; box-shadow: 0 14px 30px rgba(10, 30, 22, .26), 0 0 0 1px rgba(21, 33, 27, .07); overflow: hidden; }
+@classic .chart-tip .pos { color: color-mix(in srgb, var(--pos) 55%, var(--sheet)); }
+@oro .chart-tip .pos { color: #007A49; }
+@classic .chart-tip .neg { color: color-mix(in srgb, var(--neg) 45%, var(--sheet)); }
+@oro .chart-tip .neg { color: #A9442A; }
+@classic .chart-tip .muted { color: color-mix(in srgb, var(--sheet) 70%, var(--ink)); }
+@oro .chart-tip .muted { color: #56615A; }
 .chart-empty { color: var(--muted); padding: 30px 0; text-align: center; }
 .hist-spark { margin-bottom: 10px; }
-
+@classic .halo, .end-label, .bar-cap { display: none; }

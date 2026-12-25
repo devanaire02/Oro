@@ -18,6 +18,7 @@
     .nav-spacer { height: auto; }
     .main-wrap::before, .main-wrap::after { right: auto; height: auto; mix-blend-mode: normal; animation: none; }
     .page-head h1 { letter-spacing: -.005em; color: inherit; }
+    .page-head > div:first-child { flex: 0 1 auto; }
     .page-head .sub { max-width: none; font-size: inherit; }
     .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
     .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; padding: 24px 16px 16px 22px; gap: 18px; overflow-y: auto; }

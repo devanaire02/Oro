@@ -57,10 +57,11 @@
 
 /* a page's name, the line that says what it covers, and what you can do there */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; margin-bottom: 24px; }
-.page-head > div:first-child { min-width: 0; }
+.page-head > div:first-child { min-width: 0; flex: 1 1 340px; }
 .page-head h1 { font-size: var(--fs-h1); line-height: 1.08; letter-spacing: -.012em; color: var(--title); }
 .page-head .sub { max-width: 72ch; margin: 6px 0 0; font-size: var(--fs-body); color: var(--muted); }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+@oro .actions + p, .actions + .notice { margin-top: 10px; }
 
 @media (min-width: 861px) {
   .main-wrap::before, .main-wrap::after { content: ""; height: 14px; }

@@ -106,9 +106,13 @@ function svgLine(spec, W) {
   for (const v of spec.vlines || []) g += `<line class="vline" x1="${X(v.i)}" x2="${X(v.i)}" y1="${P.t}" y2="${P.t + ih}"/><text class="tick vline-label" x="${X(v.i) + 5}" y="${P.t + 10}">${esc(v.label)}</text>`;
   for (const s of series) {
     const d = s.points.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
-    if (s.area) { const gid = 'g' + uid(); g += `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${s.color};stop-opacity:.30"/><stop offset="1" style="stop-color:${s.color};stop-opacity:0"/></linearGradient></defs><path class="area" fill="url(#${gid})" d="${d}L${X(s.points.length - 1)},${Y(Math.max(y0, 0))}L${X(0)},${Y(Math.max(y0, 0))}Z"/>`; }
+    if (s.area) { const gid = 'g' + uid(); g += `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${s.color};stop-opacity:var(--fill-top, .24)"/><stop offset="1" style="stop-color:${s.color};stop-opacity:0"/></linearGradient></defs><path class="area" fill="url(#${gid})" d="${d}L${X(s.points.length - 1)},${Y(Math.max(y0, 0))}L${X(0)},${Y(Math.max(y0, 0))}Z"/>`; }
     g += `<path class="line${s.dash ? ' dash' : ' draw'}" ${s.dash ? '' : 'pathLength="1"'} style="stroke:${s.color}" d="${d}"/>`;
-    if (s.points.length < 30 && !s.nodots) s.points.forEach((p, i) => { g += `<circle class="dot" cx="${X(i)}" cy="${Y(p.y)}" r="${i === s.points.length - 1 ? 3.5 : 2}" style="fill:${s.color}"/>`; });
+    if (s.points.length < 30 && !s.nodots) s.points.forEach((p, i) => { g += `<circle class="dot${i === s.points.length - 1 ? ' end' : ''}" cx="${X(i)}" cy="${Y(p.y)}" r="${i === s.points.length - 1 ? (spec.end ? 5.5 : 3.5) : 2}" style="fill:${s.color}"/>`; });
+  }
+  if (spec.end && n > 1) {   // where it stands now: a ring that opens out, and the figure
+    const p = pts0[n - 1], x = X(n - 1), y = Y(p.y), falling = pts0[n - 2].y > p.y;
+    g += `<circle class="halo" cx="${x}" cy="${y}" r="6" style="stroke:${series[0].color}"/><text class="tick end-label" x="${x}" y="${falling ? Math.min(P.t + ih - 4, y + 24) : Math.max(11, y - 14)}" text-anchor="end">${esc(spec.end(p.y))}</text>`;
   }
   for (let m of spec.markers || []) {
     const x = X(m.i), y = Y(m.y), right = x > P.l + iw * 0.7;
@@ -139,17 +143,24 @@ function svgBars(spec, W) {
   g += `<rect class="guide-band" x="0" y="${P.t}" width="${band}" height="${ih}" rx="4" style="opacity:0"/>`;
   const hatch = {};   // a soft series (hoped for, not guaranteed) is filled with stripes of its colour and outlined: never faded, which vanished in dark mode
   spec.series.forEach((s, j) => { if (s.soft) { hatch[j] = 'h' + uid(); g += `<defs><pattern id="${hatch[j]}" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:${s.color};opacity:.2"/><rect width="2.5" height="6" style="fill:${s.color}"/></pattern></defs>`; } });
+  const openId = spec.open != null ? 'o' + uid() : '';   // spec.open: the month still under way; spec.best: the month to mark
+  if (openId) g += `<defs><pattern id="${openId}" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)"><rect width="10" height="10" style="fill:${spec.series[0].color};opacity:.55"/><rect width="5" height="10" style="fill:${spec.series[0].color}"/></pattern></defs>`;
   const up = spec.labels.map(() => 0), down = spec.labels.map(() => 0);
   spec.series.forEach((s, j) => s.values.forEach((v, i) => {
     if (stacked && !v) return;
     const from = !stacked ? 0 : v >= 0 ? up[i] : down[i], to = from + v;
     if (stacked) { if (v >= 0) up[i] = to; else down[i] = to; }
     const x = stacked ? X(i) - bw / 2 : X(i) - (bw * k) / 2 + j * bw, y = Y(Math.max(from, to)), h = Math.abs(Y(to) - Y(from));
-    g += `<rect class="bar${v < 0 ? ' down' : ''}${s.soft ? ' soft' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(stacked ? 2 : 3, (bw - 1) / 2)}" style="fill:${s.soft ? `url(#${hatch[j]})` : s.color};${s.soft ? `stroke:${s.color};` : ''}--i:${i}"/>`;
+    g += `<rect class="bar${v < 0 ? ' down' : ''}${s.soft ? ' soft' : ''}" data-g="${i}" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="${Math.max(0.5, h)}" rx="${Math.min(stacked ? 2 : 3, (bw - 1) / 2)}" style="fill:${s.soft ? `url(#${hatch[j]})` : i === spec.open && !j ? `url(#${openId})` : s.color};${s.soft ? `stroke:${s.color};` : ''}--i:${i}"/>`;
+    if (i === spec.best && !j && v > 0 && h > 8) g += `<rect class="bar-cap" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="3" rx="1.5"/>`;
   }));
   g += `<line class="zero" x1="${P.l}" x2="${P.l + iw}" y1="${Y(0)}" y2="${Y(0)}"/>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="chart-tip" hidden></div>`;
 }
+/* Words on a chart colour: white on the deep ones, dark on the pale ones (from --c3 on). */
+const onPale = color => (/--c[1-2]\)/.test(color) ? '' : ' pale');
+/* A flat strip of parts, each with its share written in it where there's room. segs: { share: 0 to 1, color, title } */
+const shareStrip = segs => segs.filter(s => s.share > 0).map(s => `<span class="in${onPale(s.color)}" style="width:${s.share * 100}%;background:${s.color}"${s.title ? ` title="${esc(s.title)}"` : ''}>${s.share >= 0.1 ? pct(s.share, 0) : ''}</span>`).join('');
 /* A chart key's swatch: solid, or striped and outlined like a soft (hoped-for) bar. */
 function legendKey(s) { return s.soft ? `<i class="soft" style="--k:${s.color}"></i>` : `<i style="background:${s.color}"></i>`; }
 /* What a chart says about one point when the page didn't write its own words. */
@@ -298,6 +309,8 @@ function svgDonut(spec, W) {
   if (!total) return `<div class="chart-empty">${esc(spec.empty || 'Nothing to show yet.')}</div>`;
   spec._items = items; spec._total = total;
   let a0 = -Math.PI / 2, g = '';
+  const sweep = 's' + uid();   // drawn round once on arrival: the slices show through a ring that closes (the styles switch it on)
+  g += `<defs><mask id="${sweep}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><circle class="donut-sweep" pathLength="1" cx="${cx}" cy="${cy}" r="${(r + inner) / 2}" fill="none" stroke="#fff" stroke-width="${r - inner + 24}" stroke-dasharray="1" transform="rotate(-90 ${cx} ${cy})"/></mask></defs><g class="donut-ring" style="--sweep:url(#${sweep})">`;
   const gapA = items.length > 1 ? 0.012 : 0;
   const pt = (rad, a) => `${(cx + rad * Math.cos(a)).toFixed(2)},${(cy + rad * Math.sin(a)).toFixed(2)}`;
   items.forEach((it, k) => {
@@ -308,6 +321,7 @@ function svgDonut(spec, W) {
     g += `<path class="donut-seg" data-i="${k}" d="${path}" style="fill:${it.color};transform-origin:${cx}px ${cy}px;--i:${k}"><title>${esc(it.label)}: ${money(it.value, { cents: false })} (${pct(it.value / total, 0)})</title></path>`;
     a0 = a1;
   });
+  g += '</g>';
   if (spec.center) g += `<text x="${cx}" y="${cy - 4}" text-anchor="middle" class="donut-value">${esc(spec.center.value)}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" class="donut-label">${esc(spec.center.label)}</text>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg>`;
 }
@@ -370,8 +384,8 @@ function svgTreemap(spec, W) {
     const big = r.w > 78 && r.h > 40, mid = r.w > 54 && r.h > 22;
     const m = marks.push({ tip: `<strong>${esc(r.label)}</strong><br>${money(r.value, { cents: false })}, ${pct(r.value / total, 0)} of the total`, pick: r.href ? () => go(r.href) : null }) - 1;
     const inner = `<rect class="tm-tile" data-i="${m}" x="${r.x + 1}" y="${r.y + 1}" width="${Math.max(0, r.w - 2)}" height="${Math.max(0, r.h - 2)}" rx="5" style="fill:${r.color}"/>` +
-      (mid ? `<text class="tm-label" x="${r.x + 9}" y="${r.y + 18}">${esc(r.label.length * 7 > r.w - 14 ? r.label.slice(0, Math.max(3, Math.floor((r.w - 14) / 7) - 1)) + '…' : r.label)}</text>` : '') +
-      (big ? `<text class="tm-value" x="${r.x + 9}" y="${r.y + 35}">${money(r.value, { cents: false })}</text>` : '');
+      (mid ? `<text class="tm-label${onPale(r.color)}" x="${r.x + 9}" y="${r.y + 18}">${esc(r.label.length * 7 > r.w - 14 ? r.label.slice(0, Math.max(3, Math.floor((r.w - 14) / 7) - 1)) + '…' : r.label)}</text>` : '') +
+      (big ? `<text class="tm-value${onPale(r.color)}" x="${r.x + 9}" y="${r.y + 35}">${money(r.value, { cents: false })}</text>` : '');
     g += r.href ? `<a href="${r.href}" aria-label="${esc(r.label)}: ${money(r.value, { cents: false })}">${inner}</a>` : inner;
   }
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="treemap">${g}</svg><div class="chart-tip" hidden></div>`;

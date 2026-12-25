@@ -139,7 +139,7 @@ function buildSlides(mk) {
     const per = people().map(m => ({ m, f: flowSummary(txs.filter(t => personOf(t) === m.id)), a: categoryActuals(txs.filter(t => personOf(t) === m.id)) })).filter(x => x.f.spending > 0);
     const tot = sum(per.map(x => x.f.spending)) || 1;
     if (per.length > 1) slides.push({ title: 'Who spent what', kind: 'who', html: () => `<h2 class="slide-h2 center">Who spent what</h2>
-      <div class="stack huge">${per.map(x => `<span style="width:${x.f.spending / tot * 100}%;background:${memberColor(x.m.id)}"></span>`).join('')}</div>
+      <div class="stack huge">${shareStrip(per.map(x => ({ share: x.f.spending / tot, color: memberColor(x.m.id) })))}</div>
       <div class="people-cards">${per.map(x => `<div class="person-card" style="--pc:${memberColor(x.m.id)}"><span class="person-name">${esc(x.m.name)}</span><span class="s-value num">${sm(x.f.spending)}</span><span class="muted">${pct(x.f.spending / tot, 0)}</span><ul>${Object.entries(x.a).filter(([id, v]) => v > 0 && catById(id)?.kind === 'expense').sort((p, q) => q[1] - p[1]).slice(0, 3).map(([id, v]) => `<li><span>${esc(catName(id))}</span><span class="num">${sm(v)}</span></li>`).join('')}</ul></div>`).join('')}</div>` });
   }
   if (state.goals.length) slides.push({ title: 'Goals', kind: 'goals', html: () => `<h2 class="slide-h2 center">Our goals</h2><div class="goal-strip big">${state.goals.map(goalTile).join('')}</div>` });
@@ -234,7 +234,7 @@ function buildYearSlides(year) {
   if (people().length > 1) {
     const pp = people().map(m => ({ m, v: flowSummary(txs.filter(t => personOf(t) === m.id)).spending })).filter(x => x.v > 0), tot = sum(pp.map(x => x.v)) || 1;
     if (pp.length > 1) slides.push({ title: 'Who spent what', kind: 'who', html: () => `<h2 class="slide-h2 center">Who spent what</h2>
-      <div class="stack huge">${pp.map(x => `<span style="width:${x.v / tot * 100}%;background:${memberColor(x.m.id)}"></span>`).join('')}</div>
+      <div class="stack huge">${shareStrip(pp.map(x => ({ share: x.v / tot, color: memberColor(x.m.id) })))}</div>
       <div class="people-cards">${pp.map(x => `<div class="person-card" style="--pc:${memberColor(x.m.id)}"><span class="person-name">${esc(x.m.name)}</span><span class="s-value num">${sm(x.v)}</span><span class="muted">${pct(x.v / tot, 0)}</span></div>`).join('')}</div>` });
   }
   if (state.goals.length) slides.push({ title: 'Goals', kind: 'goals', html: () => `<h2 class="slide-h2 center">Our goals</h2><div class="goal-strip big">${state.goals.map(goalTile).join('')}</div>` });

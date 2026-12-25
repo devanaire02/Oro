@@ -8,28 +8,10 @@
   :root:not([data-look="classic"]) .welcome, :root:not([data-look="classic"]) .present { background-image: none; }
   :root:not([data-look="classic"]) .welcome { border-radius: var(--radius); }
 
-  /* the net worth card */
-  :root:not([data-look="classic"]) .hero {
-    --sheet: var(--hero-bg); --ink: #F6F3EA; --muted: #D2C8AC; --muted-2: #A9B3AA; --rule: rgba(246, 243, 234, .09); --rule-strong: rgba(246, 243, 234, .22);
-    --ink-accent: #C9A050; --accent-soft: rgba(201, 160, 80, .18); --margin: #C9A050; --solid: #C9A050; --on-solid: #0A2E22;
-    --pos: #E8C98A; --ok-bg: rgba(201, 160, 80, .18); --neg: #EFA28F; --bad-bg: rgba(208, 112, 90, .22);
-    color: var(--ink);
-    border: 0; border-radius: var(--radius); box-shadow: var(--hero-shadow);
-  }
-  :root:not([data-look="classic"]) .hero-num { font-weight: 700; letter-spacing: -0.01em; }
-  :root:not([data-look="classic"]) .hero .chart-host .tick { fill: var(--muted-2); }
-  :root:not([data-look="classic"]) .hero .chip { padding: 3px 10px; border-radius: 999px; }
-
-  /* controls */
-  :root:not([data-look="classic"]) .btn { border-radius: 9px; }
-  :root:not([data-look="classic"]) .btn.primary { background: var(--solid); border-color: var(--solid); color: var(--on-solid); }
-  :root:not([data-look="classic"]) .seg { border-radius: 9px; }
-  :root:not([data-look="classic"]) .seg button.on { background: var(--solid); color: var(--on-solid); font-weight: 600; }
-  :root:not([data-look="classic"]) input, :root:not([data-look="classic"]) select, :root:not([data-look="classic"]) textarea { border-radius: 8px; }
-  :root:not([data-look="classic"]) .money-date-btn { border-color: var(--margin); color: var(--gold-ink); background: var(--gold-bg); font-weight: 600; }
-  :root:not([data-look="classic"]) .money-date-btn:hover { background: color-mix(in srgb, var(--margin) 16%, var(--gold-bg)); }
-  :root:not([data-look="classic"]) .modal, :root:not([data-look="classic"]) .palette, :root:not([data-look="classic"]) .lock-card { border-radius: var(--radius); }
-  :root:not([data-look="classic"]) .chip { border-radius: 999px; }
+  :root:not([data-look="classic"]) .hero .chart-host .tick { fill: #8FA79A; }
+  :root:not([data-look="classic"]) .hero .chart-host .end-label { fill: var(--ink); }
+  :root:not([data-look="classic"]) .hero .chip { padding: 3px 10px; }
+  :root:not([data-look="classic"]) .lock-card { border-radius: var(--radius); }
 
   /* spending reads in ink, money in in green; brass flags what still needs a category */
   :root:not([data-look="classic"]) .tx-amt.neg { color: var(--ink); }

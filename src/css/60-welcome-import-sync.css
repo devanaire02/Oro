@@ -75,7 +75,7 @@
 /* touch screens: 16px fields stop iOS from zooming in, and controls get larger tap targets */
 @media (pointer: coarse) {
   input, select, textarea { font-size: 16px !important; }
-  .btn { min-height: 40px; }
+  .btn, .btn.small { min-height: 40px; }
   .icon-btn { min-width: 40px; min-height: 40px; }
 }
 #toasts { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }

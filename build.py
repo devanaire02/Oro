@@ -13,6 +13,14 @@ root = pathlib.Path(__file__).parent
 src = root / "src"
 html = (src / "index.html").read_text()
 css = "".join(p.read_text() for p in sorted((src / "css").glob("*.css")))   # joined in name order, so later files win ties
+def two_looks(css):
+    """`@oro` and `@classic` in front of a rule (or of a block whose braces start in the first column) keep it to one look.
+    :where() adds no weight, so where a rule sits in the files still decides what wins, as if it had no mark."""
+    where = {"oro": ':where(:root:not([data-look="classic"]))', "classic": ':where(:root[data-look="classic"])'}
+    css = re.sub(r"(?m)^@(oro|classic) \{$", lambda m: where[m.group(1)] + " {", css)
+    css = re.sub(r"(?m)^@(oro|classic) (.+\})$", lambda m: f"{where[m.group(1)]} {{ {m.group(2)} }}", css)
+    assert not re.search(r"(?m)^\s*@(oro|classic)\b", css), "an @oro or @classic rule isn't on one line or in a block"
+    return css
 def dark_once(css):
     """`@dark { … }` holds a look's dark colours, written once. It becomes two rules: one for a device set to dark
     (unless Light is chosen in Settings), one for Dark chosen in Settings. `@dark [data-look="classic"] { … }` does the
@@ -24,7 +32,7 @@ def dark_once(css):
     out = re.sub(r"^@dark\b([^{]*)\{([^{}]*)\}", both, css, flags=re.M)
     assert not re.search(r"^@dark\b", out, flags=re.M), "an @dark block was not expanded"
     return out
-css = dark_once(css)
+css = two_looks(dark_once(css))
 js_files = sorted((src / "js").glob("*.js"))
 js = "\n".join(p.read_text() for p in js_files)
 def classic_script(mod, name, meta_urls, sets):

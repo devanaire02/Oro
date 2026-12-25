@@ -18,9 +18,9 @@
 .chart-tip strong { font-weight: 600; }
 .chart-tip .num { text-align: left; }
 .tip-key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
-.tip-go { display: block; width: 100%; margin-top: 7px; font: 600 12px var(--sans); color: #15211B; background: #E8C98A; border: 0; border-radius: 7px; padding: 6px 10px; cursor: pointer; }
+.tip-go { display: block; width: 100%; margin-top: 7px; font: 600 12px var(--sans); color: #fff; background: #0B5D3B; border: 0; border-radius: 7px; padding: 7px 10px; cursor: pointer; }
 body.privacy .chart-tip { filter: blur(7px); }
-.picking .donut-seg:not(.on) { opacity: .38; }
+.picking .donut-seg:not(.on) { opacity: .32; }
 .donut-seg.on { transform: scale(1.045); }
 .legend-list li { border-radius: 8px; padding: 3px 8px; margin: 0 -8px; transition: background .12s; }
 .legend-list li.on, .legend-list li.pickable:hover { background: var(--accent-soft); }
@@ -30,14 +30,18 @@ body.privacy .chart-tip { filter: blur(7px); }
 .sankey.picking .sk-band:not(.on) { opacity: .1; }
 .sankey .sk-band.on { opacity: .62; }
 @media (prefers-reduced-motion: no-preference) {
-  .chart-host.anim .line.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ch-draw .9s cubic-bezier(.4, .1, .2, 1) forwards; }
-  .chart-host.anim .area, .chart-host.anim .band, .chart-host.anim .dot, .chart-host.anim .stack-area, .chart-host.anim .hm { animation: ch-fade .7s .2s both; }
-  .chart-host.anim .bar { transform-box: fill-box; transform-origin: 50% 100%; animation: ch-grow .5s cubic-bezier(.3, .7, .2, 1) both; animation-delay: calc(var(--i) * 22ms); }
+  .chart-host.anim .line.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ch-draw 1.3s cubic-bezier(.4, .1, .2, 1) forwards; }
+  .chart-host.anim .area, .chart-host.anim .band, .chart-host.anim .dot, .chart-host.anim .stack-area, .chart-host.anim .hm { animation: ch-fade .6s .9s both; }
+  .chart-host.anim .bar { transform-box: fill-box; transform-origin: 50% 100%; animation: ch-grow .8s var(--ease) both; animation-delay: calc(var(--i) * 28ms); }
   .chart-host.anim .bar.down { transform-origin: 50% 0; }
-  .chart-host.anim .donut-seg { animation: ch-fade .45s both; animation-delay: calc(var(--i) * 55ms); }
+  .chart-host.anim .donut-ring { mask: var(--sweep); }
+  .chart-host.anim .donut-sweep { stroke-dashoffset: 1; animation: ch-draw 1.1s cubic-bezier(.4, .1, .2, 1) forwards; }
+  .chart-host.anim .bar-cap, .chart-host.anim .end-label { animation: ch-fade .5s 1.1s both; }
+  .chart-host .halo { animation: ch-halo 1.6s 1.3s var(--ease) 3 both; }
 }
 @keyframes ch-draw { to { stroke-dashoffset: 0; } }
 @keyframes ch-fade { from { opacity: 0; } }
+@keyframes ch-halo { from { transform: scale(1); opacity: .9; } to { transform: scale(3.2); opacity: 0; } }
 @keyframes ch-grow { from { transform: scaleY(0); } }
 
 /* ---------- what's behind a number ---------- */
@@ -114,8 +118,7 @@ a.kpi:hover { text-decoration: none; }
     .month-strip .kpi-out::before, .month-strip .kpi-kept::before { content: "−"; position: absolute; left: -12px; top: 50%; width: 23px; height: 23px; margin-top: -12px; border-radius: 50%; background: var(--sheet); border: 1px solid var(--rule-strong); color: var(--muted); font: 600 15px/21px var(--sans); text-align: center; z-index: 1; }
     .month-strip .kpi-kept::before { content: "="; }
     .month-strip .kpi[data-drill]:hover { transform: none; box-shadow: none; background-color: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
-    a.kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); border-color: var(--rule-strong); }
-    @media (max-width: 1180px) {
+        @media (max-width: 1180px) {
       .month-strip .kpi-in { border-radius: var(--radius) 0 0 0; }
       .month-strip .kpi-out { border-radius: 0 var(--radius) 0 0; }
       .month-strip .kpi-kept { border-left: 0; border-top: 1px solid var(--rule); border-radius: 0 0 var(--radius) var(--radius); }
@@ -128,33 +131,10 @@ a.kpi:hover { text-decoration: none; }
       .kpis-row .kpi-bal .kpi-value { font-size: clamp(16px, 18cqi, 27px); }
     }
 
-    .panel-head h2 { font-size: 19px; }
-    .panel-head > a { font-size: 13px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent-soft) 70%, transparent); }
-    .panel-head > a:hover { background: var(--accent-soft); text-decoration: none; }
-
-    /* the net worth card: a thicker strip, and the figure given room */
-    .hero-num { font-size: clamp(46px, 5.6vw, 68px); }
-    .hero .chart-tip { background: #F6F3EA; color: #15211B; }
-    .hero .chart-tip .pos { color: #007A49; } .hero .chart-tip .neg { color: #A9442A; } .hero .chart-tip .muted { color: #5B675F; }
     .hero .hover-dot { fill: var(--hero-bg); }
-
-    /* tiles that open */
-    .kpi { position: relative; padding: 15px 17px 13px; transition: transform .16s cubic-bezier(.3, .7, .2, 1), box-shadow .16s, border-color .16s; }
-    .kpi-value { font-size: 27px; }
-    .kpi[data-drill]:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); border-color: var(--rule-strong); }
-    .kpi[data-drill]:focus-visible { outline: 2px solid var(--ink-accent); outline-offset: 2px; }
-    .kpi[data-drill]::after { content: ""; position: absolute; top: 15px; right: 15px; width: 6px; height: 6px; border: solid var(--muted-2); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); opacity: .0; transition: opacity .16s; }
-    .kpi[data-drill]:hover::after, .kpi[data-drill]:focus-visible::after { opacity: .9; }
     .brief-col.decide:not(.none) { background: linear-gradient(to bottom, color-mix(in srgb, var(--margin) 9%, transparent), transparent 70%); border-radius: 10px 0 0 10px; }
 
-    /* controls */
-    .btn { border-radius: 10px; transition: background .14s, border-color .14s, transform .08s; }
-    .btn:active:not(:disabled) { transform: translateY(1px); }
-    .btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 1px 2px rgba(10, 46, 34, .22); }
-    .btn.primary:hover { filter: none; background: color-mix(in srgb, var(--solid) 88%, #000); border-color: color-mix(in srgb, var(--solid) 88%, #000); }
     .tabs button.on { font-weight: 600; }
-    .modal, .palette { box-shadow: 0 30px 80px -10px rgba(10, 30, 22, .4), 0 0 0 1px rgba(21, 33, 27, .06); }
-    .modal-head h2 { font-size: 21px; }
 
     /* the lock and welcome screens wear the cloth */
     .lock-screen { background-color: var(--hero-bg); background-image: var(--adire-strong); }

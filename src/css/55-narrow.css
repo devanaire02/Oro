@@ -1,9 +1,9 @@
 /* ---------- responsive ---------- */
+@media (max-width: 1290px) { .plan-layout { grid-template-columns: minmax(0, 1fr); } }   /* three figures and a ring need the room */
 @media (max-width: 1180px) {
   .kpis-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpis-row .kpi, .kpis-row .kpi-bal { grid-column: auto; }
   .kpis-row .kpi-kept { grid-column: 1 / -1; }   /* money in and spent side by side, what was kept under both */
-  .plan-layout { grid-template-columns: 1fr; }
   .cols.wide-left { grid-template-columns: 1fr; }
 }
 @media (max-width: 1100px) {

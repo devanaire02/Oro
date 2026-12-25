@@ -3,7 +3,7 @@
    Up to 640px (iPhone): tables that need it become stacked rows, filters fold away, dialogs open as sheets from the bottom. */
 .filters-sm, .tx-acct-sm, .cat-pill-text { display: none; }
 /* Select all, over the one-row list while selecting (the table's own heading box is hidden there) */
-.tx-selall { display: none; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 10px 2px; border-bottom: 1px solid var(--rule); font-size: 15px; font-weight: 500; cursor: pointer; }
+.tx-selall { display: none; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 10px 6px; border-bottom: 1px solid var(--rule); font-size: 15px; font-weight: 500; cursor: pointer; }
 .tx-selall input { width: 22px; height: 22px; margin: 0; }
 body.page-held { position: fixed; left: 0; right: 0; width: 100%; overflow: hidden; }
 .cat-pill { display: contents; }

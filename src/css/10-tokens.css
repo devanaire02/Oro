@@ -11,13 +11,14 @@
   --pos: #007A49; --neg: #A9442A; --warn: #8A6420; --warn-bg: #FBF4E4; --bad-bg: #F6E3DC; --ok-bg: #E3EFE7;
   --tone-decide: #7A5A1E; --tone-off: #A9442A; --tone-well: #007A49; --tone-changed: #2F3F78;
   /* charts */
-  --c1: #0B5D3B; --c2: #26355E; --c3: #B8893A; --c4: #8BA58F; --c5: #A9442A; --c6: #A39A7E; --c7: #3E7F8C; --c8: #6F6556;
+  --c1: #0B5D3B; --c2: #26355E; --c3: #B8893A; --c4: #6E9E86; --c5: #7D88AE; --c6: #D8BF86; --c7: #A9B8A6; --c8: #BDB6A4;
+  --on-c: #fff; --on-c-pale: #15211B;   /* words on a chart colour: the deep three, the pale ones */
   /* the deep green surfaces: side panel, net worth card, Money date */
-  --side-bg: #15301F; --hero-bg: #0A2E22; --hero-shadow: 0 14px 34px rgba(10, 46, 34, .16); --md-ground: #0A2E22; --md-card: #12402F;
+  --side-bg: #15301F; --hero-bg: #0A2E22; --hero-shadow: 0 24px 50px rgba(10, 46, 34, .22); --md-ground: #0A2E22; --md-card: #12402F;
   /* type */
   --serif: "Oro Serif", "Iowan Old Style", "Charter", Cambria, Georgia, serif;
   --sans: "Oro Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --fs-tiny: 12px; --fs-small: 13px; --fs-note: 14px; --fs-body: 15px; --fs-lead: 17px; --fs-h2: 22px; --fs-h1: clamp(32px, 3.3vw, 44px);
+  --fs-tiny: 12px; --fs-small: 13px; --fs-note: 14px; --fs-body: 15px; --fs-lead: 17px; --fs-h2: clamp(20px, 1.75vw, 25px); --fs-h1: clamp(32px, 3.3vw, 44px);
   /* corners, shadows, motion */
   --radius: 12px; --radius-s: 8px; --radius-xs: 6px;
   --shadow: 0 1px 2px rgba(21, 33, 27, .04); --shadow-lift: 0 2px 4px rgba(21, 33, 27, .04), 0 16px 34px -10px rgba(21, 33, 27, .18);
@@ -44,7 +45,8 @@
   --margin: #D1AE66; --solid: #1D7A52; --on-solid: #F6F3EA; --gold-ink: #E8C98A; --gold-bg: rgba(209, 174, 102, .12);
   --pos: #5CC08F; --neg: #D0705A; --warn: #D9B062; --warn-bg: #3A3220; --bad-bg: #3B2520; --ok-bg: #173A2B;
   --tone-decide: #E8C98A; --tone-off: #E08A75; --tone-well: #5CC08F; --tone-changed: #9AA9DC;
-  --c1: #3FA27A; --c2: #6B7FB8; --c3: #D1AE66; --c4: #8BA58F; --c5: #D0705A; --c6: #A99F86; --c7: #5FAFBC; --c8: #A1968A;
+  --c1: #3FA27A; --c2: #7185C4; --c3: #D1AE66; --c4: #8CBBA3; --c5: #A7B0D6; --c6: #E6D3A4; --c7: #7F9082; --c8: #A1998A;
+  --on-c: #0C1713; --on-c-pale: #0C1713;
   --side-bg: #0F2418; --hero-bg: #0F3A2B; --hero-shadow: 0 1px 2px rgba(0, 0, 0, .3); --md-ground: #08241B; --md-card: #103A2B;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lift: 0 1px 2px rgba(0, 0, 0, .4), 0 14px 30px -14px rgba(0, 0, 0, .6);
   --bf: #157049; --bi: #EDE8DA; --bb: #D1AE66; --bn: #3C4E86;
