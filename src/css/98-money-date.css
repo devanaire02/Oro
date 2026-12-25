@@ -27,7 +27,7 @@ body.presenting .modal-wrap { z-index: 90; }
 .present-leave { padding: 8px 0; color: var(--ink-accent); font-size: var(--fs-body); font-weight: 600; white-space: nowrap; }
 .present-leave:hover { text-decoration: underline; text-underline-offset: 4px; }
 /* centred when there's room; a page taller than the screen starts at its top and scrolls (centring it would cut its top off) */
-.slide { display: flex; flex-direction: column; padding: 18px var(--edge); overflow-y: auto; overscroll-behavior: contain; }
+.slide { display: flex; flex-direction: column; padding: 18px var(--edge); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .slide-in { width: 100%; margin: auto; }
 .slide.fwd .slide-in { animation: md-fwd .4s cubic-bezier(.2, .7, .2, 1); }
 .slide.back .slide-in { animation: md-back .4s cubic-bezier(.2, .7, .2, 1); }

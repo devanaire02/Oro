@@ -69,7 +69,7 @@
 @classic .chart-tip .muted { color: color-mix(in srgb, var(--sheet) 70%, var(--ink)); }
 @oro .chart-tip .muted { color: #56615A; }
 .chart-empty { color: var(--muted); padding: 30px 0; text-align: center; }
-.hist-spark { margin-bottom: 10px; }
+.hist-spark { margin-bottom: 10px; } .hist-spark .spark { display: block; width: 100%; max-width: 520px; height: 60px; }
 @classic .halo, .end-label, .bar-cap { display: none; }
 
 /* ---------- charts that answer the hand: point at one, press and hold on a phone; anything with a number behind it opens ---------- */

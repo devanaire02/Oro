@@ -241,7 +241,7 @@ body.simple .detail-only { display: none !important; }
   .side-tools .eye[aria-pressed="true"] { color: var(--ink-accent); }
   .topbar { padding: 10px var(--gutter) 0; }
   .topbar .search-btn, .topbar .eye, .topbar .talk-btn { display: none; }   /* these three are in the header */
-  .tb-right { width: 100%; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .tb-right { width: 100%; gap: 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
   .tb-right::-webkit-scrollbar { display: none; }
   .main { padding: 16px var(--gutter) calc(92px + env(safe-area-inset-bottom)); }
   .page-head { margin-bottom: 18px; }
@@ -272,9 +272,12 @@ body.simple .detail-only { display: none !important; }
 }
 @media (max-width: 360px) { .tabbar a, .tabbar button { font-size: 11px; } }
 
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--rule-strong); margin: -6px 0 20px; overflow-x: auto; }
-.tabs button { font: 500 14px var(--sans); background: none; border: 0; padding: 9px 14px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
-.tabs button:hover { color: var(--ink); }
+/* A row of tabs slides sideways only: nothing in it may be taller than the row (the line under it is drawn inside, below the
+   chosen tab's own), or an iPhone lets it be dragged up and down. */
+.tabs { display: flex; gap: 2px; box-shadow: inset 0 -1px 0 var(--rule-strong); margin: -6px 0 20px; overflow-x: auto; overflow-y: hidden; }
+@media (hover: none) { .tabs { scrollbar-width: none; } .tabs::-webkit-scrollbar { display: none; } }   /* its scroll bar would cover the words */
+.tabs button { font: 500 14px var(--sans); background: none; border: 0; padding: 9px 14px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+@media (hover: hover) { .tabs button:hover { color: var(--ink); } }
 .tabs button.on { color: var(--ink); border-bottom-color: var(--margin); }
 :where(:root:not([data-look="classic"])) { .tabs button.on { font-weight: 600; } }
 
@@ -396,7 +399,7 @@ body.simple .detail-only { display: none !important; }
 }
 .ledger .cb { width: 30px; padding-right: 0; }
 .ledger .acts { width: 1%; white-space: nowrap; text-align: right; }
-.scroll-table { overflow-x: auto; margin: 0 -2px; }
+.scroll-table { overflow-x: auto; overflow-y: hidden; margin: 0 -2px; }
 .scroll-table.short { max-height: 320px; overflow-y: auto; }
 .scroll-table.tall { max-height: 52vh; overflow-y: auto; }
 .flows { margin-bottom: 22px; }
@@ -727,7 +730,7 @@ a.kpi:hover { text-decoration: none; }
 :where(:root[data-look="classic"]) { .chart-tip .muted { color: color-mix(in srgb, var(--sheet) 70%, var(--ink)); } }
 :where(:root:not([data-look="classic"])) { .chart-tip .muted { color: #56615A; } }
 .chart-empty { color: var(--muted); padding: 30px 0; text-align: center; }
-.hist-spark { margin-bottom: 10px; }
+.hist-spark { margin-bottom: 10px; } .hist-spark .spark { display: block; width: 100%; max-width: 520px; height: 60px; }
 :where(:root[data-look="classic"]) { .halo, .end-label, .bar-cap { display: none; } }
 
 /* ---------- charts that answer the hand: point at one, press and hold on a phone; anything with a number behind it opens ---------- */
@@ -1973,7 +1976,7 @@ body.presenting .modal-wrap { z-index: 90; }
 .present-leave { padding: 8px 0; color: var(--ink-accent); font-size: var(--fs-body); font-weight: 600; white-space: nowrap; }
 .present-leave:hover { text-decoration: underline; text-underline-offset: 4px; }
 /* centred when there's room; a page taller than the screen starts at its top and scrolls (centring it would cut its top off) */
-.slide { display: flex; flex-direction: column; padding: 18px var(--edge); overflow-y: auto; overscroll-behavior: contain; }
+.slide { display: flex; flex-direction: column; padding: 18px var(--edge); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
 .slide-in { width: 100%; margin: auto; }
 .slide.fwd .slide-in { animation: md-fwd .4s cubic-bezier(.2, .7, .2, 1); }
 .slide.back .slide-in { animation: md-back .4s cubic-bezier(.2, .7, .2, 1); }

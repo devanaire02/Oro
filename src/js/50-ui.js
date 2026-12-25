@@ -83,6 +83,7 @@ function render() {
   const anchor = changed && UI.lastChange.sel && UI.renderedPage === page && !document.body.classList.contains('page-held') ? UI.lastChange : null;
   const arrived = UI.renderedPage !== page;
   UI.renderedPage = page;
+  const tabsAt = arrived ? 0 : $('#main .tabs')?.scrollLeft || 0;
   for (const k in ChartSpecs) delete ChartSpecs[k];
   document.body.classList.toggle('simple', UI.mode === 'simple');
   document.body.classList.toggle('privacy', !!state.settings.privacy);
@@ -100,6 +101,7 @@ function render() {
   if (kept) focusSel = null;
   // arriving on a page, its meters and rings fill once (not on every redraw after that, and not with Reduce Motion)
   if (arrived && !reduceMotion()) { const m = $('#main'); m.classList.add('arrive'); clearTimeout(UI.arriveT); UI.arriveT = setTimeout(() => m.classList.remove('arrive'), 1100); }
+  placeTabs($('#main .tabs'), tabsAt);
   wrapTables($('#main'));
   decorateSortable($('#main'));   // headings you can click to sort (51-sort.js)
   if (UI.navCheckin !== (state.settings.checkin !== false)) buildShell();   // Check-in was turned on or off
@@ -133,6 +135,14 @@ function fieldSel(el) {
 const isTypingField = el => !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit|reset|image|range|color|date|month|week|time|datetime-local|hidden)$/i.test(el.type)));
 document.addEventListener('change', e => { UI.lastCommit = { el: e.target, at: Date.now() }; }, true);
 document.addEventListener('submit', e => { UI.lastCommit = { el: e.target, at: Date.now() }; }, true);
+/* A page's row of tabs, drawn again, stays where you slid it to, with the chosen tab in view. */
+function placeTabs(row, at) {
+  const on = row && $('.on', row);
+  if (!on || row.scrollWidth <= row.clientWidth) return;
+  row.scrollLeft = at;
+  const r = row.getBoundingClientRect(), t = on.getBoundingClientRect();
+  if (t.left < r.left) row.scrollLeft += t.left - r.left; else if (t.right > r.right) row.scrollLeft += t.right - r.right;
+}
 /* Tables scroll sideways inside their own box on narrow screens */
 function wrapTables(root) {
   for (const t of root.querySelectorAll('table.ledger')) {

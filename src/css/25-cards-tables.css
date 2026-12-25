@@ -89,7 +89,7 @@
 }
 .ledger .cb { width: 30px; padding-right: 0; }
 .ledger .acts { width: 1%; white-space: nowrap; text-align: right; }
-.scroll-table { overflow-x: auto; margin: 0 -2px; }
+.scroll-table { overflow-x: auto; overflow-y: hidden; margin: 0 -2px; }
 .scroll-table.short { max-height: 320px; overflow-y: auto; }
 .scroll-table.tall { max-height: 52vh; overflow-y: auto; }
 .flows { margin-bottom: 22px; }

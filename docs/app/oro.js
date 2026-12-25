@@ -5759,6 +5759,7 @@ function render() {
   const anchor = changed && UI.lastChange.sel && UI.renderedPage === page && !document.body.classList.contains('page-held') ? UI.lastChange : null;
   const arrived = UI.renderedPage !== page;
   UI.renderedPage = page;
+  const tabsAt = arrived ? 0 : $('#main .tabs')?.scrollLeft || 0;
   for (const k in ChartSpecs) delete ChartSpecs[k];
   document.body.classList.toggle('simple', UI.mode === 'simple');
   document.body.classList.toggle('privacy', !!state.settings.privacy);
@@ -5776,6 +5777,7 @@ function render() {
   if (kept) focusSel = null;
   // arriving on a page, its meters and rings fill once (not on every redraw after that, and not with Reduce Motion)
   if (arrived && !reduceMotion()) { const m = $('#main'); m.classList.add('arrive'); clearTimeout(UI.arriveT); UI.arriveT = setTimeout(() => m.classList.remove('arrive'), 1100); }
+  placeTabs($('#main .tabs'), tabsAt);
   wrapTables($('#main'));
   decorateSortable($('#main'));   // headings you can click to sort (51-sort.js)
   if (UI.navCheckin !== (state.settings.checkin !== false)) buildShell();   // Check-in was turned on or off
@@ -5809,6 +5811,14 @@ function fieldSel(el) {
 const isTypingField = el => !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit|reset|image|range|color|date|month|week|time|datetime-local|hidden)$/i.test(el.type)));
 document.addEventListener('change', e => { UI.lastCommit = { el: e.target, at: Date.now() }; }, true);
 document.addEventListener('submit', e => { UI.lastCommit = { el: e.target, at: Date.now() }; }, true);
+/* A page's row of tabs, drawn again, stays where you slid it to, with the chosen tab in view. */
+function placeTabs(row, at) {
+  const on = row && $('.on', row);
+  if (!on || row.scrollWidth <= row.clientWidth) return;
+  row.scrollLeft = at;
+  const r = row.getBoundingClientRect(), t = on.getBoundingClientRect();
+  if (t.left < r.left) row.scrollLeft += t.left - r.left; else if (t.right > r.right) row.scrollLeft += t.right - r.right;
+}
 /* Tables scroll sideways inside their own box on narrow screens */
 function wrapTables(root) {
   for (const t of root.querySelectorAll('table.ledger')) {
@@ -6027,7 +6037,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const ORO_BUILD = '0de8785';
+const ORO_BUILD = 'd8add11';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -9100,7 +9110,7 @@ function historyModal(id) {
   const vals = months.slice().reverse().map(m => Math.abs(state.snapshots[m][id]));
   openModal({
     title: `${a.name}: balance history`,
-    body: `${vals.length > 1 ? `<div class="hist-spark">${sparkline(vals, { w: 520, h: 60, color: liab ? 'var(--neg)' : 'var(--ink-accent)' })}</div>` : ''}<p class="muted">Month-end ${liab ? 'amounts owed' : 'values'} feed the net worth chart. Ọrọ̀ records the current month automatically; add earlier months from old statements.</p>
+    body: `${vals.length > 1 ? `<div class="hist-spark">${sparkline(vals, { wide: true, w: 520, h: 60, color: liab ? 'var(--neg)' : 'var(--ink-accent)' })}</div>` : ''}<p class="muted">Month-end ${liab ? 'amounts owed' : 'values'} feed the net worth chart. Ọrọ̀ records the current month automatically; add earlier months from old statements.</p>
       <div class="scroll-table short"><table class="ledger compact" id="hist"><tbody>${rows || '<tr><td class="muted">No history yet.</td></tr>'}</tbody></table></div>
       <div class="form-grid"><label class="field"><span>Add a month</span><input type="month" id="h-m" max="${addMonths(cur, -1)}"></label><label class="field"><span>${liab ? 'Owed' : 'Value'}</span><input id="h-v" inputmode="decimal" placeholder="0.00"></label></div>`,
     actions: `<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">Save history</button>`,
