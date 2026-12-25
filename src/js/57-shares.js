@@ -177,13 +177,13 @@ function shareAwardsTab(S, now) {
         <td class="num">${shareSharesText(a)}</td><td class="num">${money0(sum(done.map(x => x.amount)))}</td><td class="num">${money0(sum(left.map(x => x.amount)))}</td></tr>`;
     }).join('')}</tbody></table></div>`
     : emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares.', '<button class="btn primary" data-act="add-share-award">Add an award</button>');
-  return `<section class="panel"><header class="panel-head"><h2>Awards you hold</h2><span class="muted small">Worked out from what each share earns</span></header>${gapBox}${list}</section>
+  return `<section class="panel"><header class="panel-head"><h2>Awards you hold</h2><span class="muted small">Tap an award to change it</span></header>${gapBox}${list}</section>
     <section class="panel"><header class="panel-head"><h2>Names</h2></header>${names}</section>`;
 }
 
 function sharePastTab(S) {
   const pays = [...S.payments].filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x.date))).sort((a, b) => b.date.localeCompare(a.date));
-  const head = '<div class="actions share-past-acts"><button class="btn" data-act="add-share-payment">Add a payment</button></div>';
+  const head = `<div class="actions share-past-acts"><button class="btn" data-act="add-share-payment">Add a payment</button>${pays.length ? '<span class="muted small">Tap a date to change a payment</span>' : ''}</div>`;
   if (!pays.length) return head + emptyState('No past payments yet', 'Add the share payments you’ve had, from your pay stubs or statements, to see them year by year.', '<button class="btn primary" data-act="add-share-payment">Add a payment</button>');
   const years = [...new Set(pays.map(x => yearOf(x.date)))].sort((a, b) => b - a), asc = [...years].reverse();
   const tot = (y, k) => round2(sum(pays.filter(x => yearOf(x.date) === y && (!k || x.kind === k)).map(x => Number(x.amount) || 0)));

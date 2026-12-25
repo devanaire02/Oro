@@ -315,8 +315,13 @@ function updateBulk() {
   for (const box of [$('#tx-all'), $('#tx-all-sm')]) if (box) box.checked = all;
 }
 
+/* What opens in a window of its own: data-edit-txn="id" on a row or link opens that transaction, and so on. */
+const OPENS = { editTxn: txnModal, editAcct: acctModal, history: historyModal, reconcile: reconcileModal, editHolding: holdingModal, editRec: recModal, editCat: catModal, editRule: ruleModal, editGoal: goalModal,
+  shareAward: shareAwardModal, sharePay: sharePaymentModal, shareEps: shareEarningsModal, policy: policyModal };
+const CLICKS = ['close', 'imp', 'act', 'md', 'month', 'nwrange', 'mode', 'tab', 'by', 'lens', 'tagfilter', ...Object.keys(OPENS), 'addRep', 'more', 'reviewDone', 'restore', 'memberDel']
+  .map(k => `[data-${k.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}]`).join() + ',#save-status';
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-close],[data-imp],[data-act],[data-md],[data-month],[data-nwrange],[data-mode],[data-tab],[data-by],[data-lens],[data-tagfilter],[data-edit-txn],[data-edit-acct],[data-policy],[data-history],[data-reconcile],[data-edit-holding],[data-edit-rec],[data-edit-cat],[data-edit-rule],[data-edit-goal],[data-add-rep],[data-more],[data-review-done],[data-restore],[data-member-del],#save-status');
+  const el = e.target.closest(CLICKS);
   if (!el) return;
   const d = el.dataset;
   if ('close' in d) return closeModal();
@@ -330,19 +335,7 @@ document.addEventListener('click', e => {
   if ('by' in d && el.closest('.seg')) return setParam('by', d.by);
   if ('lens' in d) { setLens(d.lens); return render(); }
   if (d.tagfilter) { e.preventDefault(); return go(`#/transactions?m=all&tag=${encodeURIComponent(d.tagfilter)}`); }
-  if (d.editTxn) return txnModal(d.editTxn);
-  if (d.editAcct) return acctModal(d.editAcct);
-  if (d.history) return historyModal(d.history);
-  if (d.reconcile) return reconcileModal(d.reconcile);
-  if (d.editHolding) return holdingModal(d.editHolding);
-  if (d.editRec) return recModal(d.editRec);
-  if (d.editCat) return catModal(d.editCat);
-  if (d.editRule) return ruleModal(d.editRule);
-  if (d.editGoal) return goalModal(d.editGoal);
-  if (d.shareAward) return shareAwardModal(d.shareAward);
-  if (d.sharePay) return sharePaymentModal(d.sharePay);
-  if (d.shareEps) return shareEarningsModal(d.shareEps);
-  if (d.policy) return policyModal(d.policy);
+  for (const k in OPENS) if (d[k]) return OPENS[k](d[k]);
   if (d.addRep) { const r = detectRepeating()[+d.addRep]; if (r) recModal(null, { name: r.payee, amount: -r.monthly, freq: 'monthly', nextDate: nextOccurrence(r.lastDate, 'monthly'), categoryId: r.categoryId }); return; }
   if (d.more) return setParam('limit', d.more);
   if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); fixPolicyPeople(state, id); if (UI.lens === id) UI.lens = ''; fixShareOwner(state); commit(); return; }

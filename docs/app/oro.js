@@ -6032,7 +6032,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const ORO_BUILD = 'd245518';
+const ORO_BUILD = 'df689e2';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -7947,13 +7947,13 @@ function shareAwardsTab(S, now) {
         <td class="num">${shareSharesText(a)}</td><td class="num">${money0(sum(done.map(x => x.amount)))}</td><td class="num">${money0(sum(left.map(x => x.amount)))}</td></tr>`;
     }).join('')}</tbody></table></div>`
     : emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares.', '<button class="btn primary" data-act="add-share-award">Add an award</button>');
-  return `<section class="panel"><header class="panel-head"><h2>Awards you hold</h2><span class="muted small">Worked out from what each share earns</span></header>${gapBox}${list}</section>
+  return `<section class="panel"><header class="panel-head"><h2>Awards you hold</h2><span class="muted small">Tap an award to change it</span></header>${gapBox}${list}</section>
     <section class="panel"><header class="panel-head"><h2>Names</h2></header>${names}</section>`;
 }
 
 function sharePastTab(S) {
   const pays = [...S.payments].filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x.date))).sort((a, b) => b.date.localeCompare(a.date));
-  const head = '<div class="actions share-past-acts"><button class="btn" data-act="add-share-payment">Add a payment</button></div>';
+  const head = `<div class="actions share-past-acts"><button class="btn" data-act="add-share-payment">Add a payment</button>${pays.length ? '<span class="muted small">Tap a date to change a payment</span>' : ''}</div>`;
   if (!pays.length) return head + emptyState('No past payments yet', 'Add the share payments you’ve had, from your pay stubs or statements, to see them year by year.', '<button class="btn primary" data-act="add-share-payment">Add a payment</button>');
   const years = [...new Set(pays.map(x => yearOf(x.date)))].sort((a, b) => b - a), asc = [...years].reverse();
   const tot = (y, k) => round2(sum(pays.filter(x => yearOf(x.date) === y && (!k || x.kind === k)).map(x => Number(x.amount) || 0)));
@@ -10193,8 +10193,13 @@ function updateBulk() {
   for (const box of [$('#tx-all'), $('#tx-all-sm')]) if (box) box.checked = all;
 }
 
+/* What opens in a window of its own: data-edit-txn="id" on a row or link opens that transaction, and so on. */
+const OPENS = { editTxn: txnModal, editAcct: acctModal, history: historyModal, reconcile: reconcileModal, editHolding: holdingModal, editRec: recModal, editCat: catModal, editRule: ruleModal, editGoal: goalModal,
+  shareAward: shareAwardModal, sharePay: sharePaymentModal, shareEps: shareEarningsModal, policy: policyModal };
+const CLICKS = ['close', 'imp', 'act', 'md', 'month', 'nwrange', 'mode', 'tab', 'by', 'lens', 'tagfilter', ...Object.keys(OPENS), 'addRep', 'more', 'reviewDone', 'restore', 'memberDel']
+  .map(k => `[data-${k.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}]`).join() + ',#save-status';
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-close],[data-imp],[data-act],[data-md],[data-month],[data-nwrange],[data-mode],[data-tab],[data-by],[data-lens],[data-tagfilter],[data-edit-txn],[data-edit-acct],[data-policy],[data-history],[data-reconcile],[data-edit-holding],[data-edit-rec],[data-edit-cat],[data-edit-rule],[data-edit-goal],[data-add-rep],[data-more],[data-review-done],[data-restore],[data-member-del],#save-status');
+  const el = e.target.closest(CLICKS);
   if (!el) return;
   const d = el.dataset;
   if ('close' in d) return closeModal();
@@ -10208,19 +10213,7 @@ document.addEventListener('click', e => {
   if ('by' in d && el.closest('.seg')) return setParam('by', d.by);
   if ('lens' in d) { setLens(d.lens); return render(); }
   if (d.tagfilter) { e.preventDefault(); return go(`#/transactions?m=all&tag=${encodeURIComponent(d.tagfilter)}`); }
-  if (d.editTxn) return txnModal(d.editTxn);
-  if (d.editAcct) return acctModal(d.editAcct);
-  if (d.history) return historyModal(d.history);
-  if (d.reconcile) return reconcileModal(d.reconcile);
-  if (d.editHolding) return holdingModal(d.editHolding);
-  if (d.editRec) return recModal(d.editRec);
-  if (d.editCat) return catModal(d.editCat);
-  if (d.editRule) return ruleModal(d.editRule);
-  if (d.editGoal) return goalModal(d.editGoal);
-  if (d.shareAward) return shareAwardModal(d.shareAward);
-  if (d.sharePay) return sharePaymentModal(d.sharePay);
-  if (d.shareEps) return shareEarningsModal(d.shareEps);
-  if (d.policy) return policyModal(d.policy);
+  for (const k in OPENS) if (d[k]) return OPENS[k](d[k]);
   if (d.addRep) { const r = detectRepeating()[+d.addRep]; if (r) recModal(null, { name: r.payee, amount: -r.monthly, freq: 'monthly', nextDate: nextOccurrence(r.lastDate, 'monthly'), categoryId: r.categoryId }); return; }
   if (d.more) return setParam('limit', d.more);
   if (d.memberDel) { const id = d.memberDel; state.settings.members = state.settings.members.filter(m => m.id !== id); state.accounts.forEach(a => { if (a.owner === id) a.owner = 'joint'; }); state.transactions.forEach(t => { if (t.person === id) delete t.person; }); fixPolicyPeople(state, id); if (UI.lens === id) UI.lens = ''; fixShareOwner(state); commit(); return; }
