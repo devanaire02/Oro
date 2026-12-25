@@ -1,0 +1,62 @@
+/* ---------- Ọrọ̀ as a Chrome app on the Mac (60-app.js) ---------- */
+.mac-app { margin: 12px 0 0; }
+.mac-app p { margin: 0; }
+.mac-app .actions { margin: 10px 0 0; }
+.linklike.link { color: var(--ink-accent); text-decoration: underline; text-underline-offset: 2px; }
+.mac-steps li { line-height: 1.5; }
+.mac-steps a { overflow-wrap: anywhere; }
+
+/* PayPal details */
+.pp-help { margin: 14px 0 0; }
+.pp-sum { margin: 4px 0 10px; font-size: 14px; }
+.pp-list { display: flex; flex-direction: column; max-height: 52vh; overflow: auto; border-top: 1px solid var(--rule); margin-top: 6px; }
+.pp-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 13em minmax(6.5em, auto); column-gap: 10px; row-gap: 4px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--rule); }
+.pp-row.off { opacity: .5; }
+.pp-row > input { margin: 0; }
+.pp-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.pp-main strong { font-weight: 600; overflow-wrap: anywhere; }
+.pp-main .muted { overflow-wrap: anywhere; }
+.pp-row .pp-cat { grid-column: 3; grid-row: 1; min-width: 0; width: 100%; }
+.pp-row > .num { grid-column: 4; grid-row: 1; white-space: nowrap; text-align: right; }
+.pp-was { grid-column: 3; grid-row: 2; }
+.pp-left { margin: 12px 0 4px; }
+.pp-left summary { cursor: pointer; color: var(--muted); }
+.pp-left ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.pp-left li { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) auto; column-gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--rule); align-items: baseline; }
+.pp-left li > span:nth-child(2) { overflow-wrap: anywhere; }
+.pp-left li > .muted { grid-column: 2 / -1; }
+@media (max-width: 640px) {
+  .pp-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .pp-row > .num { grid-column: 3; }
+  .pp-row .pp-cat { grid-column: 2 / -1; grid-row: 2; }
+  .pp-was { grid-column: 2 / -1; grid-row: 3; }
+  .pp-list { max-height: none; }
+}
+
+/* cards on one account (authorized users) */
+.cards-box { border: 1px solid var(--rule); border-radius: 10px; padding: 10px 14px; margin: 6px 0 12px; background: var(--sheet); }
+.cards-box p { margin: 0 0 6px; font-size: 14px; }
+.cards-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 6px 14px; margin: 4px 0 6px; }
+.cards-rows .field select { width: 100%; }
+.cards-acct .cards-rows { margin-top: 6px; }
+.batch-item .cards-box { margin: 8px 0 4px; }
+
+/* Claude's answers: transactions it mentions open on a tap */
+.ai-tx { color: var(--ink-accent); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.ai-cont { margin: 6px 0 0; }
+
+/* "New category…" in the transaction window */
+.nc-inline { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 8px 14px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--sheet); }
+.nc-inline[hidden] { display: none; }
+.nc-inline .field.wide { grid-column: 1 / -1; }
+.nc-for { margin: 0 0 10px; }
+
+/* the phone getting the Mac's data: what came in */
+.sync-result p { margin: 0 0 8px; }
+.sync-big { font: 600 15px var(--sans); color: var(--muted); margin: 0 0 2px !important; }
+.sync-big strong { font: 500 34px/1.1 var(--serif); color: var(--ink); margin-left: 4px; }
+.sync-when { margin-bottom: 12px !important; }
+.sync-tips, .sync-notes { margin: 6px 0 0; padding-left: 1.1em; font-size: 14px; }
+.sync-tips li, .sync-notes li { margin-bottom: 6px; }
+.sync-busy { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 640px) { .form-grid.three { grid-template-columns: 1fr; } .rate-row { grid-template-columns: 92px minmax(0, 1fr) 52px; gap: 8px; } }

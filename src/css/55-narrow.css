@@ -1,0 +1,65 @@
+/* ---------- responsive ---------- */
+@media (max-width: 1180px) {
+  .kpis-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpis-row .kpi, .kpis-row .kpi-bal { grid-column: auto; }
+  .kpis-row .kpi-kept { grid-column: 1 / -1; }   /* money in and spent side by side, what was kept under both */
+  .plan-layout { grid-template-columns: 1fr; }
+  .cols.wide-left { grid-template-columns: 1fr; }
+}
+@media (max-width: 1100px) {
+  .cols { grid-template-columns: 1fr; gap: 0; }
+  .hero { grid-template-columns: 1fr; gap: 18px; }
+  .help-grid { grid-template-columns: 1fr; }
+  .slide-split { grid-template-columns: 1fr; gap: 28px; }
+}
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; }
+  .side { position: sticky; top: 0; z-index: 20; height: auto; flex-direction: row; align-items: center; padding: 10px 14px; gap: 12px; background: var(--pad); border-bottom: 1px solid var(--rule-strong); flex-wrap: wrap; overflow: visible; }
+  .brand { font-size: 22px; }
+  .side .brand-tag { display: none; }
+  #menu-btn { display: inline-flex; order: 2; align-items: center; justify-content: center; }
+  .save-status { margin: 0 0 0 auto; order: 1; padding: 0; max-width: 55vw; white-space: nowrap; overflow: hidden; }
+  .save-status span { overflow: hidden; text-overflow: ellipsis; }
+  .nav { display: none; width: 100%; order: 3; padding: 6px 0 4px; }
+  body.nav-open .nav { display: flex; }
+  .nav a.active::before { left: -2px; }
+  .topbar { position: static; padding: 10px 16px 10px 30px; flex-wrap: wrap; }
+  .search-btn { min-width: 0; max-width: none; }
+  .search-btn kbd { display: none; }
+  .main { padding: 18px 16px 70px 30px; }
+  .main-wrap::before { left: 10px; } .main-wrap::after { left: 14px; }
+  .page-head h1 { font-size: 26px; }
+  .kpis, .form-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-grid, .inline-new { grid-template-columns: 1fr; }
+  .grand { max-width: none; }
+  .simple-cards { grid-template-columns: 1fr; }
+  .holdings-table, .acct-table:not(.grand) { table-layout: auto; }
+  .holdings-table col { width: auto !important; }
+  .cal-cell { min-height: 60px; }
+  .cal-ev span:first-child { display: none; }
+}
+@media (max-width: 640px) {
+  .hide-sm { display: none; }
+  .save-status .lock { display: none; }
+  .welcome h2 { font-size: 24px; }
+  .ledger thead th { white-space: normal; }
+  .hero-split { grid-template-columns: repeat(2, auto); }
+  .ledger th, .ledger td { padding: 7px 6px; }
+  .flows-table tbody td { font-size: 13.5px; }
+  .panel { padding: 14px 14px 12px; }
+  .cat-select { max-width: 130px; }
+  .filters .field.inline { flex-direction: column; align-items: stretch; gap: 2px; flex: 1 1 140px; }
+  .filters .tx-clear-wide { align-self: flex-end; }   /* level with the boxes when the labels sit above them */
+  .meter-cell, .budget-table .meter-cell { display: none; }
+  .budget-input { width: 64px; }
+  .month-label { min-width: 110px; font-size: 15px; }
+  .donut-wrap, .donut-wrap.big { grid-template-columns: 1fr; }
+  .kpis-row { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi .spark { display: none; }
+  .tb-right .money-date-btn { padding: 4px 9px; font-size: 12.5px; }
+  .tb-right { gap: 6px; flex-wrap: wrap; }
+  .split-row { grid-template-columns: 1fr 90px 32px; } .split-row input[data-sk="memo"] { display: none; }
+  .result-hero { flex-direction: column; text-align: center; }
+  .goal-card { flex-direction: column; align-items: center; text-align: center; }
+}
+

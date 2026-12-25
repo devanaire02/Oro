@@ -1,0 +1,86 @@
+/* ================= The Ọrọ̀ look (default) =================
+   Forest, ivory and brass. The net worth card and the Mac sidebar are deep forest with a woven twill and a thin aṣọ-òkè band;
+   brass marks what's active. Everything here stays off when Classic is chosen (data-look="classic"). */
+.bm-ng { display: none; }
+.bm-ng > span { position: relative; display: inline-block; }
+.bm-ng i { position: absolute; left: 50%; top: .93em; width: .13em; height: .13em; margin-left: -.065em; border-radius: 50%; background: var(--margin); }
+@media screen {
+  :root:not([data-look="classic"]) .bm-cl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  :root:not([data-look="classic"]) .bm-ng { display: inline-flex; align-items: baseline; line-height: 1; }
+  :root:not([data-look="classic"]) .brand { font-family: var(--serif); letter-spacing: 0; }
+  :root:not([data-look="classic"]) .brand::before { background: url(__MARK_SVG__) center / cover no-repeat; border-radius: 6px; }
+  :root:not([data-look="classic"]) .brand-tag { color: var(--muted); font-size: 13.5px; }
+  :root:not([data-look="classic"]) .brand.big { gap: 12px; }
+  :root:not([data-look="classic"]) .brand.big::before { width: 38px; height: 38px; border-radius: 10px; }
+
+  /* notebook margins and ruling belong to Classic */
+  :root:not([data-look="classic"]) .main-wrap::before, :root:not([data-look="classic"]) .main-wrap::after,
+  :root:not([data-look="classic"]) .present::before, :root:not([data-look="classic"]) .present::after { display: none; }
+  :root:not([data-look="classic"]) .welcome, :root:not([data-look="classic"]) .present { background-image: none; }
+  :root:not([data-look="classic"]) .welcome { border-radius: 18px; }
+
+  /* the net worth card */
+  :root:not([data-look="classic"]) .hero {
+    --sheet: var(--hero-bg); --ink: #F6F3EA; --muted: #D2C8AC; --muted-2: #A9B3AA; --rule: rgba(246, 243, 234, .09); --rule-strong: rgba(246, 243, 234, .22);
+    --ink-accent: #C9A050; --accent-soft: rgba(201, 160, 80, .18); --margin: #C9A050; --solid: #C9A050; --on-solid: #0A2E22;
+    --pos: #E8C98A; --ok-bg: rgba(201, 160, 80, .18); --neg: #EFA28F; --bad-bg: rgba(208, 112, 90, .22);
+    color: var(--ink); background-color: var(--hero-bg); background-image: var(--band), var(--twill);
+    background-size: 100% 5px, auto, auto; background-repeat: no-repeat, repeat, repeat;
+    border: 0; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--hero-ring), var(--hero-shadow); padding-top: 28px;
+  }
+  :root:not([data-look="classic"]) .hero-num { font-weight: 700; letter-spacing: -0.01em; }
+  :root:not([data-look="classic"]) .hero .chart-host .tick { fill: var(--muted-2); }
+  :root:not([data-look="classic"]) .hero .chip { padding: 3px 10px; border-radius: 999px; }
+
+  /* the Mac sidebar */
+  @media (min-width: 861px) {
+    :root:not([data-look="classic"]) .side {
+      --ink: #F6F3EA; --muted: #C8CEC6; --muted-2: #8C9A8F; --rule: rgba(246, 243, 234, .08); --rule-strong: rgba(246, 243, 234, .22); --sheet: rgba(246, 243, 234, .08);
+      --ink-accent: #E8C98A; --accent-soft: rgba(201, 160, 80, .16); --margin: #C9A050; --pos: #3FA27A; --warn: #E3B65B; --neg: #EFA28F;
+      color: var(--ink); background-color: var(--side-bg); background-image: var(--band), var(--twill);
+      background-size: 100% 6px, auto, auto; background-repeat: no-repeat, repeat, repeat; padding-top: 32px;
+    }
+    :root:not([data-look="classic"]) .side .brand { font-size: 34px; }
+    :root:not([data-look="classic"]) .side .brand::before { display: none; }
+    :root:not([data-look="classic"]) .side .brand + .brand-tag { margin: -10px 0 4px 1px; color: #BDB396; font-size: 14px; }
+    :root:not([data-look="classic"]) .nav { gap: 2px; }
+    :root:not([data-look="classic"]) .nav a { padding: 7px 12px; border-radius: 8px; color: var(--muted); font-size: 14.5px; }
+    :root:not([data-look="classic"]) .nav a:hover { color: var(--ink); background: rgba(246, 243, 234, .05); }
+    :root:not([data-look="classic"]) .nav a.active { color: #fff; background: rgba(246, 243, 234, .08); box-shadow: inset 3px 0 0 var(--margin); }
+    :root:not([data-look="classic"]) .nav a.active::before { display: none; }
+    :root:not([data-look="classic"]) .nav-group { text-transform: uppercase; letter-spacing: .08em; font-size: 11.5px; padding: 16px 12px 4px; }
+    :root:not([data-look="classic"]) .save-status { color: #A9B3AA; }
+  }
+
+  /* controls */
+  :root:not([data-look="classic"]) .btn { border-radius: 9px; }
+  :root:not([data-look="classic"]) .btn.primary { background: var(--solid); border-color: var(--solid); color: var(--on-solid); }
+  :root:not([data-look="classic"]) .seg { border-radius: 9px; }
+  :root:not([data-look="classic"]) .seg button.on { background: var(--solid); color: var(--on-solid); font-weight: 600; }
+  :root:not([data-look="classic"]) .search-btn { border-radius: 10px; border-color: var(--rule-strong); }
+  :root:not([data-look="classic"]) .lens select { border-radius: 999px; }
+  :root:not([data-look="classic"]) input, :root:not([data-look="classic"]) select, :root:not([data-look="classic"]) textarea { border-radius: 8px; }
+  :root:not([data-look="classic"]) .money-date-btn { border-color: var(--margin); color: var(--gold-ink); background: var(--gold-bg); font-weight: 600; }
+  :root:not([data-look="classic"]) .money-date-btn:hover { background: color-mix(in srgb, var(--margin) 16%, var(--gold-bg)); }
+  :root:not([data-look="classic"]) .modal, :root:not([data-look="classic"]) .palette, :root:not([data-look="classic"]) .lock-card { border-radius: 16px; }
+  :root:not([data-look="classic"]) .chip { border-radius: 999px; }
+
+  /* spending reads in ink, money in in green; brass flags what still needs a category */
+  :root:not([data-look="classic"]) .tx-amt.neg { color: var(--ink); }
+  :root:not([data-look="classic"]) .ledger tr.needs td:first-child { box-shadow: inset 3px 0 0 var(--margin); }
+  :root:not([data-look="classic"]) tr.needs .cat-select { border-color: var(--margin); color: var(--gold-ink); background-color: var(--gold-bg); }
+
+  @media (max-width: 860px) {
+    :root:not([data-look="classic"]) .brand { font-size: 24px; gap: 10px; }
+    :root:not([data-look="classic"]) .brand::before { width: 30px; height: 30px; border-radius: 8px; }
+    :root:not([data-look="classic"]) .tabbar .on { font-weight: 600; }
+    :root:not([data-look="classic"]) .tabbar .on::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--margin); margin-top: 1px; }
+    :root:not([data-look="classic"]) .tabbar a:not(.on)::after, :root:not([data-look="classic"]) .tabbar button:not(.on)::after { content: ""; width: 4px; height: 4px; margin-top: 1px; }
+  }
+  @media (max-width: 640px) {
+    :root:not([data-look="classic"]) .hero { padding: 24px 20px 16px; }
+    :root:not([data-look="classic"]) .tx-table tr.needs { box-shadow: inset 3px 0 0 var(--margin); }
+    :root:not([data-look="classic"]) .tx-table tr.needs .cat-pill { border-color: var(--margin); color: var(--gold-ink); background: var(--gold-bg); }
+  }
+}
+

@@ -1,0 +1,17 @@
+/* Bank connections (68-banks.js) */
+.bank-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+.bank-list li { padding: 10px 0; border-top: 1px solid var(--rule); }
+.bank-list .actions { margin-top: 8px; }
+.bank-link select, .bank-link input { width: 100%; min-width: 0; }
+.bank-new { display: grid; gap: 6px; margin-top: 6px; }
+.bank-new[hidden] { display: none; }
+.bank-sec { margin: 0 0 18px; }
+.bank-sec h3 { font-size: 16px; margin: 0 0 4px; }
+.bank-bal { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.bank-mode { margin-top: 4px; }
+#bank-go { white-space: normal; text-align: center; justify-content: center; max-width: 100%; }
+.bank-holdsec > .check { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+.bank-hold { margin-top: 6px; }
+.bank-hold summary { cursor: pointer; padding: 4px 0; }
+.bank-hold table td:first-child { overflow-wrap: anywhere; }
+

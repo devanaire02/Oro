@@ -12,7 +12,7 @@ SLUG = 'oro'
 root = pathlib.Path(__file__).parent
 src = root / "src"
 html = (src / "index.html").read_text()
-css = (src / "styles.css").read_text()
+css = "".join(p.read_text() for p in sorted((src / "css").glob("*.css")))   # joined in name order, so later files win ties
 js_files = sorted((src / "js").glob("*.js"))
 js = "\n".join(p.read_text() for p in js_files)
 def classic_script(mod, name, meta_urls, sets):

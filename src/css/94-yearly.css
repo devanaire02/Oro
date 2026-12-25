@@ -1,0 +1,14 @@
+/* ---------- Cash flow › Year by year (56-yearly.js) ---------- */
+.yearly-table th[scope=row] { white-space: nowrap; }
+.yearly-table tr.sub th, .yearly-table tr.sub td { font-size: 12.5px; color: var(--muted); }
+.yearly-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 12px 0 4px; }
+.yearly-settings { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 10px; }
+.yearly-settings-head { margin: 0 0 6px; }
+.yearly-settings h4 { margin: 14px 0 4px; font-size: 13.5px; }
+.yearly-settings .check { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
+.yearly-panel .share-gap { margin: 8px 0 0; }
+.yearly-panel .sm-note { display: none; }
+@media (max-width: 640px) { .yearly-panel .sm-note { display: block; margin: 4px 0; } }
+.cal-ev.share-ev { text-decoration: none; }
+.cal-ev.share-ev:hover { text-decoration: none; filter: brightness(.97); }
+
