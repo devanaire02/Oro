@@ -65,18 +65,18 @@ VIEWS.shares = p => {
 };
 
 function shareAheadBody(S, now, span) {
-  const win = shareWindow(S, now), rate = shareTaxRate(S, yearOfISO(now)), hoped = S.guess.hoped !== false;
+  const win = shareWindow(S, now), rate = shareTaxRate(S, yearOf(now)), hoped = S.guess.hoped !== false;
   const years = Array.from({ length: span }, (_, i) => win[0] + i);
   const Y = Object.fromEntries([win[0] - 1, ...years].map(y => [y, shareYear(y, S, now, rate)]));
-  const drops = shareDrops(S, now, rate), gaps = shareGaps(S, now), m0 = n => money(n, { cents: false });
+  const drops = shareDrops(S, now, rate), gaps = shareGaps(S, now);
   const card = y => {
     const c = Y[y], change = round2(c.net - Y[y - 1].net), drop = drops.find(d => d.year === y);
     return `<article class="kpi share-year${drop ? ' dip' : ''}">
       <span class="kpi-label">${y}</span>
-      <span class="kpi-value num">${m0(c.net)}</span>
-      <span class="share-sub muted">after tax, ${m0(c.total)} before</span>
-      <dl class="share-split"><div><dt>From awards you hold</dt><dd class="num">${m0(c.heldNet)}</dd></div>${hoped ? `<div><dt>If awards continue</dt><dd class="num">${m0(c.hopedNet)}</dd></div>` : ''}</dl>
-      <p class="share-change">${Math.abs(change) < 0.5 ? `Same as ${y - 1}` : `${m0(Math.abs(change))} ${change < 0 ? 'less' : 'more'} than ${y - 1}`}</p>
+      <span class="kpi-value num">${money0(c.net)}</span>
+      <span class="share-sub muted">after tax, ${money0(c.total)} before</span>
+      <dl class="share-split"><div><dt>From awards you hold</dt><dd class="num">${money0(c.heldNet)}</dd></div>${hoped ? `<div><dt>If awards continue</dt><dd class="num">${money0(c.hopedNet)}</dd></div>` : ''}</dl>
+      <p class="share-change">${Math.abs(change) < 0.5 ? `Same as ${y - 1}` : `${money0(Math.abs(change))} ${change < 0 ? 'less' : 'more'} than ${y - 1}`}</p>
       ${drop ? shareGapWords(drop.causes, gaps).map(w => `<p class="share-gap">${esc(w)}</p>`).join('') : ''}
     </article>`;
   };
@@ -89,8 +89,8 @@ function shareAheadBody(S, now, span) {
   <section class="panel">
     <header class="panel-head"><h2>Year by year, before tax</h2>${tabs('y', span === 6 ? '6' : '3', [['3', 'Three years'], ['6', 'Six years']])}</header>
     ${series.length ? chartHost({ type: 'bars', stacked: true, h: 210, label: 'Share payments by year, before tax', labels: years.map(String), series,
-      tip: i => { const c = Y[years[i]]; return `<strong>${years[i]}</strong><br>Before tax ${m0(c.total)}<br>After tax ${m0(c.net)}${hoped && c.hoped ? `<br><span class="muted">If awards continue ${m0(c.hoped)}</span>` : ''}`; } }) : ''}
-    <p class="legend">${series.map(s => `<span>${legendKey(s)}${esc(s.name)}</span>`).join('')}</p>
+      tip: i => { const c = Y[years[i]]; return `<strong>${years[i]}</strong><br>Before tax ${money0(c.total)}<br>After tax ${money0(c.net)}${hoped && c.hoped ? `<br><span class="muted">If awards continue ${money0(c.hoped)}</span>` : ''}`; } }) : ''}
+    ${seriesLegend(series)}
     <div class="scroll-table"><table class="ledger compact share-table"><thead><tr><th></th>${years.map(y => `<th class="num">${y}</th>`).join('')}</tr></thead><tbody>
       ${row('March', c => c.march)}${row('June', c => c.june)}${row('Before tax', c => c.total, 'total')}${row(`Tax (${pct(rate, 1)})`, c => -c.tax)}${row('After tax', c => c.net, 'total')}
     </tbody></table></div>
@@ -98,7 +98,7 @@ function shareAheadBody(S, now, span) {
 }
 
 function shareGuessesPanel(S, now) {
-  const g = S.guess, win = shareWindow(S, now), from = hopedFrom(S, now), rateTaxes = (() => { const t = g.taxRate; g.taxRate = null; const r = shareTaxRate(S, yearOfISO(now)); g.taxRate = t; return r; })();
+  const g = S.guess, win = shareWindow(S, now), from = hopedFrom(S, now), rateTaxes = (() => { const t = g.taxRate; g.taxRate = null; const r = shareTaxRate(S, yearOf(now)); g.taxRate = t; return r; })();
   const val = v => (v === null || v === undefined ? '' : esc(String(v)));
   const box = (path, label, v, ph, help = '', mode = 'decimal') => `<label class="field"><span>${label}</span><input data-share="${path}" inputmode="${mode}" value="${val(v)}" placeholder="${esc(String(ph ?? ''))}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
   const eps = y => { const e = shareEPS(y, S); return e.quarters && !e.whole ? `${money(e.earned)} earned so far, the rest your guess` : ''; };
@@ -150,7 +150,7 @@ const shareCount = n => Number(n || 0).toLocaleString('en-US', { maximumFraction
 const shareSharesText = a => (a.kind === 'thirds' && Array.isArray(a.thirds) && a.thirds.length === 3 ? a.thirds.map(shareCount).join(' · ') : shareCount(a.shares));
 /* The years an award is paid on (what each share earns in them), and which of those have ended with nothing typed. */
 const shareAwardYears = a => { const Y = Math.round(Number(a.start)); return a.kind === 'atEnd' ? [Y, Y + 1] : [Y, Y + 1, Y + 2]; };
-const shareMissingYears = (a, S, now) => shareAwardYears(a).filter(y => y < yearOfISO(now) && S.earnings?.[y] === undefined);
+const shareMissingYears = (a, S, now) => shareAwardYears(a).filter(y => y < yearOf(now) && S.earnings?.[y] === undefined);
 
 function shareTabBody(tab, S, now) {
   if (tab === 'awards') return shareAwardsTab(S, now);
@@ -159,7 +159,7 @@ function shareTabBody(tab, S, now) {
 }
 
 function shareAwardsTab(S, now) {
-  const gaps = shareGaps(S, now), m0 = n => money(n, { cents: false });
+  const gaps = shareGaps(S, now);
   const gapLines = known => SHARE_KINDS.map(k => [k, gaps.filter(g => g.known === known && g.kind === k).map(g => g.year)]).filter(([, ys]) => ys.length);
   const knownGaps = gapLines(true), hopedGaps = gapLines(false);
   const names = `<div class="form-grid three share-names">${SHARE_KINDS.map(k => `<label class="field"><span>Name for “${esc(SHARE_DEFAULT_LABELS[k])}”</span><input data-share="labels.${k}" value="${esc(S.labels?.[k] || '')}" placeholder="${esc(SHARE_DEFAULT_LABELS[k])}" maxlength="40" autocomplete="off"></label>`).join('')}</div>
@@ -174,7 +174,7 @@ function shareAwardsTab(S, now) {
       const pays = awardPayments(a, S), done = pays.filter(x => x.date <= now), left = pays.filter(x => x.date > now), missing = shareMissingYears(a, S, now);
       return `<tr class="share-award"><th scope="row"><button class="linklike" data-share-award="${esc(a.id)}">${esc(shareLabel(a.kind))}</button><div class="muted small">${a.start == null ? 'Start year missing' : `Starts ${esc(String(a.start))}`}${a.note ? `, ${esc(a.note)}` : ''}</div>
         ${missing.map(y => `<button class="linklike small share-missing" data-share-eps="${y}">Add what each share earned in ${y}</button>`).join('')}</th>
-        <td class="num">${shareSharesText(a)}</td><td class="num">${m0(sum(done.map(x => x.amount)))}</td><td class="num">${m0(sum(left.map(x => x.amount)))}</td></tr>`;
+        <td class="num">${shareSharesText(a)}</td><td class="num">${money0(sum(done.map(x => x.amount)))}</td><td class="num">${money0(sum(left.map(x => x.amount)))}</td></tr>`;
     }).join('')}</tbody></table></div>`
     : emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares.', '<button class="btn primary" data-act="add-share-award">Add an award</button>');
   return `<section class="panel"><header class="panel-head"><h2>Awards you hold</h2><span class="muted small">Worked out from what each share earns</span></header>${gapBox}${list}</section>
@@ -185,29 +185,29 @@ function sharePastTab(S) {
   const pays = [...S.payments].filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x.date))).sort((a, b) => b.date.localeCompare(a.date));
   const head = '<div class="actions share-past-acts"><button class="btn" data-act="add-share-payment">Add a payment</button></div>';
   if (!pays.length) return head + emptyState('No past payments yet', 'Add the share payments you’ve had, from your pay stubs or statements, to see them year by year.', '<button class="btn primary" data-act="add-share-payment">Add a payment</button>');
-  const years = [...new Set(pays.map(x => yearOfISO(x.date)))].sort((a, b) => b - a), asc = [...years].reverse();
-  const tot = (y, k) => round2(sum(pays.filter(x => yearOfISO(x.date) === y && (!k || x.kind === k)).map(x => Number(x.amount) || 0)));
+  const years = [...new Set(pays.map(x => yearOf(x.date)))].sort((a, b) => b - a), asc = [...years].reverse();
+  const tot = (y, k) => round2(sum(pays.filter(x => yearOf(x.date) === y && (!k || x.kind === k)).map(x => Number(x.amount) || 0)));
   const series = SHARE_KINDS.map(k => ({ name: shareLabel(k), values: asc.map(y => tot(y, k)), color: SHARE_COLORS[k] })).filter(x => x.values.some(v => v > 0));
   return head + `<section class="panel">
     <header class="panel-head"><h2>Paid each year</h2><span class="muted small share-alltime">All time ${money(sum(pays.map(x => Number(x.amount) || 0)))}</span></header>
-    ${chartHost({ type: 'bars', stacked: true, h: 190, label: 'Share payments by year', labels: asc.map(String), series, tip: i => `<strong>${asc[i]}</strong><br>${money(tot(asc[i]), { cents: false })}` })}
-    <p class="legend">${series.map(x => `<span><i style="background:${x.color}"></i>${esc(x.name)}</span>`).join('')}</p>
+    ${chartHost({ type: 'bars', stacked: true, h: 190, label: 'Share payments by year', labels: asc.map(String), series, tip: i => `<strong>${asc[i]}</strong><br>${money0(tot(asc[i]))}` })}
+    ${legend(series.map(x => [x.color, esc(x.name)]))}
   </section>
   ${years.map(y => `<section class="panel share-past-year"><header class="panel-head"><h2>${y}</h2><span class="num">${money(tot(y))}</span></header>
     <div class="scroll-table"><table class="ledger compact"><thead><tr><th>Date</th><th>Kind</th><th class="num">Amount</th></tr></thead><tbody>
-    ${pays.filter(x => yearOfISO(x.date) === y).map(x => `<tr><td class="nowrap"><button class="linklike" data-share-pay="${esc(x.id)}">${dateLabel(x.date)}</button></td><td>${esc(shareLabel(x.kind))}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td class="num">${money(x.amount)}</td></tr>`).join('')}
+    ${pays.filter(x => yearOf(x.date) === y).map(x => `<tr><td class="nowrap"><button class="linklike" data-share-pay="${esc(x.id)}">${dateLabel(x.date)}</button></td><td>${esc(shareLabel(x.kind))}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td class="num">${money(x.amount)}</td></tr>`).join('')}
     </tbody><tfoot><tr><th scope="row" colspan="2">Total for ${y}</th><td class="num total">${money(tot(y))}</td></tr></tfoot></table></div></section>`).join('')}`;
 }
 
 function shareEarningsTab(S, now) {
-  const win = shareWindow(S, now), starts = [...S.awards.map(a => shareNum(a.start)), ...Object.keys(S.earnings || {}).map(Number)].filter(v => v != null && Number.isFinite(v) && v >= 2000);
+  const win = shareWindow(S, now), starts = [...S.awards.map(a => numOrNull(a.start)), ...Object.keys(S.earnings || {}).map(Number)].filter(v => v != null && Number.isFinite(v) && v >= 2000);
   const first = starts.length ? Math.min(...starts) : win[0] - 1, years = [];
   for (let y = win[2]; y >= first; y--) years.push(y);
   const row = y => {
     const e = S.earnings?.[y], r = shareEPS(y, S), q = Array.isArray(e) ? e : [];
-    const qText = i => (shareNum(q[i]) != null ? money(q[i]) : '–');
-    const cells = plainObj(e) ? '<td class="num muted hide-sm" colspan="4">The whole year</td>' : [0, 1, 2, 3].map(i => `<td class="num hide-sm">${shareNum(q[i]) != null ? money(q[i]) : '<span class="muted">–</span>'}</td>`).join('');
-    const small = plainObj(e) ? 'The whole year' : q.some(x => shareNum(x) != null) ? [0, 1, 2, 3].map(qText).join(', ') : '';
+    const qText = i => (numOrNull(q[i]) != null ? money(q[i]) : '–');
+    const cells = plainObj(e) ? '<td class="num muted hide-sm" colspan="4">The whole year</td>' : [0, 1, 2, 3].map(i => `<td class="num hide-sm">${numOrNull(q[i]) != null ? money(q[i]) : '<span class="muted">–</span>'}</td>`).join('');
+    const small = plainObj(e) ? 'The whole year' : q.some(x => numOrNull(x) != null) ? [0, 1, 2, 3].map(qText).join(', ') : '';
     const note = r.whole ? '' : r.quarters ? `${money(r.earned)} earned so far, ${money(r.estimated)} estimate` : 'Your guess';
     return `<tr class="share-eps-row"><th scope="row"><button class="linklike" data-share-eps="${y}">${y}</button>${small ? `<div class="muted small sm-only">${small}</div>` : ''}</th>${cells}<td class="num"><strong>${money(r.value)}</strong>${note ? `<div class="muted small">${note}</div>` : ''}</td></tr>`;
   };
@@ -240,7 +240,7 @@ function shareAwardModal(id) {
         ${[0, 1, 2].map(i => `<label><input name="third${i}" inputmode="numeric" value="${esc(String(t[i] ?? ''))}" aria-label="Part ${i + 1}"></label>`).join('')}</div></fieldset>
       <label class="field wide"><span>Note</span><input name="note" value="${esc(v.note || '')}" placeholder="Optional" autocomplete="off"></label>
     </form>`,
-    actions: `${a ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${a ? 'Save' : 'Add award'}</button>`,
+    actions: saveRow(a, 'Add award'),
   });
   const f = $('#f'), kind = f.elements.kind, parts = [0, 1, 2].map(i => f.elements[`third${i}`]);
   const showParts = () => { $('.share-thirds', f).hidden = kind.value !== 'thirds'; };
@@ -276,7 +276,7 @@ function sharePaymentModal(id) {
       <label class="field"><span>Amount before tax</span><input name="amount" inputmode="decimal" value="${esc(v.amount)}" autocomplete="off"></label>
       <label class="field"><span>Note</span><input name="note" value="${esc(v.note || '')}" placeholder="Optional" autocomplete="off"></label>
     </form>`,
-    actions: `${x ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${x ? 'Save' : 'Add payment'}</button>`,
+    actions: saveRow(x, 'Add payment'),
   });
   $('#save').onclick = () => {
     const d = formData($('#f')), amt = parseAmount(d.amount);
@@ -292,7 +292,7 @@ function sharePaymentModal(id) {
 function shareEarningsModal(year) {
   year = Math.round(Number(year));
   const e = state.shares.earnings?.[year], whole = plainObj(e), q = Array.isArray(e) ? e : [];
-  const val = n => (shareNum(n) == null ? '' : esc(String(n)));
+  const val = n => (numOrNull(n) == null ? '' : esc(String(n)));
   openModal({
     title: `What each share earned in ${year}`,
     body: `<form id="f" class="form-grid">

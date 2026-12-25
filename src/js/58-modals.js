@@ -225,7 +225,7 @@ function acctModal(id, presetType) {
       <label class="field when-invest"><span>Treat as (when no holdings)</span><select name="assetClass">${ASSET_CLASSES.map(c => `<option ${c === (v.assetClass || 'US stocks') ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
       <label class="field when-debt"><span>Interest rate (%)</span><input name="rate" inputmode="decimal" value="${v.rate ?? ''}"></label>
       <label class="field when-debt"><span id="minpay-label">${LOAN_TYPES.has(v.type) ? 'Principal and interest per month' : 'Minimum payment'}</span><input name="minPayment" inputmode="decimal" value="${v.minPayment ?? ''}"></label>
-      ${a && LOAN_TYPES.has(a.type) ? `<div class="wide when-debt loan-link"><button type="button" class="btn small" id="open-loan">Payments and schedule…</button><small class="muted">${tracked ? `Owed now: ${money(accountValue(a), { cents: false })}, estimated from payments since the statement balance above. To correct it, enter a newer statement’s balance and date.` : 'Have Ọrọ̀ lower the balance as payments come in, and see the amortization schedule.'}</small></div>` : ''}
+      ${a && LOAN_TYPES.has(a.type) ? `<div class="wide when-debt loan-link"><button type="button" class="btn small" id="open-loan">Payments and schedule…</button><small class="muted">${tracked ? `Owed now: ${money0(accountValue(a))}, estimated from payments since the statement balance above. To correct it, enter a newer statement’s balance and date.` : 'Have Ọrọ̀ lower the balance as payments come in, and see the amortization schedule.'}</small></div>` : ''}
       <div class="when-property wide form-grid">
         <label class="field"><span>Mortgage</span><select name="mortgageId" id="mort-pick"><option value="">None</option>${loans.map(l => `<option value="${l.id}" ${l.id === v.mortgageId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}<option value="__new">Add a mortgage…</option></select></label>
         <div class="new-mort wide form-grid" id="new-mort" hidden>
@@ -394,7 +394,7 @@ function holdingModal(id, presetAcct) {
       <label class="check wide not-crypto"><input type="checkbox" name="private" ${v.private ? 'checked' : ''}> Private or illiquid (valued by your own marks)</label>
       <p class="muted small wide only-crypto">A coin has one price: a new price here is used in every crypto account that holds this coin. Ọrọ̀ doesn’t look prices up online.</p>
     </form>`,
-    actions: `${h ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${h ? 'Save' : crypto0 ? 'Add coin' : 'Add holding'}</button>`,
+    actions: saveRow(h, crypto0 ? 'Add coin' : 'Add holding'),
   });
   const f = $('#f'), sym = $('#h-sym'), isCrypto = () => isCryptoAcct(acctById($('#h-acct').value));
   const paint = () => {
@@ -448,7 +448,7 @@ function recModal(id, preset) {
       <label class="field"><span>Category</span><select name="categoryId">${catOptions(v.categoryId)}</select></label>
       <label class="field"><span>Paid from or into</span><select name="accountId"><option value="">Household (no particular account)</option>${forecastAccounts().map(a => `<option value="${a.id}" ${a.id === v.accountId ? 'selected' : ''}>${esc(a.name)}${people().length > 1 ? ` (${esc(memberName(a.owner || 'joint'))})` : ''}</option>`).join('')}</select><small class="muted">Lets Cash flow show it when the menu at the top picks one person</small></label>
     </form>`,
-    actions: `${r ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${r ? 'Save' : 'Add'}</button>`,
+    actions: saveRow(r, 'Add'),
   });
   $('#save').onclick = () => {
     const d = formData($('#f')), amount = parseAmount(d.amount);
@@ -477,7 +477,7 @@ function goalModal(id) {
       <label class="field g-src g-category"><span>Category</span><select name="categoryId">${catOptions(v.categoryId, false, c => c.kind === 'expense')}</select><small class="muted">Ọrọ̀ turns on rollover for it</small></label>
       <label class="field"><span>Planning to put in each month</span><input name="monthly" inputmode="decimal" value="${v.monthly ?? ''}" placeholder="Optional"></label>
     </form>`,
-    actions: `${g ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${g ? 'Save' : 'Add goal'}</button>`,
+    actions: saveRow(g, 'Add goal'),
   });
   const sync = () => { const s = $('#g-src').value; $$('.g-src').forEach(el => el.hidden = !el.classList.contains('g-' + s)); };
   $('#g-src').onchange = sync; sync();
@@ -514,7 +514,7 @@ function catModal(id) {
       <label class="field"><span>Rental role</span><select name="rental"><option value="">Not a rental category</option>${Object.entries(RENTAL_ROLES).map(([k, l]) => `<option value="${k}" ${v.rental === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${c ? `<p class="muted small wide">Used by ${used} transaction${used === 1 ? '' : 's'}.</p>` : ''}
     </form>`,
-    actions: `${c ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${c ? 'Save' : 'Add category'}</button>`,
+    actions: saveRow(c, 'Add category'),
   });
   const pick = $('#grp-pick');
   pick.onchange = () => {
@@ -571,7 +571,7 @@ function ruleModal(id, preset = {}) {
       <label class="field"><span>And rename the payee to</span><input name="rename" value="${esc(v.rename || '')}" placeholder="Optional"></label>
       <div class="wide rule-preview" id="rule-preview"></div>
     </form>`,
-    actions: `${r ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${r ? 'Save' : 'Add rule'}</button>`,
+    actions: saveRow(r, 'Add rule'),
   });
   let applyUnc = true, applyOther = false;
   const ruleFrom = d => {

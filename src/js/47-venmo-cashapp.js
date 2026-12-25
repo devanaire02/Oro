@@ -175,7 +175,7 @@ function p2pMatchRow(src, w, t, hist) {
   if (w.kind === 'cashout') {
     const ppl = w.parts.filter(x => !x.fund), names = [...new Set(ppl.map(x => x.p.name || 'Someone'))];
     ids = ppl.map(x => x.p.id);
-    payee = `${A.label} from ${names.length <= 2 ? andList(names) : `${names[0]}, ${names[1]} and ${names.length - 2} more`}`;
+    payee = `${A.label} from ${names.length <= 2 ? listWords(names) : `${names[0]}, ${names[1]} and ${names.length - 2} more`}`;
     raw = `${A.raw} FROM ${names.join(', ')}`;
     const whole = ppl.length === 1 && !w.short && Math.abs(ppl[0].amt - ppl[0].p.amount) < 0.005;
     memo = whole ? ppl[0].p.note : [...ppl.map(x => `${x.p.name || 'Someone'} ${money(x.amt)}${Math.abs(x.amt - x.p.amount) > 0.005 ? ` of ${money(x.p.amount)}` : ''}${x.p.note ? `: ${x.p.note}` : ''}`),

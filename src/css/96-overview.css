@@ -21,7 +21,7 @@
   .hero { position: relative; } .hero-range { position: absolute; right: 16px; top: 24px; }
 }
 .hero-split { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 4px 16px; margin: 0; padding-top: 12px; border-top: 1px solid var(--rule-strong); }
-.hero-split dt { color: var(--muted); font-size: 13px; }
+.hero-split dt { color: var(--muted); font-size: var(--fs-small); }
 .hero-split dd { margin: 0; font-weight: 600; text-align: left; }
 .hero .out-estate-line { grid-column: 1 / -1; margin: 0; }
 .chart-host.fill { flex: 1 1 auto; }
@@ -67,7 +67,7 @@
   @container main (max-width: 640px) {
     .month-strip .kpi, .month-strip .kpi:hover { box-shadow: inset 0 3px 0 var(--tone, var(--c1)), var(--shadow); }
     .month-strip .kpi { padding: 13px 12px 10px; }
-    .month-strip .kpi-out::before, .month-strip .kpi-pay::before, .month-strip .kpi-kept::before { width: 20px; height: 20px; margin-top: -10px; left: calc(var(--gap) / -2 - 11px); font-size: 13px; line-height: 18px; }
+    .month-strip .kpi-out::before, .month-strip .kpi-pay::before, .month-strip .kpi-kept::before { width: 20px; height: 20px; margin-top: -10px; left: calc(var(--gap) / -2 - 11px); font-size: var(--fs-small); line-height: 18px; }
     .month-strip.has-pay .kpi-pay::before { left: 50%; top: calc(var(--gap) / -2 - 11px); margin: 0 0 0 -10px; }
   }
 }
@@ -97,9 +97,9 @@
 .brief-n { font: 600 11.5px/18px var(--sans); min-width: 20px; text-align: center; padding: 0 6px; border-radius: 999px; color: var(--tone); background: color-mix(in srgb, var(--tone) 13%, transparent); }
 .brief-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .brief-line { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 14.5px; line-height: 1.42; color: var(--muted); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-.brief-col > ul > li:first-child .brief-line { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--ink); }
+.brief-col > ul > li:first-child .brief-line { font-size: var(--fs-body); font-weight: 600; line-height: 1.35; color: var(--ink); }
 .brief-line:hover { background: color-mix(in srgb, var(--tone) 9%, transparent); text-decoration: none; color: var(--ink); }
-.brief-none { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.brief-none { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-note); }
 .brief-more { margin-left: auto; padding: 2px 0; border: 0; background: none; font: 600 13px var(--sans); color: var(--ink-accent); cursor: pointer; white-space: nowrap; }
 @media (pointer: coarse) { .brief-more { min-height: 40px; margin-block: -10px; } }
 .brief-more::after { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 0 3px 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }

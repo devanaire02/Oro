@@ -225,7 +225,7 @@ const semiDay = iso => { const d = +iso.slice(8); return d === 15 || d >= 30 || 
 const scheduleDay = (iso, freq) => (freq === 'semimonthly' ? semiDay(iso) : +iso.slice(8));
 function nextOccurrence(date, freq, day = scheduleDay(date, freq)) {
   const [y, m, d] = date.split('-').map(Number);
-  const on = (months, dd) => { const k = addMonths(`${y}-${pad2(m)}`, months); return `${k}-${pad2(Math.min(dd, +monthEnd(k).slice(8)))}`; };
+  const on = (months, dd) => { const k = addMonths(`${y}-${pad2(m)}`, months); return `${k}-${pad2(Math.min(dd, daysInMonth(k)))}`; };
   switch (freq) {
     case 'weekly': return addDays(date, 7);
     case 'biweekly': return addDays(date, 14);
@@ -323,53 +323,6 @@ function goalProgress(g) {
   return { current: round2(current), target, remaining: round2(remaining), monthsLeft, needed: needed == null ? null : round2(needed), share, status, source, past };
 }
 
-/* ---------- attention items ---------- */
-function attentionItems() {
-  const items = [];
-  if (isCompanion()) {
-    const dev = deviceLabel();
-    if (!SYNC.rec && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: `This ${dev} isn’t connected to your Mac’s data. Open it from iCloud Drive`, act: 'sync' });
-    else if (SYNC.rec?.replaced) items.push({ tone: 'warn', text: `The data here no longer matches your Mac’s. Get the latest from iCloud Drive`, act: 'sync' });
-    else if (SYNC.rec) {
-      const n = syncPending().length;
-      if (n) items.push({ tone: 'warn', text: `${changesWord(n)} on this ${dev} ${n === 1 ? 'isn’t' : 'aren’t'} on your Mac yet. Send ${n === 1 ? 'it' : 'them'}`, act: 'sync' });
-      if (SYNC.rec.macSaved && daysBetween(SYNC.rec.macSaved.slice(0, 10), today()) >= 3) items.push({ tone: 'info', text: `Your Mac’s data here is from ${whenLabel(SYNC.rec.macSaved)}. Get the latest`, act: 'sync' });
-    }
-  }
-  else if (!hasFolder() && !Store.handle && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: 'Your data only lives in this browser. Choose your Ọrọ̀ folder so it’s saved as files with daily backups', go: '#/data' });
-  else if ((Store.dir || Store.handle) && Store.perm !== 'granted') items.push({ tone: 'warn', text: `Ọrọ̀ needs permission again to save to ${Store.fileName}`, go: '#/data' });
-  const unc = state.transactions.filter(isUncat).length;
-  if (unc) items.push({ tone: 'warn', text: `${unc} transaction${unc > 1 ? 's' : ''} need a category`, go: '#/transactions?cat=_none&m=all' });
-  const stale = activeAccounts().filter(a => !holdingsFor(a.id).length && !a.ledger && !ACCOUNT_TYPES[a.type]?.kept && a.balanceDate && daysBetween(a.balanceDate, today()) > (state.settings.staleDays || 35));
-  if (stale.length) items.push({ tone: 'info', text: `${stale.length} balance${stale.length > 1 ? 's are' : ' is'} more than ${state.settings.staleDays} days old`, go: '#/accounts?update=1' });
-  const marks = state.holdings.filter(h => h.private && daysBetween(h.priceDate || '2000-01-01', today()) > 90);
-  if (marks.length) items.push({ tone: 'info', text: `${marks.length} private holding${marks.length > 1 ? 's' : ''} last valued over 90 days ago`, go: '#/investments' });
-  const nFlag = state.transactions.filter(t => t.flag).length;
-  if (nFlag) items.push({ tone: 'warn', text: `${nFlag} flagged transaction${nFlag > 1 ? 's' : ''} to sort out`, go: '#/transactions?flag=1&m=all' });
-  const mk = thisMonth();
-  const over = state.categories.filter(c => c.kind === 'expense' && c.budget > 0).map(c => ({ c, v: budgetView(c, mk) })).filter(x => x.v.period === 'year' ? x.v.actual > x.v.budget * 1.0001 : x.v.available < -0.01);
-  if (over.length) items.push({ tone: 'bad', k: 'off', text: `${over.length} categor${over.length > 1 ? 'ies are' : 'y is'} over budget: ${over.slice(0, 3).map(x => x.c.name).join(', ')}${over.length > 3 ? '…' : ''}`, go: '#/budget' });
-  if (state.recurring.length && forecastAccounts().length) {
-    const f = forecast(60);
-    if (f.low.y < (state.settings.lowCash || 0)) items.push({ tone: 'bad', k: 'off', text: `Cash is projected to dip to ${money(f.low.y, { cents: false })} on ${dateLabel(f.low.x)}`, go: '#/cashflow' });
-  }
-  const conc = concentration();
-  if (conc) items.push({ tone: 'info', text: `${conc.symbol} is ${pct(conc.share, 0)} of your investments`, go: '#/investments' });
-  const behind = state.goals.filter(g => goalProgress(g).status === 'behind');
-  if (behind.length) items.push({ tone: 'warn', k: 'off', text: `${behind.length} goal${behind.length > 1 ? 's are' : ' is'} behind pace: ${behind.map(g => g.name).slice(0, 2).join(', ')}`, go: '#/planning' });
-  const lm = addMonths(mk, -1);
-  if (state.transactions.some(t => t.date.startsWith(lm)) && !state.reviews[lm]?.completedAt) items.push({ tone: 'warn', text: `${MONTHS[+lm.slice(5) - 1]} hasn’t been reviewed yet`, go: `#/review?m=${lm}` });
-  // each January: the year just ended, to look back over together
-  if (mk.endsWith('-01')) { const y = +mk.slice(0, 4) - 1; if (state.transactions.some(t => t.date.startsWith(String(y))) && !state.reviews['y' + y]?.completedAt) items.push({ tone: 'info', text: `${y} is done. Look back over the year together`, act: 'our-year' }); }
-  const rep = detectRepeating();
-  const newSubs = rep.filter(d => d.isNew);
-  if (newSubs.length) items.push({ tone: 'info', text: `New repeating charge${newSubs.length > 1 ? 's' : ''}: ${newSubs.slice(0, 2).map(d => `${d.payee} (${money(d.monthly)}/mo)`).join(', ')}`, go: '#/cashflow' });
-  const untracked = rep.filter(d => d.fromCash && !d.tracked);
-  if (untracked.length) items.push({ tone: 'info', text: `${untracked.length} bill${untracked.length > 1 ? 's' : ''} paid from checking ${untracked.length > 1 ? 'aren’t' : 'isn’t'} in your forecast`, go: '#/cashflow' });
-  const unrec = activeAccounts().filter(a => a.ledger && (!a.reconciledThrough || daysBetween(a.reconciledThrough, today()) > 45) && txByAccount(a.id).length);
-  if (unrec.length) items.push({ tone: 'info', text: `${unrec.length} account${unrec.length > 1 ? 's haven’t' : ' hasn’t'} been reconciled in over 45 days`, go: '#/accounts' });
-  return items;
-}
 function concentration() {
   const inv = state.holdings.filter(h => h.assetClass !== 'Cash' && !/fund|index|etf|portfolio|trust/i.test(h.name || ''));
   const total = sum(activeAccounts().filter(a => ACCOUNT_TYPES[a.type]?.bucket === 'invest' || a.type === 'private').map(accountValue));

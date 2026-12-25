@@ -422,8 +422,8 @@ function aiProposeRequest(text, ctx, th = null) {
   const keep = th?.T ? Object.keys(th.T).sort((a, b) => a.slice(1) - b.slice(1)).map(k => th.T[k]) : [];
   const cb = aiCodebook(), txs = aiCandidates(text, ctx, Math.max(60, keep.length + 20), keep), T = {};
   const lines = txs.map((t, i) => { T[`T${i + 1}`] = t.id; return aiTxLine(t, `T${i + 1}`, cb); });
-  const pageName = PAGES.find(p => p[0] === ctx.page)?.[1] || ctx.page;
-  const where = ctx.t ? `They have T1 open.` : ctx.sel.length ? `They selected ${ctx.sel.length === 1 ? 'T1' : `T1 to T${Math.min(ctx.sel.length, txs.length)}`}.` : `They're on the ${pageName} page.`;
+  const onPage = pageName(ctx.page) || ctx.page;
+  const where = ctx.t ? `They have T1 open.` : ctx.sel.length ? `They selected ${ctx.sel.length === 1 ? 'T1' : `T1 to T${Math.min(ctx.sel.length, txs.length)}`}.` : `They're on the ${onPage} page.`;
   const used = new Set(txs.map(t => t.accountId));
   if (ctx.a) used.add(ctx.a.id);
   const acctCode = ctx.a ? cb.accounts.find(a => a.id === ctx.a.id)?.code : '';
@@ -604,7 +604,7 @@ function aiTalkCardHtml() {
   if (a.status === 'offer') return `<section class="panel ci-card ai-card"><p class="ai-offer-line">Ọrọ̀ didn’t understand that${a.mode === 'ask' ? ' question' : ''}. Claude can try${aiThreadLive() ? ', carrying on from before' : ''}.</p>
     <div class="ci-actions"><button class="btn primary" data-talk="ai-ask">${AI_SPARK} Ask Claude</button><button class="btn ghost" data-talk="ai-dismiss">No thanks</button></div>
     <p class="muted small">Sends your words and the transactions they might be about, without account names, balances or notes.</p></section>`;
-  if (a.status === 'busy') return `<section class="panel ci-card ai-card ai-busy" aria-live="polite"><p><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span> Asking Claude…</p><div class="ci-actions"><button class="btn ghost" data-talk="ai-cancel">Cancel</button></div></section>`;
+  if (a.status === 'busy') return `<section class="panel ci-card ai-card ai-busy" aria-live="polite"><p>${WAIT_DOTS} Asking Claude…</p><div class="ci-actions"><button class="btn ghost" data-talk="ai-cancel">Cancel</button></div></section>`;
   if (a.status === 'error') return `<section class="panel ci-card ai-card"><p class="ai-err">${esc(a.error)}</p><div class="ci-actions"><button class="btn" data-talk="ai-retry">Try again</button><a class="btn ghost" href="#/data" data-talk="ai-settings">Claude help settings</a></div></section>`;
   return `<section class="panel ci-card ai-card ai-answer"><div class="ci-top"><span class="ci-kicker">${AI_SPARK} Claude</span></div>${aiTxLinks(aiFormat(a.answer), a.T)}${cost}${aiThreadLive() ? '<p class="muted small ai-cont">Reply here to carry on with Claude, like “yes, flag them”.</p>' : ''}</section>`;
 }
@@ -680,7 +680,7 @@ function aiCheckinHtml(item) {
   const a = CI.ai;
   if (!a || !item || a.item !== item.id) return '';
   if (a.status === 'offer') return `<div class="ai-offer"><button class="btn" data-ci="ai-ask">${AI_SPARK} Ask Claude</button><span class="muted small">Sends what you said and this transaction, without account names, balances or notes.</span></div>`;
-  if (a.status === 'busy') return `<div class="ai-offer ai-busy" aria-live="polite"><span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span> Asking Claude…</span><button class="btn ghost small" data-ci="ai-cancel">Cancel</button></div>`;
+  if (a.status === 'busy') return `<div class="ai-offer ai-busy" aria-live="polite"><span>${WAIT_DOTS} Asking Claude…</span><button class="btn ghost small" data-ci="ai-cancel">Cancel</button></div>`;
   if (a.status === 'error') return `<div class="ai-offer"><span class="ai-err">${esc(a.error)}</span><button class="btn ghost small" data-ci="ai-retry">Try again</button></div>`;
   return '';
 }

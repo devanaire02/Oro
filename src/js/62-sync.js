@@ -237,7 +237,7 @@ function syncPickFile() {
   inp.onchange = async () => {
     const f = inp.files[0]; done();
     if (!f) return;
-    openModal({ title: 'Opening your Mac’s data', id: 'sync-busy', body: `<p class="sync-busy"><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span> Reading ${esc(f.name)}…</p>`, actions: '' });
+    openModal({ title: 'Opening your Mac’s data', id: 'sync-busy', body: `<p class="sync-busy">${WAIT_DOTS} Reading ${esc(f.name)}…</p>`, actions: '' });
     try { await syncOpenText(await readFileAsText(f), f.name, f); }
     catch (e) { toast(e.message || 'That file couldn’t be read.'); }
     finally { if ($('#modal .modal[data-id="sync-busy"]')) closeModal(true); }

@@ -27,7 +27,7 @@ const ACTIONS = {
   'advisory-help': () => toast('If an account pays an advisory or wrap fee, add it in that account (Edit account › Advisory fee) and it’s counted here.'),
   'tx-clear': () => {   // everything: all months, no account/category/person/flag/tag filter, no search, everyone's spending
     UI.txFilters = undefined;
-    if (UI.lens) { UI.lens = ''; try { sessionStorage.setItem('keel.lens', ''); } catch (e2) { /* ignore */ } }
+    if (UI.lens) setLens('');
     const sort = route().params.sort;   // the sort order isn't a filter, so it stays
     go(`#/transactions?m=all${sort ? `&sort=${encodeURIComponent(sort)}` : ''}`);
   },
@@ -167,47 +167,45 @@ const ACTIONS = {
   },
   'backup': async () => { downloadFile(`oro-backup-${today()}.json`, JSON.stringify(await serialize())); toast(Store.key ? 'Encrypted backup downloaded.' : 'Backup downloaded. It isn’t encrypted; add a passphrase if you’ll store it somewhere shared.'); },
   'export-csv': () => {
-    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [['Date', 'Account', 'Payee', 'Category', 'Group', 'Amount', 'Person', 'Tags', 'Memo'].join(',')];
-    for (const t of state.transactions) for (const l of txLines(t)) { const c = catById(l.categoryId); lines.push([t.date, q(acctById(t.accountId)?.name), q(t.payee), q(c?.name || 'Uncategorized'), q(c?.group || ''), l.amount.toFixed(2), q(memberName(personOf(t))), q((t.tags || []).join(' ')), q(t.memo)].join(',')); }
+    for (const t of state.transactions) for (const l of txLines(t)) { const c = catById(l.categoryId); lines.push([t.date, csvCell(acctById(t.accountId)?.name), csvCell(t.payee), csvCell(c?.name || 'Uncategorized'), csvCell(c?.group || ''), l.amount.toFixed(2), csvCell(memberName(personOf(t))), csvCell((t.tags || []).join(' ')), csvCell(t.memo)].join(',')); }
     saveExport(`oro-transactions-${today()}.csv`, lines.join('\n'));
   },
   'export-statement': el => {
     const ms = monthsIn(el.dataset.from, el.dataset.to).slice(-12);
     const per = ms.map(m => categoryActuals(lensed(txInMonth(m))));
-    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [['Group', 'Category', ...ms, 'Total'].join(',')];
-    for (const c of state.categories.filter(c => c.kind !== 'transfer')) { const vals = per.map(a => a[c.id] || 0); if (vals.some(Boolean)) lines.push([q(c.group), q(c.name), ...vals.map(v => v.toFixed(2)), sum(vals).toFixed(2)].join(',')); }
+    for (const c of state.categories.filter(c => c.kind !== 'transfer')) { const vals = per.map(a => a[c.id] || 0); if (vals.some(Boolean)) lines.push([csvCell(c.group), csvCell(c.name), ...vals.map(v => v.toFixed(2)), sum(vals).toFixed(2)].join(',')); }
     const uncIn = per.map(a => a._in || 0), uncOut = per.map(a => a._none || 0);
-    if (uncIn.some(Boolean)) lines.push([q('Income'), q('Uncategorized'), ...uncIn.map(v => v.toFixed(2)), sum(uncIn).toFixed(2)].join(','));
-    if (uncOut.some(Boolean)) lines.push([q('Uncategorized'), q('Uncategorized'), ...uncOut.map(v => v.toFixed(2)), sum(uncOut).toFixed(2)].join(','));
+    if (uncIn.some(Boolean)) lines.push([csvCell('Income'), csvCell('Uncategorized'), ...uncIn.map(v => v.toFixed(2)), sum(uncIn).toFixed(2)].join(','));
+    if (uncOut.some(Boolean)) lines.push([csvCell('Uncategorized'), csvCell('Uncategorized'), ...uncOut.map(v => v.toFixed(2)), sum(uncOut).toFixed(2)].join(','));
     saveExport(`oro-income-statement-${ms[0]}-to-${ms[ms.length - 1]}.csv`, lines.join('\n'));
   },
   'export-tax': el => {
-    const year = +el.dataset.year, q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const year = +el.dataset.year;
     const lines = [`Ọrọ̀ tax summary for ${year}`, ''];
     const X = taxEstimate(year), src = k => (X.actual[k] != null ? 'actual' : 'estimate'), from = f => (f === '1098' ? 'Form 1098' : f === 'schedule' ? 'payment schedule' : '');
     if (X.H.entered) {
       lines.push('What you keep after tax,Amount,Source', `Pay before tax,${X.gross.toFixed(2)},`, `Other income,${X.other.toFixed(2)},`, `Saved before tax,${(-X.pretax).toFixed(2)},`,
         `Federal income tax,${(-X.federal).toFixed(2)},${src('federal')}`, `Illinois income tax,${(-X.state).toFixed(2)},${src('state')}`, `Social Security and Medicare,${(-X.fica).toFixed(2)},${src('fica')}`,
-        `Kept after tax,${X.kept.toFixed(2)},`, `Average rate (effective),${(X.average * 100).toFixed(1)}%,`, `Top rate (marginal),${(X.top.all * 100).toFixed(1)}%,`, `Filing,${q(FILING[X.status])},`, '');
+        `Kept after tax,${X.kept.toFixed(2)},`, `Average rate (effective),${(X.average * 100).toFixed(1)}%,`, `Top rate (marginal),${(X.top.all * 100).toFixed(1)}%,`, `Filing,${csvCell(FILING[X.status])},`, '');
     }
     lines.push(...payStubExportLines(year));   // pay stubs, saved through pay, the likely bill or refund (61-paystubs.js)
     lines.push('Schedule A (Ọrọ̀ estimate),Amount,Source', `4,Medical and dental over 7.5% of income,${X.A.medical.toFixed(2)},`, `5e,State and local taxes,${X.A.salt.toFixed(2)},`);
-    for (const x of X.A.loans) lines.push(`8a,${q(`Home mortgage interest: ${x.prop?.name || x.loan.name}`)},${x.amount.toFixed(2)},${from(x.from)}`);
+    for (const x of X.A.loans) lines.push(`8a,${csvCell(`Home mortgage interest: ${x.prop?.name || x.loan.name}`)},${x.amount.toFixed(2)},${from(x.from)}`);
     lines.push(`14,Gifts to charity,${X.A.charity.toFixed(2)},`, `17,Itemized deductions,${X.A.total.toFixed(2)},`, `,Standard deduction,${X.std.toFixed(2)},`, '');
     for (const a of activeAccounts().filter(x => x.type === 'realestate' && x.rental)) {
       const E = scheduleE(a, year);
-      lines.push(`Schedule E,${q(a.name)}`, 'Line,Description,Amount');
-      for (const k of Object.keys(SCHED_E)) if (E.lines[k]) lines.push(`${k},${q(SCHED_E[k])},${E.lines[k].toFixed(2)}${k === '12' && E.interestFrom ? `,${from(E.interestFrom)}` : ''}`);
+      lines.push(`Schedule E,${csvCell(a.name)}`, 'Line,Description,Amount');
+      for (const k of Object.keys(SCHED_E)) if (E.lines[k]) lines.push(`${k},${csvCell(SCHED_E[k])},${E.lines[k].toFixed(2)}${k === '12' && E.interestFrom ? `,${from(E.interestFrom)}` : ''}`);
       lines.push(`20,Total expenses,${E.expenses.toFixed(2)}`, `21,Income or (loss),${E.net.toFixed(2)}`, '');
     }
     const D = deductionSummary(year);
     lines.push('Possible deductions,Amount');
-    for (const [k, v] of Object.entries(D.by)) lines.push(`${q(k)},${v.toFixed(2)}`);
-    if (D.tagged.length) { lines.push('', 'Transactions tagged #tax', 'Date,Payee,Amount'); D.tagged.forEach(t => lines.push(`${t.date},${q(t.payee)},${t.amount.toFixed(2)}`)); }
+    for (const [k, v] of Object.entries(D.by)) lines.push(`${csvCell(k)},${v.toFixed(2)}`);
+    if (D.tagged.length) { lines.push('', 'Transactions tagged #tax', 'Date,Payee,Amount'); D.tagged.forEach(t => lines.push(`${t.date},${csvCell(t.payee)},${t.amount.toFixed(2)}`)); }
     lines.push('', 'Detail: every transaction in tax-tagged and rental categories', 'Date,Account,Payee,Category,Amount');
-    for (const t of txInRange(`${year}-01-01`, `${year}-12-31`)) for (const l of txLines(t)) { const c = catById(l.categoryId); if (c && (c.taxTag || c.rental)) lines.push(`${t.date},${q(acctById(t.accountId)?.name)},${q(t.payee)},${q(c.name)},${l.amount.toFixed(2)}`); }
+    for (const t of txInRange(`${year}-01-01`, `${year}-12-31`)) for (const l of txLines(t)) { const c = catById(l.categoryId); if (c && (c.taxTag || c.rental)) lines.push(`${t.date},${csvCell(acctById(t.accountId)?.name)},${csvCell(t.payee)},${csvCell(c.name)},${l.amount.toFixed(2)}`); }
     saveExport(`oro-tax-${year}.csv`, lines.join('\n'));
   },
   'set-pass': async () => { const p = await promptPass('Add a passphrase', 'Ọrọ̀ will encrypt your data, backups and receipts with this passphrase. You’ll need it every time you open Ọrọ̀.', { confirm: true, ok: 'Encrypt my data' }); if (p) { await setPassphrase(p); render(); armAutoLock(); toast('Your data is now encrypted.'); } },
@@ -318,7 +316,7 @@ function updateBulk() {
 }
 
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-close],[data-imp],[data-act],[data-md],[data-month],[data-nwrange],[data-mode],[data-tab],[data-by],[data-lens],[data-tagfilter],[data-edit-txn],[data-edit-acct],[data-policy],[data-history],[data-reconcile],[data-edit-holding],[data-edit-rec],[data-edit-cat],[data-edit-rule],[data-edit-goal],[data-add-rep],[data-more],[data-review-done],[data-restore],[data-member-del],#save-status,#menu-btn');
+  const el = e.target.closest('[data-close],[data-imp],[data-act],[data-md],[data-month],[data-nwrange],[data-mode],[data-tab],[data-by],[data-lens],[data-tagfilter],[data-edit-txn],[data-edit-acct],[data-policy],[data-history],[data-reconcile],[data-edit-holding],[data-edit-rec],[data-edit-cat],[data-edit-rule],[data-edit-goal],[data-add-rep],[data-more],[data-review-done],[data-restore],[data-member-del],#save-status');
   if (!el) return;
   const d = el.dataset;
   if ('close' in d) return closeModal();
@@ -330,7 +328,7 @@ document.addEventListener('click', e => {
   if (d.mode) { setMode(d.mode); $$('#modal .seg.mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === d.mode)); return; }
   if (d.tab) return setParam(d.param, d.tab);
   if ('by' in d && el.closest('.seg')) return setParam('by', d.by);
-  if ('lens' in d) { UI.lens = d.lens; try { sessionStorage.setItem('keel.lens', d.lens); } catch (e2) { /* ignore */ } return render(); }
+  if ('lens' in d) { setLens(d.lens); return render(); }
   if (d.tagfilter) { e.preventDefault(); return go(`#/transactions?m=all&tag=${encodeURIComponent(d.tagfilter)}`); }
   if (d.editTxn) return txnModal(d.editTxn);
   if (d.editAcct) return acctModal(d.editAcct);
@@ -365,13 +363,11 @@ document.addEventListener('click', e => {
   }
   if (el.id === 'save-status' && d.action === 'reconnect') return ACTIONS.reconnect();
   if (el.id === 'save-status' && d.action === 'sync') return syncSheet();
-  if (el.id === 'menu-btn') { document.body.classList.toggle('nav-open'); return; }
 });
-document.addEventListener('click', e => { if (e.target.closest('.nav a')) document.body.classList.remove('nav-open'); });
 
 document.addEventListener('change', e => {
   const el = e.target, d = el.dataset;
-  if (el.id === 'lens-select') { UI.lens = el.value; try { sessionStorage.setItem('keel.lens', el.value); } catch (e2) { /* ignore */ } return render(); }
+  if (el.id === 'lens-select') { setLens(el.value); return render(); }
   if (d.filter && el.tagName === 'SELECT') return setParam(d.filter, el.value === thisMonth() && d.filter === 'm' && route().page !== 'review' ? '' : el.value);
   if (d.date) return setParam(d.date, el.value);
   if (el.id === 'bulk-cat' && el.value === NEWCAT) { el.value = ''; return newCatModal({ ids: txSelIds(), bulk: true }); }
@@ -458,43 +454,6 @@ document.addEventListener('keydown', e => {
   if (e.key === '?') { e.preventDefault(); return showShortcuts(); }
   if (e.key === 'P' && e.shiftKey) { e.preventDefault(); return ACTIONS.privacy(); }
 });
-
-/* ---------- lock screen at startup ---------- */
-function lockScreen(payload) {
-  return new Promise(resolve => {
-    const wrap = document.createElement('div');
-    wrap.className = 'lock-screen';
-    wrap.innerHTML = `<form class="lock-card" id="lock-form">
-      <div class="brand big">${BRAND_MARK}</div>
-      <p class="brand-tag">${ORO_MEANING}<br>${ORO_TAGLINE}</p>
-      <p>Your data is encrypted. Enter your passphrase to open it.</p>
-      <label class="field"><span>Passphrase</span><input type="password" id="lock-pass" autocomplete="current-password" autofocus></label>
-      <p class="notice bad small" id="lock-err" hidden>That passphrase didn’t work.</p>
-      <button class="btn primary" type="submit">Unlock</button>
-      <details><summary>Forgot it?</summary><p class="muted small">There’s no way to recover a forgotten passphrase. If you have an unencrypted backup you can open it after starting over.</p><button class="btn ghost danger-text" type="button" id="lock-reset">Erase this browser’s copy and start over</button></details>
-    </form>`;
-    document.body.appendChild(wrap);
-    document.body.classList.add('locked');
-    setTimeout(() => $('#lock-pass')?.focus(), 30);
-    $('#lock-form').onsubmit = async e => {
-      e.preventDefault();
-      const pass = $('#lock-pass').value;
-      const btn = wrap.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Unlocking…';
-      try {
-        const o = await Vault.open(payload, pass);
-        Store.key = o.key; Store.salt = o.salt; Store.pass = pass;
-        state = migrate(unwrap(o.data));
-        wrap.remove(); document.body.classList.remove('locked'); resolve();
-      } catch (err) { $('#lock-err').hidden = false; btn.disabled = false; btn.textContent = 'Unlock'; }
-    };
-    $('#lock-reset').onclick = async () => {
-      if (!confirm('Erase the encrypted copy in this browser? Your Ọrọ̀ folder (if any) is not touched.')) return;
-      try { await IDB.del('state'); await IDB.del('sync'); } catch (e) { /* ignore */ }
-      try { localStorage.removeItem('keel.state'); } catch (e) { /* ignore */ }
-      state = defaultState(); wrap.remove(); document.body.classList.remove('locked'); resolve();
-    };
-  });
-}
 
 async function boot() {
   buildShell();

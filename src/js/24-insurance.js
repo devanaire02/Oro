@@ -13,7 +13,6 @@ const INS_LIFE = new Set(['term', 'group', 'whole', 'universal']);
 const INS_CASH = new Set(['whole', 'universal']);          // can build cash value
 const INS_ENDS = new Set(['term', 'universal', 'disability']);   // can have a year the coverage ends
 const INS_SPAN_MAX = 40;
-const insNum = v => (v === '' || v == null || !Number.isFinite(+v) ? null : +v);
 const isLifePolicy = p => INS_LIFE.has(p?.kind);
 const policies = () => (Array.isArray(state.policies) ? state.policies : []);
 
@@ -33,27 +32,27 @@ function basePayInfo(id, year) {
     const per = j?.freq ? FREQ_PER_YEAR[j.freq] : null;
     if (j?.regular && per) { const g = stubLines(j.regular).gross; if (g > 0) return { pay: round2(g * per), from: 'stubs' }; }
   }
-  const typed = insNum(state.tax?.household?.[year]?.people?.[id]?.gross);
+  const typed = numOrNull(state.tax?.household?.[year]?.people?.[id]?.gross);
   return typed > 0 ? { pay: typed, from: 'taxes' } : null;
 }
 const basePay = (id, year) => basePayInfo(id, year)?.pay ?? null;
 
 /* Covered in `year`? A policy with an end year counts up to the year before it. */
-const policyActive = (p, year) => !(INS_ENDS.has(p?.kind) && insNum(p.endYear) != null && year >= insNum(p.endYear));
+const policyActive = (p, year) => !(INS_ENDS.has(p?.kind) && numOrNull(p.endYear) != null && year >= numOrNull(p.endYear));
 /* What it would pay: life insurance its death benefit (less anything borrowed against it; group life at times pay uses the
    pay of `year`); disability and long-term care their monthly benefit. */
 function policyPays(p, year) {
   if (!p) return 0;
-  if (p.kind === 'group' && insNum(p.timesPay) > 0) return round2(insNum(p.timesPay) * (basePay(p.insured, year) || 0));
-  const b = Math.max(0, insNum(p.benefit) || 0);
-  return INS_CASH.has(p.kind) ? round2(Math.max(0, b - Math.max(0, insNum(p.loan) || 0))) : round2(b);
+  if (p.kind === 'group' && numOrNull(p.timesPay) > 0) return round2(numOrNull(p.timesPay) * (basePay(p.insured, year) || 0));
+  const b = Math.max(0, numOrNull(p.benefit) || 0);
+  return INS_CASH.has(p.kind) ? round2(Math.max(0, b - Math.max(0, numOrNull(p.loan) || 0))) : round2(b);
 }
 /* Its cash value less anything borrowed (whole and universal life), or null. */
 function policyCash(p) {
-  if (!INS_CASH.has(p?.kind) || insNum(p.cashValue) == null) return null;
-  return round2(Math.max(0, insNum(p.cashValue) - Math.max(0, insNum(p.loan) || 0)));
+  if (!INS_CASH.has(p?.kind) || numOrNull(p.cashValue) == null) return null;
+  return round2(Math.max(0, numOrNull(p.cashValue) - Math.max(0, numOrNull(p.loan) || 0)));
 }
-const policyYearCost = p => round2(Math.max(0, insNum(p?.premium) || 0) * (FREQ_PER_YEAR[p?.freq] || 12));
+const policyYearCost = p => round2(Math.max(0, numOrNull(p?.premium) || 0) * (FREQ_PER_YEAR[p?.freq] || 12));
 const policyOwner = p => p?.owner || p?.insured || 'joint';
 const policyInEstate = p => inEstate(policyOwner(p));
 
@@ -61,7 +60,7 @@ const policyInEstate = p => inEstate(policyOwner(p));
    year (policies in force), and each insured person's life coverage, through work, disability and long-term care benefit
    a month and cost. */
 function insuranceTotals(now) {
-  const year = yearOfISO(now), t = { pays: 0, inEstate: 0, outEstate: 0, cash: 0, cashIn: 0, cashOut: 0, cost: 0, people: {} };
+  const year = yearOf(now), t = { pays: 0, inEstate: 0, outEstate: 0, cash: 0, cashIn: 0, cashOut: 0, cost: 0, people: {} };
   for (const p of policies()) {
     const cash = policyCash(p), inside = policyInEstate(p);
     if (cash != null) { t.cash += cash; if (inside) t.cashIn += cash; else t.cashOut += cash; }   // counted while it's typed, as net worth counts its account, even after the coverage ends
@@ -79,7 +78,7 @@ function insuranceTotals(now) {
 }
 /* What life insurance would pay, by owner, in or out of your estate: { ownerId: amount } (Balance sheet). */
 function lifeByOwner(now, inside) {
-  const year = yearOfISO(now), out = {};
+  const year = yearOf(now), out = {};
   for (const p of policies()) {
     if (!isLifePolicy(p) || !policyActive(p, year) || policyInEstate(p) !== inside) continue;
     const o = policyOwner(p); out[o] = round2((out[o] || 0) + policyPays(p, year));
@@ -89,8 +88,8 @@ function lifeByOwner(now, inside) {
 /* Life insurance year by year, from this year to the year after the last one ends (at least ten years, at most forty):
    [{ year, own, work }]. Each policy keeps this year's amount (group life this year's pay). */
 function insuranceYears(now) {
-  const y0 = yearOfISO(now), life = policies().filter(isLifePolicy);
-  const last = Math.max(0, ...life.filter(p => INS_ENDS.has(p.kind)).map(p => insNum(p.endYear) || 0));
+  const y0 = yearOf(now), life = policies().filter(isLifePolicy);
+  const last = Math.max(0, ...life.filter(p => INS_ENDS.has(p.kind)).map(p => numOrNull(p.endYear) || 0));
   const y1 = Math.min(y0 + INS_SPAN_MAX - 1, Math.max(y0 + 9, last + 1));
   const amt = new Map(life.map(p => [p, policyPays(p, y0)]));
   const out = [];
@@ -106,7 +105,7 @@ function insuranceDrops(now) {
   const Y = insuranceYears(now), out = [];
   for (let i = 1; i < Y.length; i++) {
     const less = round2(Y[i - 1].own + Y[i - 1].work - Y[i].own - Y[i].work);
-    if (less > 0.005) out.push({ year: Y[i].year, less, ends: policies().filter(p => isLifePolicy(p) && insNum(p.endYear) === Y[i].year).map(p => policyName(p)) });
+    if (less > 0.005) out.push({ year: Y[i].year, less, ends: policies().filter(p => isLifePolicy(p) && numOrNull(p.endYear) === Y[i].year).map(p => policyName(p)) });
   }
   return out;
 }

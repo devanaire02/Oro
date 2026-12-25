@@ -32,7 +32,6 @@ const stubNum = v => { if (v === '' || v == null) return null; const n = typeof 
 const stubEmpKey = s => String(s.employer || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(w => w && !/^(the|inc|incorporated|llc|corp|corporation|co|company|ltd|lp|llp|pllc|pc)$/.test(w)).join(' ');
 /* "Acme Corp, Nov 20": how a stub is named in lists and in what's waiting to go to the Mac */
 const stubName = s => `${s.employer || memberName(s.person)}, ${dateLabel(s.date)}`;
-const isPayCat = c => !!c && c.kind === 'income' && !c.rental && /pay|salary|wage|bonus/i.test(c.name);
 
 /* Labels and employer names: nothing that looks like a Social Security number, no run of 5 or more digits, no long
    dashed or masked numbers. */
@@ -110,7 +109,7 @@ function stubTies() {
     const stubs = stubsAll().slice().sort((a, b) => a.date.localeCompare(b.date));
     const take = (s, list, how) => { byStub[s.id] = { txs: list, how }; for (const t of list) byTx[t.id] = s.id; };
     for (const s of stubs) { const list = (s.txIds || []).map(id => txs.get(id)).filter(Boolean); if (list.length) take(s, list, 'picked'); }
-    const rank = t => { const ls = txLines(t); return ls.some(l => isPayCat(catById(l.categoryId))) ? 0 : isUncat(t) ? 1 : ls.some(l => catById(l.categoryId)?.kind === 'income') ? 2 : -1; };
+    const rank = t => { const ls = txLines(t); return ls.some(l => isPayCategory(catById(l.categoryId))) ? 0 : isUncat(t) ? 1 : ls.some(l => catById(l.categoryId)?.kind === 'income') ? 2 : -1; };
     const ins = state.transactions.filter(t => t.amount > 0);
     for (const s of stubs) {
       if (byStub[s.id] || !(s.net > 0) || !s.date) continue;
@@ -178,7 +177,7 @@ function payDatesLeft(last, freq, year, regs = []) {
   const pair = lo && hi ? [lo, hi] : d <= 15 ? [d, d + 15 >= 30 ? 31 : d + 15] : [Math.max(1, d - 15), d >= 28 ? 31 : d];
   let n = 0;
   for (let m = +last.slice(5, 7); m <= 12; m++) for (const day of pair) {
-    const mk = `${year}-${pad2(m)}`, iso = `${mk}-${pad2(Math.min(day, +monthEnd(mk).slice(8)))}`;
+    const mk = `${year}-${pad2(m)}`, iso = `${mk}-${pad2(Math.min(day, daysInMonth(mk)))}`;
     if (daysBetween(last, iso) >= 7) n++;
   }
   return n;
@@ -306,7 +305,7 @@ const keptWithPayroll = (mk, opts) => keptWithPayrollRange(`${mk}-01`, monthEnd(
 /* "401(k) $854, HSA $250" */
 function payrollKindsText(byKind) {
   const names = { retire: '401(k)', roth: 'Roth 401(k)', hsa: 'HSA', other: 'stock or savings plan' };
-  return Object.keys(names).filter(k => byKind[k] > 0).map(k => `${names[k]} ${money(byKind[k], { cents: false })}`).join(', ');
+  return Object.keys(names).filter(k => byKind[k] > 0).map(k => `${names[k]} ${money0(byKind[k])}`).join(', ');
 }
 /* A year's saving through pay, projected from the stubs (for Planning › Retirement): yours, and with your employer's part. */
 function payrollSavingForYear(year) {
@@ -359,12 +358,10 @@ function taxDue(year) {
   return { year, X, federal, state, all: round2(federal.due + state.due), withheldAny: X.withheld.federal + X.withheld.state + X.paid.federal + X.paid.state > 0, saved, keeps, room, people };
 }
 /* "a refund of $1,240" / "$860 owed" / "even" */
-const dueWords = (due, o = {}) => (Math.abs(due) < 0.005 ? 'even' : due < 0 ? `a refund of ${money(-due, o)}` : `${money(due, o)} owed`);
 
 /* ---------- What if… ---------- */
 const WI_PERSON = ['gross', 'bonus', 'retire', 'hsa', 'health', 'fedWh', 'stateWh'];
 const WI_HOUSE = ['other', 'status', 'kids', 'charity', 'propertyTax', 'interest'];
-const wiNum = v => (v === '' || v == null || !isFinite(+v) ? null : +v);
 /* What the plan uses for each what-if box (the placeholders). */
 function whatIfPlan(year) {
   const P = taxEstimate(year, { actual: { federal: null, state: null, fica: null } });
@@ -380,27 +377,27 @@ function whatIfOver(year, W, plan = whatIfPlan(year), only = null) {
   const on = (who, f) => !only || (only[0] === who && only[1] === f);
   const people = {};
   for (const [id, p] of Object.entries(plan.people)) {
-    const w = W?.people?.[id] || {}, v = f => (on(id, f) ? wiNum(w[f]) : null);
+    const w = W?.people?.[id] || {}, v = f => (on(id, f) ? numOrNull(w[f]) : null);
     const bonus = Math.max(0, v('bonus') || 0), hsa = v('hsa') ?? p.hsa;
     people[id] = { gross: round2((v('gross') ?? p.gross) + bonus), retire: v('retire') ?? p.retire, health: round2(hsa + (v('health') ?? p.health)), hsa,
       fedWh: round2((v('fedWh') ?? p.fedWh) + bonus * BONUS_FED_WH), stateWh: round2((v('stateWh') ?? p.stateWh) + bonus * IL_RATE) };
   }
   const over = { people, actual: { federal: null, state: null, fica: null } }, h = f => (on('h', f) ? W?.[f] : null);
-  if (wiNum(h('other')) != null) over.other = wiNum(h('other'));
+  if (numOrNull(h('other')) != null) over.other = numOrNull(h('other'));
   if (FILING[h('status')]) over.status = h('status');
-  if (wiNum(h('kids')) != null) { over.kids = Math.max(0, Math.round(wiNum(h('kids')))); over.deps = Math.max(0, (plan.P.H.deps || 0) + over.kids - (plan.P.H.kids || 0)); }
-  for (const f of ['charity', 'propertyTax', 'interest']) if (wiNum(h(f)) != null) over[f] = Math.max(0, wiNum(h(f)));
+  if (numOrNull(h('kids')) != null) { over.kids = Math.max(0, Math.round(numOrNull(h('kids')))); over.deps = Math.max(0, (plan.P.H.deps || 0) + over.kids - (plan.P.H.kids || 0)); }
+  for (const f of ['charity', 'propertyTax', 'interest']) if (numOrNull(h(f)) != null) over[f] = Math.max(0, numOrNull(h(f)));
   return over;
 }
 /* Which boxes differ from the plan: [[personId or 'h', field, plan's figure, what-if figure]…] */
 function whatIfChanges(year, W = state.tax?.whatif?.[year], plan = whatIfPlan(year)) {
   const out = [];
   for (const [id, p] of Object.entries(plan.people)) for (const f of WI_PERSON) {
-    const v = wiNum(W?.people?.[id]?.[f]);
+    const v = numOrNull(W?.people?.[id]?.[f]);
     if (v != null && Math.abs(v - p[f]) > 0.004) out.push([id, f, p[f], v]);
   }
   for (const f of WI_HOUSE) {
-    const v = f === 'status' ? (FILING[W?.[f]] ? W[f] : null) : wiNum(W?.[f]);
+    const v = f === 'status' ? (FILING[W?.[f]] ? W[f] : null) : numOrNull(W?.[f]);
     if (v != null && (f === 'status' ? v !== plan.house.status : Math.abs(v - plan.house[f]) > 0.004)) out.push(['h', f, plan.house[f], v]);
   }
   return out;
@@ -420,11 +417,11 @@ function whatIf(year) {
   const says = changes.map(c => whatIfSentence(year, W, plan, c)).filter(Boolean);
   if (changes.length > 1) {
     const d = k => round2(what[k] - base[k]);
-    says.push(`All together: ${d('taxes') === 0 ? 'the same tax' : `${money(Math.abs(d('taxes')), { cents: false })} ${d('taxes') < 0 ? 'less' : 'more'} tax`}, ${d('kept') === 0 ? 'the same kept after tax' : `${money(Math.abs(d('kept')), { cents: false })} ${d('kept') < 0 ? 'less' : 'more'} kept after tax`}, and ${refundWords(base.refund, what.refund)}. Each line above is that change on its own.`);
+    says.push(`All together: ${d('taxes') === 0 ? 'the same tax' : `${money0(Math.abs(d('taxes')))} ${d('taxes') < 0 ? 'less' : 'more'} tax`}, ${d('kept') === 0 ? 'the same kept after tax' : `${money0(Math.abs(d('kept')))} ${d('kept') < 0 ? 'less' : 'more'} kept after tax`}, and ${refundWords(base.refund, what.refund)}. Each line above is that change on its own.`);
   }
   return { year, W: W || null, plan, changes, changed: changes.length > 0, X, base, what, rows, says };
 }
-const refundSay = r => (Math.abs(r) < 0.5 ? 'coming out even' : r > 0 ? `a ${money(r, { cents: false })} refund` : `${money(-r, { cents: false })} owed`);
+const refundSay = r => (Math.abs(r) < 0.5 ? 'coming out even' : r > 0 ? `a ${money0(r)} refund` : `${money0(-r)} owed`);
 function refundWords(a, b) {
   if (Math.abs(a - b) < 0.5) return `still ${refundSay(b)}`;
   return `${refundSay(b)} instead of ${refundSay(a)}`;
@@ -432,7 +429,7 @@ function refundWords(a, b) {
 /* One change by itself: "Putting $4,000 more in Alex’s 401(k) lowers this year’s tax by $1,158 and take-home by $2,842." */
 function whatIfSentence(year, W, plan, [who, f, was, now]) {
   const A = whatIfFigures(plan.P), B = whatIfFigures(taxEstimate(year, whatIfOver(year, W, plan, [who, f])));
-  const m = n => money(Math.abs(n), { cents: false }), d = round2(now - was), tax = round2(B.taxes - A.taxes), kept = round2(B.kept - A.kept);
+  const m = n => money0(Math.abs(n)), d = round2(now - was), tax = round2(B.taxes - A.taxes), kept = round2(B.kept - A.kept);
   const name = who === 'h' ? '' : memberName(who), solo = Object.keys(plan.people).length < 2, whose = solo ? 'the' : `${name}’s`;
   const taxSay = Math.abs(tax) < 0.5 ? 'doesn’t change this year’s tax' : `${tax < 0 ? 'lowers' : 'raises'} this year’s tax by ${m(tax)}`;
   const keptSay = Math.abs(kept) < 0.5 ? '' : ` and take-home by ${m(kept)}`;
@@ -440,16 +437,16 @@ function whatIfSentence(year, W, plan, [who, f, was, now]) {
   if (f === 'retire') return `Putting ${m(d)} ${moreLess} in ${whose} 401(k) ${taxSay}${keptSay}.`;
   if (f === 'hsa') return `Putting ${m(d)} ${moreLess} in ${whose} HSA ${taxSay}${keptSay}. An HSA skips Social Security and Medicare too.`;
   if (f === 'health') return `Paying ${m(d)} ${moreLess} before tax for ${solo ? 'an' : `${name}’s`} FSA and premiums ${taxSay}${keptSay}.`;
-  if (f === 'gross') return `${solo ? 'Pay' : `${name}’s pay`} of ${money(now, { cents: false })} for the year (${m(d)} ${moreLess}) ${taxSay}, and you keep ${m(kept)} ${kept < 0 ? 'less' : 'more'}.`;
+  if (f === 'gross') return `${solo ? 'Pay' : `${name}’s pay`} of ${money0(now)} for the year (${m(d)} ${moreLess}) ${taxSay}, and you keep ${m(kept)} ${kept < 0 ? 'less' : 'more'}.`;
   if (f === 'bonus') return `A ${m(now)} bonus${solo ? '' : ` for ${name}`} adds ${m(tax)} of tax (${m(B.federal - A.federal)} federal, ${m(B.state - A.state)} Illinois, ${m(B.fica - A.fica)} Social Security and Medicare), so you keep ${m(kept)} of it. Ọrọ̀ counts ${m(now * BONUS_FED_WH)} federal and ${m(now * IL_RATE)} Illinois as taken out of the bonus itself.`;
   if (f === 'fedWh' || f === 'stateWh') return `Having ${m(d)} ${moreLess} ${f === 'fedWh' ? 'federal' : 'Illinois'} tax taken out of ${solo ? 'your' : `${name}’s`} pay doesn’t change the tax: it means ${refundWords(A.refund, B.refund)}.`;
-  if (f === 'other') return `Other income of ${money(now, { cents: false })} (${m(d)} ${moreLess}) ${taxSay}.`;
+  if (f === 'other') return `Other income of ${money0(now)} (${m(d)} ${moreLess}) ${taxSay}.`;
   if (f === 'status') return `Filing as ${FILING[now].toLowerCase()} instead of ${FILING[was].toLowerCase()} ${taxSay}.`;
   if (f === 'kids') return `${now} ${now === 1 ? 'child' : 'children'} under 17 instead of ${was} ${taxSay}.`;
   const itemNote = Math.abs(tax) < 0.5 && !taxEstimate(year, whatIfOver(year, W, plan, [who, f])).itemize ? ': the standard deduction is still larger' : '';
-  if (f === 'charity') return `Giving ${money(now, { cents: false })} to charity (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
-  if (f === 'propertyTax') return `Property tax of ${money(now, { cents: false })} (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
-  if (f === 'interest') return `Mortgage interest of ${money(now, { cents: false })} (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
+  if (f === 'charity') return `Giving ${money0(now)} to charity (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
+  if (f === 'propertyTax') return `Property tax of ${money0(now)} (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
+  if (f === 'interest') return `Mortgage interest of ${money0(now)} (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
   return '';
 }
 /* Drop a year's what-if (and the holder itself once it's empty, so nothing is left behind to sync). */

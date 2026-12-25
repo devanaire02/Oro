@@ -6,14 +6,13 @@
 /* An amount that shows cents where there's room and whole dollars on a narrow screen */
 const mFit = (n, o = {}) => `<span class="m-full">${money(n, o)}</span><span class="m-short">${money(n, { ...o, cents: false })}</span>`;
 const stubOpenSet = () => (UI.stubOpen ||= new Set());
-const stubPeopleWith = year => taxEarners().filter(m => stubYear(m.id, year));
 
 /* ---------- What if… ---------- */
 function whatIfPanel(year) {
-  const R = whatIf(year), P = R.plan, W = R.W || {}, sm = n => money(n, { cents: false });
+  const R = whatIf(year), P = R.plan, W = R.W || {};
   const head = `<header class="panel-head"><h2>What if…</h2><span class="muted small">${year} · try a change before you make it</span></header>`;
   if (!P.P.H.entered) return `<section class="panel whatif" id="tax-whatif">${head}<p class="muted">Type each person’s pay above, or add a pay stub below. Then try a change here: more in the 401(k), an HSA, a bonus, more tax taken out.</p></section>`;
-  const box = (who, f, label, plan, help = '') => `<label class="field"><span>${label}</span><input data-wi="${who}:${f}" data-year="${year}" inputmode="decimal" value="${who === 'h' ? W[f] ?? '' : W.people?.[who]?.[f] ?? ''}" placeholder="${f === 'kids' ? plan : sm(plan)}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
+  const box = (who, f, label, plan, help = '') => `<label class="field"><span>${label}</span><input data-wi="${who}:${f}" data-year="${year}" inputmode="decimal" value="${who === 'h' ? W[f] ?? '' : W.people?.[who]?.[f] ?? ''}" placeholder="${f === 'kids' ? plan : money0(plan)}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
   const lumped = id => P.P.H.typed?.[id]?.health != null && P.P.H.typed?.[id]?.hsa == null && !P.P.H.stubs?.[id]?.health && P.people[id].health > 0;
   const people = P.P.earners.map(e => { const p = P.people[e.id]; return `<fieldset class="wi-person"><legend>${esc(e.name)}</legend><div class="form-grid four">
       ${box(e.id, 'gross', 'Pay for the year', p.gross)}
@@ -130,16 +129,16 @@ function stubYearTable(Y, title, year) {
 }
 /* In words: whose latest stub, how often they're paid, how many paychecks are left, which limits were reached */
 function stubYearNotes(Y, year) {
-  const j = Y.main, sm = n => money(n, { cents: false }), out = [];
+  const j = Y.main, out = [];
   const src = Y.summed ? `from ${Y.n} stub${Y.n === 1 ? '' : 's'} added up (their year-to-date boxes are blank)` : `from the latest stub’s year-to-date (${dateLabel(Y.latest.date)}${Y.latest.employer ? `, ${esc(Y.latest.employer)}` : ''})`;
   out.push(`So far: ${src}.`);
   if (Y.ask) out.push('<strong>How often are you paid?</strong> Choose it below and Ọrọ̀ projects the rest of the year.');
   else if (j?.regular && j.freq) out.push(`Paid ${FREQS[j.freq].toLowerCase()}${j.typedFreq ? '' : ' (worked out from the stubs)'}: ${Y.left} regular paycheck${Y.left === 1 ? '' : 's'} left through December 31, at the latest regular paycheck’s amounts.`);
   else if (!j?.regular) out.push('Only bonus or one-time stubs so far, so nothing more is projected.');
   if (Y.jobs.length > 1) out.push(`Counted as ${Y.jobs.length} employers (${Y.jobs.map(x => esc(x.employer || 'no name')).join(', ')}), each with its own year-to-date. If two are the same employer, give their stubs the same name.`);
-  if (Y.capped.ss) out.push(`Social Security stops at ${sm(taxTables(year).T.ssBase)} of pay (${money(Y.ssMax)} of tax): the projection stops it there.`);
-  if (Y.capped.retire) out.push(`The 401(k) limit for ${year} is ${sm(Y.limits.deferral)}${Y.age == null ? ' (under 50)' : ''}: the projection stops there.`);
-  if (Y.capped.hsa) out.push(`The HSA limit for ${year} is ${sm(Y.limits.hsa)}: the projection stops there.`);
+  if (Y.capped.ss) out.push(`Social Security stops at ${money0(taxTables(year).T.ssBase)} of pay (${money(Y.ssMax)} of tax): the projection stops it there.`);
+  if (Y.capped.retire) out.push(`The 401(k) limit for ${year} is ${money0(Y.limits.deferral)}${Y.age == null ? ' (under 50)' : ''}: the projection stops there.`);
+  if (Y.capped.hsa) out.push(`The HSA limit for ${year} is ${money0(Y.limits.hsa)}: the projection stops there.`);
   return out;
 }
 function stubPersonBlock(m, year) {
@@ -176,33 +175,33 @@ function payStubsPanel(year) {
 
 /* ---------- the likely tax bill or refund ---------- */
 function taxDuePanel(year) {
-  const D = taxDue(year), X = D.X, sm = n => money(n, { cents: false });
+  const D = taxDue(year), X = D.X;
   const head = `<header class="panel-head"><h2>Likely tax bill or refund</h2><span class="muted small">${year} · the year’s tax against what’s taken out of pay</span></header>`;
   if (!X.H.entered) return `<section class="panel taxdue" id="tax-due">${head}<p class="muted">Add a pay stub, or type each person’s pay at the top, and Ọrọ̀ sets the year’s income tax against what’s taken out of pay.</p></section>`;
   const word = d => (Math.abs(d) < 0.5 ? 'even' : d < 0 ? 'refund' : 'owed');   // within 50 cents reads as even in the tiles (the table keeps the cents)
-  const kpi = (label, d, note) => `<div data-due="${label.toLowerCase()}"><dt>${label}: ${word(d)}</dt><dd class="num ${d <= -0.5 ? 'pos' : d >= 0.5 ? 'neg' : ''}">${sm(Math.abs(d))}</dd><span class="muted small">${note}</span></div>`;
+  const kpi = (label, d, note) => `<div data-due="${label.toLowerCase()}"><dt>${label}: ${word(d)}</dt><dd class="num ${d <= -0.5 ? 'pos' : d >= 0.5 ? 'neg' : ''}">${money0(Math.abs(d))}</dd><span class="muted small">${note}</span></div>`;
   const src = k => (X.actual[k] != null ? 'actual' : 'estimate');
   const box = (attr, v, ph, label, help = '') => `<label class="field"><span>${label}</span><input ${attr} data-year="${year}" inputmode="decimal" value="${v ?? ''}" placeholder="${ph}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
   const stubs = X.H.stubs || {}, typed = X.H.typed || {};
   const people = X.earners.map(e => {
-    const S = stubPlan(e.id, year), from = k => (stubs[e.id]?.[k] ? 'From your pay stubs' : S ? 'Typed here; your pay stubs say ' + sm(S[k]) : '');
+    const S = stubPlan(e.id, year), from = k => (stubs[e.id]?.[k] ? 'From your pay stubs' : S ? 'Typed here; your pay stubs say ' + money0(S[k]) : '');
     return `<fieldset class="wi-person"><legend>${esc(e.name)}</legend><div class="form-grid three">
-      ${box(`data-taxp="${e.id}:fedWh"`, typed[e.id]?.fedWh, S ? sm(S.fedWh) : '0', 'Federal income tax taken out', from('fedWh') || 'For the whole year')}
-      ${box(`data-taxp="${e.id}:stateWh"`, typed[e.id]?.stateWh, S ? sm(S.stateWh) : '0', 'Illinois taken out', from('stateWh') || 'For the whole year')}
-      ${box(`data-taxp="${e.id}:hsa"`, typed[e.id]?.hsa, S ? sm(S.hsa) : '0', 'HSA part of health through pay', 'So Ọrọ̀ can show what the HSA saves')}
+      ${box(`data-taxp="${e.id}:fedWh"`, typed[e.id]?.fedWh, S ? money0(S.fedWh) : '0', 'Federal income tax taken out', from('fedWh') || 'For the whole year')}
+      ${box(`data-taxp="${e.id}:stateWh"`, typed[e.id]?.stateWh, S ? money0(S.stateWh) : '0', 'Illinois taken out', from('stateWh') || 'For the whole year')}
+      ${box(`data-taxp="${e.id}:hsa"`, typed[e.id]?.hsa, S ? money0(S.hsa) : '0', 'HSA part of health through pay', 'So Ọrọ̀ can show what the HSA saves')}
     </div></fieldset>`; }).join('');
   const kpis = D.withheldAny ? `<dl class="kpis three">
-      ${kpi('Federal', D.federal.due, `${sm(D.federal.tax)} tax, ${sm(D.federal.withheld + D.federal.paid)} paid in`)}
-      ${kpi('Illinois', D.state.due, `${sm(D.state.tax)} tax, ${sm(D.state.withheld + D.state.paid)} paid in`)}
+      ${kpi('Federal', D.federal.due, `${money0(D.federal.tax)} tax, ${money0(D.federal.withheld + D.federal.paid)} paid in`)}
+      ${kpi('Illinois', D.state.due, `${money0(D.state.tax)} tax, ${money0(D.state.withheld + D.state.paid)} paid in`)}
       ${kpi('Together', D.all, Math.abs(D.all) < 0.005 ? 'Right on the nose' : D.all < 0 ? 'Coming back to you' : 'Still to pay with your returns')}
-    </dl>` : `<p class="callout">Type what’s taken out of each person’s pay below (or add a pay stub) to see whether it’s a refund or a bill. The year’s income tax comes to ${sm(D.federal.tax)} federal and ${sm(D.state.tax)} Illinois.</p>`;
+    </dl>` : `<p class="callout">Type what’s taken out of each person’s pay below (or add a pay stub) to see whether it’s a refund or a bill. The year’s income tax comes to ${money0(D.federal.tax)} federal and ${money0(D.state.tax)} Illinois.</p>`;
   const row = (label, a, b, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th><td class="num">${a}</td><td class="num">${b}</td></tr>`;
   const due = d => (Math.abs(d) < 0.005 ? 'Even' : `<span class="nowrap">${mFit(Math.abs(d))}</span> ${d < 0 ? 'refund' : 'owed'}`);
   const says = [];
-  if (D.saved > 0 && D.keeps > 0) says.push(`Saving ${sm(D.saved)} before tax in the 401(k) and HSA keeps ${sm(D.keeps)} out of taxes this year.`);
+  if (D.saved > 0 && D.keeps > 0) says.push(`Saving ${money0(D.saved)} before tax in the 401(k) and HSA keeps ${money0(D.keeps)} out of taxes this year.`);
   if (D.room && D.room.retire + D.room.hsa > 0) {
-    const parts = [D.room.retire > 0 ? `${sm(D.room.retire)} (401(k))` : '', D.room.hsa > 0 ? `${sm(D.room.hsa)} (HSA)` : ''].filter(Boolean).join(' and ');
-    says.push(`Room left: you could still put in ${parts}; that would save about ${sm(D.room.saves)}.${D.room.people.some(p => !p.ageKnown) ? ' The limits are higher from age 50 (401(k)) and 55 (HSA): add a birth year under Pay stubs to count that.' : ''}`);
+    const parts = [D.room.retire > 0 ? `${money0(D.room.retire)} (401(k))` : '', D.room.hsa > 0 ? `${money0(D.room.hsa)} (HSA)` : ''].filter(Boolean).join(' and ');
+    says.push(`Room left: you could still put in ${parts}; that would save about ${money0(D.room.saves)}.${D.room.people.some(p => !p.ageKnown) ? ' The limits are higher from age 50 (401(k)) and 55 (HSA): add a birth year under Pay stubs to count that.' : ''}`);
   }
   return `<section class="panel taxdue" id="tax-due">${head}${kpis}
     <table class="ledger compact sched taxdue-table"><thead><tr><th scope="col">For ${year}</th><th class="num" scope="col">Federal</th><th class="num" scope="col">Illinois</th></tr></thead><tbody>
@@ -408,19 +407,19 @@ function renderPayStubOffer(box) {
 }
 /* Export for your CPA: the pay stubs, where the year stands, what was saved through pay, and the likely bill or refund */
 function payStubExportLines(year) {
-  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`, H = stubHousehold(year), out = [], f = n => (Number(n) || 0).toFixed(2);
+  const H = stubHousehold(year), out = [], f = n => (Number(n) || 0).toFixed(2);
   const names = { gross: 'Pay before tax', net: 'Take-home pay' };
   for (const [b, kinds] of Object.entries(STUB_BLOCKS)) for (const [k, l] of Object.entries(kinds)) names[`${b}.${k}`] = `${{ pre: 'Before tax', tax: 'Tax taken out', post: 'After tax', er: 'Employer put in' }[b]}: ${l}`;
   if (H.n) {
     out.push(`Pay stubs for ${year}: where the year stands`, 'Person,Line,So far,Projected for the year');
-    for (const Y of H.people) for (const k of STUB_LINES) if (Y.sofar[k] || Y.projected[k]) out.push(`${q(memberName(Y.person))},${q(names[k])},${f(Y.sofar[k])},${f(Y.projected[k])}`);
+    for (const Y of H.people) for (const k of STUB_LINES) if (Y.sofar[k] || Y.projected[k]) out.push(`${csvCell(memberName(Y.person))},${csvCell(names[k])},${f(Y.sofar[k])},${f(Y.projected[k])}`);
     const sv = payrollSavingForYear(year), so = payrollSaving(`${year}-01-01`, `${year}-12-31`, { lens: false });
     out.push('', 'Saved through pay (not in Money in or Kept),On the stubs so far,Projected for the year',
       `"401(k), 403(b) or 457",${f(so.byKind.retire)},${f(sv.byKind.retire)}`, `Roth 401(k),${f(so.byKind.roth)},${f(sv.byKind.roth)}`, `HSA,${f(so.byKind.hsa)},${f(sv.byKind.hsa)}`, `Stock or savings plan,${f(so.byKind.other)},${f(sv.byKind.other)}`, `Employer put in,${f(so.employer)},${f(sv.employer)}`,
       '', 'Each pay stub', 'Person,Employer,Pay date,Kind,Pay before tax,Saved or paid before tax,Taxes taken out,Other things taken out,Take-home pay,Federal income tax,Social Security,Medicare,Illinois income tax,Landed as');
     for (const s of stubsAll().filter(x => yearOf(x.date) === year).sort((a, b) => a.date.localeCompare(b.date))) {
       const p = stubPath(s), L = stubLines(s);
-      out.push([q(memberName(s.person)), q(s.employer), s.date, s.bonus ? 'Bonus or one-time' : 'Regular', f(p.gross), f(p.pre), f(p.tax), f(p.post), f(p.net), f(L['tax.federal']), f(L['tax.ss']), f(L['tax.medicare']), f(L['tax.state']), q(stubLandedText(s))].join(','));
+      out.push([csvCell(memberName(s.person)), csvCell(s.employer), s.date, s.bonus ? 'Bonus or one-time' : 'Regular', f(p.gross), f(p.pre), f(p.tax), f(p.post), f(p.net), f(L['tax.federal']), f(L['tax.ss']), f(L['tax.medicare']), f(L['tax.state']), csvCell(stubLandedText(s))].join(','));
     }
     out.push('');
   }

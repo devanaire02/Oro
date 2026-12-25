@@ -284,7 +284,7 @@ function tellCommit() {
   if (f.type === 'mortgage' && f.propertyId) { const p = acctById(f.propertyId); if (p) p.mortgageId = rec.id; }
   commit({ silent: true });
   const bits = [members().length > 1 ? memberName(rec.owner) : '', money(val, { cents: val % 1 > 0.004 }) + (f.type === 'realestate' ? ' value' : ''), rec.last4 ? `ending ${rec.last4}` : ''].filter(Boolean);
-  CI.last = { text: `Added ${name} (${bits.join(', ')})${mort ? ` and ${mort.name} (${money(mort.balance, { cents: false })} owed)` : ''}.`, undo: true, n: 0 };
+  CI.last = { text: `Added ${name} (${bits.join(', ')})${mort ? ` and ${mort.name} (${money0(mort.balance)} owed)` : ''}.`, undo: true, n: 0 };
   CI.draft = { step: 'after', added: rec.id, mort: mort?.id || null };
   return CI.last.text + ' ' + tellAfterText(CI.draft);
 }
@@ -358,7 +358,7 @@ function tellCardHtml() {
     ['mortgage', 'loan'].includes(f.type) ? ['Rate', f.rate != null ? `${f.rate}%` : ''] : null,
     ['mortgage', 'loan'].includes(f.type) ? ['Payment', f.payment != null ? money(f.payment) : ''] : null,
     f.type === 'mortgage' && f.propertyId ? ['Property', acctById(f.propertyId)?.name || ''] : null,
-    f.type === 'realestate' ? ['Mortgage', f.mortgage == null ? '' : f.mortgage ? [f.mortOwed != null ? money(f.mortOwed, { cents: false }) + ' owed' : '', f.mortRate != null ? `${f.mortRate}%` : '', f.mortLender ? `with ${f.mortLender}` : ''].filter(Boolean).join(', ') || 'Yes' : 'None'] : null,
+    f.type === 'realestate' ? ['Mortgage', f.mortgage == null ? '' : f.mortgage ? [f.mortOwed != null ? money0(f.mortOwed) + ' owed' : '', f.mortRate != null ? `${f.mortRate}%` : '', f.mortLender ? `with ${f.mortLender}` : ''].filter(Boolean).join(', ') || 'Yes' : 'None'] : null,
   ].filter(Boolean).filter(([l, v]) => v || l === 'Type' || (l === 'Name' && f.type));
   const chips = k ? tellChips(k, d) : [];
   return `<section class="panel ci-card tell-card"><div class="ci-top"><span class="ci-kicker">${f.type === 'realestate' ? 'Add a property' : 'Add an account'}</span></div>

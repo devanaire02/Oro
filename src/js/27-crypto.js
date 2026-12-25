@@ -34,7 +34,6 @@ const CRYPTO_STALE_DAYS = 7;   // prices move fast; Check-in asks for one older 
 /* Spot bitcoin and ether funds held at a brokerage count as Crypto for allocation (guessAssetClass) */
 const CRYPTO_FUNDS = /^(IBIT|FBTC|GBTC|BITB|ARKB|HODL|BRRR|EZBC|BTCO|BTCW|DEFI|BITO|BTF|ETHA|FETH|ETHE|ETHW|CETH|QETH|EZET|ETHV)$/;
 
-const coinRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function coinBySymbol(sym) { const s = String(sym || '').toUpperCase(); return CRYPTO_COINS.find(c => c[0] === s) || null; }
 /* "bitcoin", "BTC", "Bitcoin (BTC)" → the coin */
 function coinFind(text) {
@@ -98,9 +97,9 @@ function coinParse(text) {
   const ments = coinMentions(); if (!ments.length) return null;
   const changes = [];
   for (const seg of s.split(/\s*(?:\band\b|;|,\s*(?=[a-z]))\s*/)) {
-    const hit = ments.find(m => new RegExp(`(^|[^a-z])${coinRe(m.word)}([^a-z]|$)`).test(seg));
+    const hit = ments.find(m => new RegExp(`(^|[^a-z])${escRe(m.word)}([^a-z]|$)`).test(seg));
     if (!hit) continue;
-    const at = new RegExp(`(^|[^a-z])${coinRe(hit.word)}(?=[^a-z]|$)`).exec(seg);
+    const at = new RegExp(`(^|[^a-z])${escRe(hit.word)}(?=[^a-z]|$)`).exec(seg);
     const rest = seg.slice(at.index + at[1].length + hit.word.length);
     const m = rest.match(/^\s*(?:'s\s+)?(?:price\s*)?(?:is\s+|at\s+|@\s*|=\s*|:\s*|to\s+|now\s+|worth\s+|trading\s+at\s+|currently\s+|going for\s+)*\$?\s*(\d+(?:\.\d+)?)\s*(k|thousand|m|million)?\b\s*(?:a coin|per coin|each)?\s*$/);
     if (!m) { if (/\d/.test(rest)) return null; continue; }

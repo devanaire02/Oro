@@ -158,7 +158,7 @@ const BILL_FILLER = new Set(['PAYMENT', 'PAYMENTS', 'BILL', 'AUTOPAY', 'AUTO', '
 const billWords = s => normPayee(s).split(' ').filter(w => w.length >= 3 && !BILL_FILLER.has(w));
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const approx = n => money(Math.abs(n), { cents: Math.abs(n) % 1 > 0.004 });
-const clampDay = (mk, day) => `${mk}-${pad2(Math.min(Math.max(1, day), +monthEnd(mk).slice(8)))}`;
+const clampDay = (mk, day) => `${mk}-${pad2(Math.min(Math.max(1, day), daysInMonth(mk)))}`;
 function shiftMonthsISO(iso, n) {
   const [y, m, d] = iso.split('-').map(Number), first = new Date(y, m - 1 + n, 1);
   return clampDay(`${first.getFullYear()}-${pad2(first.getMonth() + 1)}`, d);
@@ -302,7 +302,6 @@ function ciCount(w = 'week') {
 }
 
 /* ---------- the opening line ---------- */
-const listWords = a => a.length <= 1 ? (a[0] || '') : a.length === 2 ? `${a[0]} and ${a[1]}` : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
 function ciSummary(items, win, spoken) {
   const n = k => items.filter(i => i.kind === k).length, parts = [];
   const lead = win.w === 'day' ? 'Today' : win.w === 'week' ? 'This week' : 'This month';
@@ -433,7 +432,7 @@ function ciCardHtml(item, q) {
     }
     case 'coin': {
       const c = cryptoHeld().find(x => x.symbol === item.symbol); if (!c) return '';
-      return body(`${esc(c.name)} price`, `<p class="ci-meta">${priceFmt(c.price)} as of ${c.priceDate ? dateLabel(c.priceDate) : 'no date'}. You hold ${amountFmt(c.amount, true)} ${esc(c.symbol)}, ${money(c.value, { cents: false })}${c.holdings.length > 1 ? ` across ${c.holdings.length} accounts` : ''}.</p>
+      return body(`${esc(c.name)} price`, `<p class="ci-meta">${priceFmt(c.price)} as of ${c.priceDate ? dateLabel(c.priceDate) : 'no date'}. You hold ${amountFmt(c.amount, true)} ${esc(c.symbol)}, ${money0(c.value)}${c.holdings.length > 1 ? ` across ${c.holdings.length} accounts` : ''}.</p>
         <form class="ci-bal" data-ci-bal><input id="ci-bal" inputmode="decimal" placeholder="Price today" aria-label="${esc(c.name)} price today" autocomplete="off"><button class="btn primary" type="submit">Save</button></form>`, '<a class="btn" href="#/investments">Investments</a>');
     }
     case 'balance': {
@@ -442,7 +441,7 @@ function ciCardHtml(item, q) {
         <form class="ci-bal" data-ci-bal><input id="ci-bal" inputmode="decimal" placeholder="Balance today" aria-label="Balance today" autocomplete="off"><button class="btn primary" type="submit">Save</button></form>`, '');
     }
     case 'budget':
-      return body('Budgets to watch', `<ul class="meters ci-list">${item.list.map(({ c, v }) => `<li><div class="meter-row"><span>${esc(c.name)}</span><span class="num ${v.available < 0 ? 'neg' : ''}">${money(v.actual, { cents: false })} <span class="muted">of ${money(v.budget + (v.carry || 0), { cents: false })}</span></span></div>${bar(v.actual, v.budget + (v.carry || 0))}</li>`).join('')}</ul>`,
+      return body('Budgets to watch', `<ul class="meters ci-list">${item.list.map(({ c, v }) => `<li><div class="meter-row"><span>${esc(c.name)}</span><span class="num ${v.available < 0 ? 'neg' : ''}">${money0(v.actual)} <span class="muted">of ${money0(v.budget + (v.carry || 0))}</span></span></div>${bar(v.actual, v.budget + (v.carry || 0))}</li>`).join('')}</ul>`,
         '<button class="btn primary" data-ci="next">Got it</button><a class="btn" href="#/budget">Open Budget</a>');
     case 'due':
       return body('Coming up', `<table class="ledger compact ci-list"><tbody>${item.list.slice(0, 8).map(u => `<tr><td class="nowrap muted">${esc(shortDay(u.date))}</td><td>${esc(u.name)}</td><td class="num ${signClass(u.amount)}">${money(u.amount)}</td></tr>`).join('')}</tbody></table>`,

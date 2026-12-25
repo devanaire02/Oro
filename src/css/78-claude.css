@@ -24,7 +24,7 @@
 .ai-skip { margin-top: 10px; }
 .ai-codes p { margin: 6px 0 0; }
 .ai-what { margin: 0 0 14px; }
-.ai-what summary { cursor: pointer; color: var(--ink-accent); font-size: 14px; }
+.ai-what summary { cursor: pointer; color: var(--ink-accent); font-size: var(--fs-note); }
 .ai-what ul { margin: 8px 0 0; padding-left: 20px; }
 .ai-what li { margin: 4px 0; }
 .ai-key-field { grid-column: 1 / -1; }

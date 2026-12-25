@@ -163,7 +163,7 @@ function renderBatchStep(box) {
       const P = it.positions.filter(p => p.include), total = sum(P.map(p => p.value));
       if (it.include) nPosFiles++;
       const srcs = Object.keys(it.srcMap);
-      return `<section class="batch-item ${it.include ? '' : 'off'}">${head}<span class="muted small">Holdings · ${P.length} position${P.length === 1 ? '' : 's'} · ${money(total, { cents: false })}</span></header>
+      return `<section class="batch-item ${it.include ? '' : 'off'}">${head}<span class="muted small">Holdings · ${P.length} position${P.length === 1 ? '' : 's'} · ${money0(total)}</span></header>
         ${srcs.map((src, j) => `<div class="batch-row"><label class="field"><span>${esc(src || 'Into')}</span><select data-bsrc="${k}|${j}">${invAccountOptions(it.srcMap[src])}</select></label>
           ${it.srcMap[src] === '__new' ? `<label class="field"><span>New account name</span><input data-bsrcname="${k}|${j}" value="${esc(it.srcNames?.[src] ?? (src || 'Brokerage'))}"></label>${members().length > 1 ? `<label class="field"><span>Owner</span><select data-bsrcowner="${k}|${j}">${memberOptions(it.srcOwners?.[src] || defaultOwner())}</select></label>` : ''}` : ''}</div>`).join('')}
         <p class="muted small">Replaces the current holdings in ${srcs.length === 1 ? 'that account' : 'those accounts'} with this snapshot.</p></section>`;

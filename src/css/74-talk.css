@@ -32,54 +32,8 @@ body.talk-open .main-wrap { margin-right: 390px; }
   body.talk-open .main { padding-bottom: calc(64vh + 20px); }
   .talk-body { padding: 12px 14px; }
 }
-/* When the page area is narrow (Talk open on an iPad in landscape, a narrow Mac window), the transactions list uses the
-   phone's one-line-per-transaction layout instead of squeezing the table */
-.main { container: main / inline-size; }
-@container main (max-width: 700px) {
-  .tx-table, .tx-table tbody { display: block; }
-  .tx-table thead { display: none; }
-  .tx-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "payee payee amt" "date cat cat"; column-gap: 10px; row-gap: 4px; align-items: center; padding: 11px 2px 10px; border-bottom: 1px solid var(--rule); }
-  .tx-table.selecting tbody tr { grid-template-columns: 32px minmax(0, 1fr) auto auto; grid-template-areas: "cb payee payee amt" "cb date cat cat"; }
-  .tx-table tbody td { display: block; padding: 0; border: 0; min-width: 0; }
-  .tx-table tbody td.hide-sm { display: none; }
-  .tx-table td.cb { display: none; grid-area: cb; width: auto; }
-  .tx-table.selecting td.cb { display: flex; align-items: center; }
-  .tx-table td.cb input { width: 22px; height: 22px; }
-  .tx-selall { display: grid; }
-  .filters-sm { display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%; margin-top: -2px; }
-  .tx-table td.tx-payee { grid-area: payee; font-weight: 500; font-size: 16px; }
-  .tx-table td.tx-payee .payee-line { display: flex; }
-  .tx-table td.tx-payee .payee-line > .linklike { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tx-table td.tx-amt { grid-area: amt; font-size: 16px; font-weight: 600; white-space: nowrap; }
-  .tx-table td.tx-date { grid-area: date; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
-  .tx-acct-sm { display: inline; }
-  .tx-table td.tx-cat { grid-area: cat; justify-self: end; max-width: 60cqw; }
-  .tx-table .cat-pill { position: relative; display: inline-flex; align-items: center; max-width: 100%; padding: 3px 26px 4px 11px; border: 1px solid var(--rule-strong); border-radius: 999px; background: var(--sheet); font-size: 13.5px; color: var(--ink); }
-  .tx-table .cat-pill::after { content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .6; }
-  .tx-table .cat-pill-text { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tx-table .cat-pill select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; padding: 0; border: 0; }
-  .tx-table .cat-pill:focus-within { outline: 2px solid var(--ink-accent); outline-offset: 1px; }
-  .tx-table tr.needs { box-shadow: inset 3px 0 0 var(--warn); padding-left: 10px; }
-  .tx-table tr.needs td:first-child { box-shadow: none; }
-  .tx-table tr.needs .cat-pill { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--sheet)); }
-  .tx-table .tx-meta { margin-top: 3px; font-weight: 400; }
-}
-@media print { .ci-say, .ci-hint, .ci-foot, .ci-add-row, .talk, .talk-btn { display: none !important; } }
 
-@media print {
-  body { background: #fff; color: #000; font-size: 11.5px; }
-  .side, .topbar, .tabbar, #toasts, .page-head .actions, .btn, .seg, .tabs, textarea:placeholder-shown { display: none !important; }
-  .app { display: block; }
-  .main { padding: 0; max-width: none; }
-  .app::before, .app::after, .main-wrap::before, .main-wrap::after { display: none; }
-  .page-head h1 { font-size: 28px; }
-  .panel, .kpi, .hero { border: 0; padding: 0; box-shadow: none; break-inside: avoid; background-image: none; }
-  .cols { grid-template-columns: 1fr 1fr; gap: 24px; }
-  a { color: inherit; }
-  body.privacy .num { filter: none; }
-}
 /* No column headings in the transactions list on the iPhone or a narrow page area (Talk open): sort from the menu instead */
-@media (max-width: 640px) { .filters .sort-field { display: flex; } }
 @container main (max-width: 700px) { .filters .sort-field { display: flex; } }
 /* A narrow list on a wider screen (Talk open on an iPad in landscape, a narrow Mac window) shows every filter already,
    so its row under the filters has only Select */

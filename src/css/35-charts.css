@@ -9,6 +9,7 @@
   .chart-host .line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
   .hero .chart-host .line { stroke-width: 3; }
   .hero .chart-host { --fill-top: .38; }
+  .hero .chart-host .tick { fill: #8FA79A; }
 }
 .chart-host .line.dash { stroke-dasharray: 5 5; stroke-width: 1.6; }
 @classic .chart-host .dot { stroke: var(--sheet); stroke-width: 1.2; }
@@ -60,7 +61,7 @@
 @classic .sk-value { font: 11.5px var(--sans); fill: var(--muted); }
 @oro .sk-value { font: 12.5px var(--sans); fill: var(--muted); }
 @classic .chart-tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--sheet); font-size: 12.5px; line-height: 1.45; padding: 8px 11px; border-radius: 10px; white-space: nowrap; z-index: 5; box-shadow: 0 10px 28px rgba(0, 0, 0, .22); }
-@oro .chart-tip { --tip-ink: #15211B; position: absolute; pointer-events: none; background: #FFFEFA; color: var(--tip-ink); font-size: 13px; line-height: 1.5; padding: 14px 14px 10px; border-radius: 10px; white-space: nowrap; z-index: 5; box-shadow: 0 14px 30px rgba(10, 30, 22, .26), 0 0 0 1px rgba(21, 33, 27, .07); overflow: hidden; }
+@oro .chart-tip { --tip-ink: #15211B; position: absolute; pointer-events: none; background: #FFFEFA; color: var(--tip-ink); font-size: var(--fs-small); line-height: 1.5; padding: 14px 14px 10px; border-radius: 10px; white-space: nowrap; z-index: 5; box-shadow: 0 14px 30px rgba(10, 30, 22, .26), 0 0 0 1px rgba(21, 33, 27, .07); overflow: hidden; }
 @classic .chart-tip .pos { color: color-mix(in srgb, var(--pos) 55%, var(--sheet)); }
 @oro .chart-tip .pos { color: #007A49; }
 @classic .chart-tip .neg { color: color-mix(in srgb, var(--neg) 45%, var(--sheet)); }
@@ -70,3 +71,44 @@
 .chart-empty { color: var(--muted); padding: 30px 0; text-align: center; }
 .hist-spark { margin-bottom: 10px; }
 @classic .halo, .end-label, .bar-cap { display: none; }
+
+/* ---------- charts that answer the hand: point at one, press and hold on a phone; anything with a number behind it opens ---------- */
+.chart-wrap { position: relative; min-width: 0; }
+.chart-ranges { display: flex; width: max-content; margin: -2px 0 6px auto; }
+.chart-host:focus-visible { outline: 2px solid var(--ink-accent); outline-offset: 4px; border-radius: 6px; }
+.chart-host.pickable svg, .chart-host .donut-seg, .heatmap .hm, .sankey .sk-band, .sankey .sk-node:not(.center) { cursor: pointer; }
+.chart-host .grid { stroke-dasharray: 1 5; stroke-linecap: round; stroke: var(--rule-strong); }
+.chart-host .hover-dot { fill: var(--sheet); stroke-width: 2.5; pointer-events: none; transition: opacity .12s; }
+.chart-host .guide-band { fill: var(--ink); fill-opacity: .055; }
+.chart-host .bar { transition: opacity .12s; }
+.chart-host .bar.dim { opacity: .4; }
+.chart-host.held .chart-tip { pointer-events: auto; }
+.chart-tip strong { font-weight: 600; }
+.chart-tip .num { text-align: left; }
+.tip-key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+.tip-go { display: block; width: 100%; margin-top: 7px; font: 600 12px var(--sans); color: #fff; background: #0B5D3B; border: 0; border-radius: 7px; padding: 7px 10px; cursor: pointer; }
+body.privacy .chart-tip { filter: blur(7px); }
+.picking .donut-seg:not(.on) { opacity: .32; }
+.donut-seg.on { transform: scale(1.045); }
+.legend-list li { border-radius: 8px; padding: 3px 8px; margin: 0 -8px; transition: background .12s; }
+.legend-list li.on, .legend-list li.pickable:hover { background: var(--accent-soft); }
+.legend-list li.pickable { cursor: pointer; }
+.heatmap .hm.on { stroke: var(--ink); stroke-width: 1.5; }
+.treemap .tm-tile.on { opacity: 1; stroke: var(--ink); stroke-width: 1.5; }
+.sankey.picking .sk-band:not(.on) { opacity: .1; }
+.sankey .sk-band.on { opacity: .62; }
+@media (prefers-reduced-motion: no-preference) {
+  .chart-host.anim .line.draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ch-draw 1.3s cubic-bezier(.4, .1, .2, 1) forwards; }
+  .chart-host.anim .area, .chart-host.anim .band, .chart-host.anim .dot, .chart-host.anim .stack-area, .chart-host.anim .hm { animation: ch-fade .6s .9s both; }
+  .chart-host.anim .bar { transform-box: fill-box; transform-origin: 50% 100%; animation: ch-grow .8s var(--ease) both; animation-delay: calc(var(--i) * 28ms); }
+  .chart-host.anim .bar.down { transform-origin: 50% 0; }
+  .chart-host.anim .donut-ring { mask: var(--sweep); }
+  .chart-host.anim .donut-sweep { stroke-dashoffset: 1; animation: ch-draw 1.1s cubic-bezier(.4, .1, .2, 1) forwards; }
+  .chart-host.anim .bar-cap, .chart-host.anim .end-label { animation: ch-fade .5s 1.1s both; }
+  .chart-host .halo { animation: ch-halo 1.6s 1.3s var(--ease) 3 both; }
+}
+@keyframes ch-draw { to { stroke-dashoffset: 0; } }
+@keyframes ch-fade { from { opacity: 0; } }
+@keyframes ch-halo { from { transform: scale(1); opacity: .9; } to { transform: scale(3.2); opacity: 0; } }
+@keyframes ch-grow { from { transform: scaleY(0); } }
+@oro .hero .hover-dot { fill: var(--hero-bg); }

@@ -155,7 +155,7 @@ function svgBars(spec, W) {
     if (i === spec.best && !j && v > 0 && h > 8) g += `<rect class="bar-cap" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="3" rx="1.5"/>`;
   }));
   g += `<line class="zero${spec.base ? ' base-gold' : ''}" x1="${P.l}" x2="${P.l + iw}" y1="${Y(0)}" y2="${Y(0)}"/>`;
-  for (const i of band >= 44 ? spec.name || [] : (spec.name || []).slice(0, 1)) { const v = spec.series[0].values[i]; if (v != null) g += `<text class="tick bar-name" x="${X(i)}" y="${v < 0 ? Y(v) + 16 : Y(v) - 7}" text-anchor="middle">${esc(money(v, { cents: false }))}</text>`; }   // spec.name: the bars that say their figure
+  for (const i of band >= 44 ? spec.name || [] : (spec.name || []).slice(0, 1)) { const v = spec.series[0].values[i]; if (v != null) g += `<text class="tick bar-name" x="${X(i)}" y="${v < 0 ? Y(v) + 16 : Y(v) - 7}" text-anchor="middle">${esc(money0(v))}</text>`; }   // spec.name: the bars that say their figure
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="chart-tip" hidden></div>`;
 }
 /* Words on a chart colour: white on the deep ones, dark on the pale ones (from --c3 on). */
@@ -163,11 +163,14 @@ const onPale = color => (/--c[1-2]\)/.test(color) ? '' : ' pale');
 /* A flat strip of parts, each with its share written in it where there's room. segs: { share: 0 to 1, color, title } */
 const shareStrip = segs => segs.filter(s => s.share > 0).map(s => `<span class="in${onPale(s.color)}" style="width:${s.share * 100}%;background:${s.color}"${s.title ? ` title="${esc(s.title)}"` : ''}>${s.share >= 0.1 ? pct(s.share, 0) : ''}</span>`).join('');
 /* A chart key's swatch: solid, or striped and outlined like a soft (hoped-for) bar. */
+/* The key under a chart: [color, words] for each */
+const legend = items => `<p class="legend">${items.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</p>`;
+const seriesLegend = series => `<p class="legend">${series.map(s => `<span>${legendKey(s)}${esc(s.name)}</span>`).join('')}</p>`;
 function legendKey(s) { return s.soft ? `<i class="soft" style="--k:${s.color}"></i>` : `<i style="background:${s.color}"></i>`; }
 /* What a chart says about one point when the page didn't write its own words. */
 function defaultTip(spec, i) {
   const label = spec.labels ? spec.labels[i] : (spec.xFmt || (x => x))(spec.series[0].points[i]?.x);
-  return `<strong>${esc(label ?? '')}</strong>` + spec.series.map(s => { const v = s.values ? s.values[i] : s.points[i]?.y; return v == null ? '' : `<br>${s.name ? `<i class="tip-key" style="background:${s.color}"></i>${esc(s.name)} ` : ''}${money(v, { cents: false })}`; }).join('');
+  return `<strong>${esc(label ?? '')}</strong>` + spec.series.map(s => { const v = s.values ? s.values[i] : s.points[i]?.y; return v == null ? '' : `<br>${s.name ? `<i class="tip-key" style="background:${s.color}"></i>${esc(s.name)} ` : ''}${money0(v)}`; }).join('');
 }
 /* Lines, bars and stacked areas: a guide follows the pointer or finger and the nearest point speaks; a tap holds it; a
    click (or the button on a held point) opens what's behind it; the arrow keys walk the points. */
@@ -258,7 +261,7 @@ function svgSankey(spec, W) {
   const merge = list => {
     const big = list.filter(n => n.saved || n.drawn || n.value / total >= 0.025), small = list.filter(n => !(n.saved || n.drawn || n.value / total >= 0.025));
     const at = big.findIndex(n => n.saved || n.drawn) >= 0 ? big.findIndex(n => n.saved || n.drawn) : big.length;
-    if (small.length > 1) big.splice(at, 0, { name: `${small.length} smaller`, value: sum(small.map(n => n.value)), title: small.map(n => `${n.name} ${money(n.value, { cents: false })}`).join(', ') });
+    if (small.length > 1) big.splice(at, 0, { name: `${small.length} smaller`, value: sum(small.map(n => n.value)), title: small.map(n => `${n.name} ${money0(n.value)}`).join(', ') });
     else big.splice(at, 0, ...small);
     return big;
   };
@@ -274,10 +277,10 @@ function svgSankey(spec, W) {
   const off = (h) => top + (inner - h) / 2;
   const lo = off(colH(L)), ro = off(colH(R)), cY = off(centerH);
   const xL = labelW, xC = W / 2 - nodeW / 2, xR = W - labelW - nodeW;
-  const fmt = v => (narrow ? moneyCompact(v) : money(v, { cents: false }));
+  const fmt = v => (narrow ? moneyCompact(v) : money0(v));
   const trunc = n => n.length > (narrow ? 13 : 26) ? n.slice(0, narrow ? 12 : 25) + '…' : n;
   const marks = spec._marks = [];
-  const mark = (n, side) => marks.push({ tip: n.title ? `<strong>${esc(n.name)}</strong><br>${esc(n.title)}` : `<strong>${esc(n.name)}</strong><br>${money(n.value, { cents: false })}, ${pct(n.value / total, 0)} of ${side === 'l' ? 'what came in' : 'the total'}`, pick: spec.pick && !n.title ? () => spec.pick(n, side) : null }) - 1;
+  const mark = (n, side) => marks.push({ tip: n.title ? `<strong>${esc(n.name)}</strong><br>${esc(n.title)}` : `<strong>${esc(n.name)}</strong><br>${money0(n.value)}, ${pct(n.value / total, 0)} of ${side === 'l' ? 'what came in' : 'the total'}`, pick: spec.pick && !n.title ? () => spec.pick(n, side) : null }) - 1;
   const band = (x1, y1, x2, y2, h1, h2, color, i) => {
     const mx = (x1 + x2) / 2;
     return `<path class="sk-band" data-i="${i}" style="fill:${color}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2} L${x2},${y2 + h2} C${mx},${y2 + h2} ${mx},${y1 + h1} ${x1},${y1 + h1} Z"/>`;
@@ -291,7 +294,7 @@ function svgSankey(spec, W) {
     cy += n.h;
   });
   g += `<rect class="sk-node center" x="${xC}" y="${cY}" width="${nodeW}" height="${centerH}" rx="2"/>`;
-  if (!narrow) g += `<text class="sk-value" x="${xC + nodeW / 2}" y="${cY - 6}" text-anchor="middle">${money(total, { cents: false })}</text>`;
+  if (!narrow) g += `<text class="sk-value" x="${xC + nodeW / 2}" y="${cY - 6}" text-anchor="middle">${money0(total)}</text>`;
   cy = cY;
   R.forEach((n, i) => {
     const y = ro + n.y, color = n.saved ? 'var(--pos)' : `var(--c${((i + 3) % 8) + 1})`, m = mark(n, 'r');
@@ -319,7 +322,7 @@ function svgDonut(spec, W) {
     const path = items.length === 1
       ? `M${pt(r, -Math.PI / 2)} A${r},${r} 0 1 1 ${pt(r, Math.PI * 1.5 - 0.0001)} L${pt(inner, Math.PI * 1.5 - 0.0001)} A${inner},${inner} 0 1 0 ${pt(inner, -Math.PI / 2)} Z`
       : `M${pt(r, s0)} A${r},${r} 0 ${large} 1 ${pt(r, s1)} L${pt(inner, s1)} A${inner},${inner} 0 ${large} 0 ${pt(inner, s0)} Z`;
-    g += `<path class="donut-seg" data-i="${k}" d="${path}" style="fill:${it.color};transform-origin:${cx}px ${cy}px;--i:${k}"><title>${esc(it.label)}: ${money(it.value, { cents: false })} (${pct(it.value / total, 0)})</title></path>`;
+    g += `<path class="donut-seg" data-i="${k}" d="${path}" style="fill:${it.color};transform-origin:${cx}px ${cy}px;--i:${k}"><title>${esc(it.label)}: ${money0(it.value)} (${pct(it.value / total, 0)})</title></path>`;
     a0 = a1;
   });
   g += '</g>';
@@ -338,7 +341,7 @@ function wireDonut(host, spec) {
     cur = i;
     segs.forEach((s, k) => s.classList.toggle('on', k === i)); svg.classList.toggle('picking', i >= 0);
     rows.forEach((r, k) => r.classList.toggle('on', k === i));
-    if (cv && cl && spec.center) { cv.textContent = i >= 0 ? money(items[i].value, { cents: false }) : spec.center.value; cl.textContent = i >= 0 ? `${short(items[i].label)}, ${pct(items[i].value / total, 0)}` : spec.center.label; }
+    if (cv && cl && spec.center) { cv.textContent = i >= 0 ? money0(items[i].value) : spec.center.value; cl.textContent = i >= 0 ? `${short(items[i].label)}, ${pct(items[i].value / total, 0)}` : spec.center.label; }
   };
   const open = i => { if (spec.pick) spec.pick(items[i], i); };
   segs.forEach((s, i) => {
@@ -383,11 +386,11 @@ function svgTreemap(spec, W) {
   const marks = spec._marks = [];
   for (const r of rects) {
     const big = r.w > 78 && r.h > 40, mid = r.w > 54 && r.h > 22;
-    const m = marks.push({ tip: `<strong>${esc(r.label)}</strong><br>${money(r.value, { cents: false })}, ${pct(r.value / total, 0)} of the total`, pick: r.href ? () => go(r.href) : null }) - 1;
+    const m = marks.push({ tip: `<strong>${esc(r.label)}</strong><br>${money0(r.value)}, ${pct(r.value / total, 0)} of the total`, pick: r.href ? () => go(r.href) : null }) - 1;
     const inner = `<rect class="tm-tile" data-i="${m}" x="${r.x + 1}" y="${r.y + 1}" width="${Math.max(0, r.w - 2)}" height="${Math.max(0, r.h - 2)}" rx="5" style="fill:${r.color}"/>` +
       (mid ? `<text class="tm-label${onPale(r.color)}" x="${r.x + 9}" y="${r.y + 18}">${esc(r.label.length * 7 > r.w - 14 ? r.label.slice(0, Math.max(3, Math.floor((r.w - 14) / 7) - 1)) + '…' : r.label)}</text>` : '') +
-      (big ? `<text class="tm-value${onPale(r.color)}" x="${r.x + 9}" y="${r.y + 35}">${money(r.value, { cents: false })}</text>` : '');
-    g += r.href ? `<a href="${r.href}" aria-label="${esc(r.label)}: ${money(r.value, { cents: false })}">${inner}</a>` : inner;
+      (big ? `<text class="tm-value${onPale(r.color)}" x="${r.x + 9}" y="${r.y + 35}">${money0(r.value)}</text>` : '');
+    g += r.href ? `<a href="${r.href}" aria-label="${esc(r.label)}: ${money0(r.value)}">${inner}</a>` : inner;
   }
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="treemap">${g}</svg><div class="chart-tip" hidden></div>`;
 }
@@ -412,7 +415,7 @@ function svgHeatmap(spec, W) {
       if (d > end) break;
       const iso = toISO(d), v = spec.days[iso] || 0, x = left + w * (cell + gap), y = top + day * (cell + gap);
       if (day === 0 && d.getMonth() !== lastMonth && d.getDate() <= 7) { g += `<text class="tick" x="${x}" y="11">${MON[d.getMonth()]}</text>`; lastMonth = d.getMonth(); }
-      const m = marks.push({ tip: `<strong>${DOW[d.getDay()]}, ${dateLabel(iso, true)}</strong><br>${v ? money(v, { cents: false }) + ' spent' : 'Nothing spent'}`, pick: v && spec.pick ? () => spec.pick(iso) : null }) - 1;
+      const m = marks.push({ tip: `<strong>${DOW[d.getDay()]}, ${dateLabel(iso, true)}</strong><br>${v ? money0(v) + ' spent' : 'Nothing spent'}`, pick: v && spec.pick ? () => spec.pick(iso) : null }) - 1;
       g += `<rect class="hm l${level(v)}" data-i="${m}" x="${x}" y="${y}" width="${cell}" height="${cell}" rx="${Math.min(4, cell / 4)}"/>`;
       d.setDate(d.getDate() + 1);
     }

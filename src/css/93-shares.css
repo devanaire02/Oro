@@ -4,11 +4,11 @@
 .kpi.share-year { display: flex; flex-direction: column; gap: 2px; }
 .share-year .kpi-value { overflow-wrap: anywhere; }
 .share-sub { font-size: 12.5px; }
-.share-split { margin: 8px 0 2px; display: grid; gap: 2px; font-size: 13px; }
+.share-split { margin: 8px 0 2px; display: grid; gap: 2px; font-size: var(--fs-small); }
 .share-split div { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
 .share-split dt { color: var(--muted); }
 .share-split dd { margin: 0; }
-.share-change, .share-gap { margin: 6px 0 0; font-size: 13px; }
+.share-change, .share-gap { margin: 6px 0 0; font-size: var(--fs-small); }
 .share-gap { margin-top: 2px; }
 .share-year.dip { border-left: 3px solid var(--warn); }
 .share-year.dip .share-change { font-weight: 600; }
@@ -24,7 +24,7 @@
 .share-how summary { cursor: pointer; }
 .share-how summary h2 { display: inline; font-size: inherit; }
 .share-thirds { border: 0; padding: 0; margin: 0; min-width: 0; }
-.share-thirds legend { font-size: 13px; color: var(--muted); margin-bottom: 4px; padding: 0; }
+.share-thirds legend { font-size: var(--fs-small); color: var(--muted); margin-bottom: 4px; padding: 0; }
 .share-thirds-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .share-thirds-row input { width: 100%; }
 .share-missing { display: block; margin-top: 2px; text-align: left; color: var(--warn); }

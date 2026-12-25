@@ -6,12 +6,11 @@
 .jump button:hover { background: var(--accent-soft); border-color: var(--ink-accent); }
 #main [id] { scroll-margin-top: 84px; }
 @media (pointer: coarse) { .jump button { min-height: 40px; } }
-@media print { .jump { display: none; } }
 
 /* ---------- Transactions ---------- */
 .tx-totals { container-type: inline-size; margin: 0 0 14px; padding: 12px 20px; background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius); display: flex; flex-wrap: wrap; gap: 10px 44px; }
 .tx-totals div { min-width: 0; }
-.tx-totals dt { font-size: 13px; color: var(--muted); }
+.tx-totals dt { font-size: var(--fs-small); color: var(--muted); }
 .tx-totals dd { margin: 0; text-align: left; font: 600 21px/1.25 var(--serif); font-variant-numeric: proportional-nums; }
 .tx-totals .moved { margin-left: auto; }
 .tx-totals .moved dt, .tx-totals .moved dd { text-align: right; } .tx-totals .moved dd { font: 500 15px/1.7 var(--sans); color: var(--muted); }
@@ -19,7 +18,7 @@
   .filters:has(+ .tx-totals) { margin-bottom: 10px; }
   .tx-totals { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 4px 10px; margin-bottom: 10px; padding: 8px 14px; }   /* close together, so the first payment shows before you scroll */
   .tx-totals dd { font-size: clamp(12.5px, calc((100cqi - 20px) / 3 / var(--n) * 1.72), 21px); }
-  .tx-totals .moved { grid-column: 1 / -1; margin: 0; display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--rule); padding-top: 3px; } .tx-totals .moved dd { font-size: 13px; }
+  .tx-totals .moved { grid-column: 1 / -1; margin: 0; display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--rule); padding-top: 3px; } .tx-totals .moved dd { font-size: var(--fs-small); }
 }
 @media (max-width: 640px) { .filters .field.inline { min-width: 0; } #main .filters .field.inline select { width: 100%; min-width: 0; padding-inline: 10px 4px; } }
 @media (max-width: 360px) { .filters .field.inline { flex-basis: 100%; } }   /* the smallest iPhone: one to a row, or “September 2026” is cut short */
@@ -51,12 +50,12 @@
   .bulk > [data-act="bulk-cat"], .bulk > [data-act="bulk-who"], .bulk > [data-act="bulk-tag"] { flex: 0 0 116px; padding-inline: 6px; }
   .bulk::after { content: ""; order: 1; flex: 0 0 100%; margin-top: -6px; }   /* the category always starts a new line */
 }
-@media (max-width: 360px) { .bulk { column-gap: 4px; } .bulk #bulk-count { font-size: 14px; } .bulk > .btn { font-size: 13px; } .bulk > [data-act="bulk-flag"], .bulk > [data-act="bulk-unflag"], .bulk > [data-act="bulk-del"] { padding-inline: 4px; } }
+@media (max-width: 360px) { .bulk { column-gap: 4px; } .bulk #bulk-count { font-size: var(--fs-note); } .bulk > .btn { font-size: var(--fs-small); } .bulk > [data-act="bulk-flag"], .bulk > [data-act="bulk-unflag"], .bulk > [data-act="bulk-del"] { padding-inline: 4px; } }
 @media (max-width: 360px) {   /* a small iPhone: tighter, so the last column stays in the card */
   #main .flows { padding-inline: 7px; }
   #main .flows-table th, #main .flows-table td { padding-inline: 2px; }
   #main .flows-table tbody th { font-size: 12.5px; letter-spacing: -.02em; }
-  #main .flows-table:has(tbody tr + tr) tbody td { font-size: 13px; letter-spacing: -.02em; }
+  #main .flows-table:has(tbody tr + tr) tbody td { font-size: var(--fs-small); letter-spacing: -.02em; }
 }
 
 /* ---------- Simple overview ---------- */
@@ -69,7 +68,4 @@
   .simple-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .simple-cards .s-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; padding-block: 12px; }
   .simple-cards .s-value { grid-column: 2; grid-row: 1 / 3; }
-}
-@oro {
-  @container main (max-width: 700px) { .scroll-table:has(> .tx-table) { padding-top: 2px; } }
 }

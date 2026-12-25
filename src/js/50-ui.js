@@ -1,18 +1,36 @@
 /* ================= shared UI: router, shell, modal, toast, visual helpers ================= */
 const UI = { nwRange: '12', lens: '', mode: 'detailed' };
 try { UI.mode = localStorage.getItem('keel.mode') || 'detailed'; UI.lens = sessionStorage.getItem('keel.lens') || ''; } catch (e) { /* storage blocked */ }
+const WAIT_DOTS = '<span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+function setLens(v) { UI.lens = v; try { sessionStorage.setItem('keel.lens', v); } catch (e) { /* storage blocked */ } }   // whose money, for this visit
 
+function setMode(m) { UI.mode = m; try { localStorage.setItem('keel.mode', m); } catch (e) { /* ignore */ } render(); }
+const modeButtons = () => `<div class="seg mode" role="group" aria-label="Detail level"><button class="${UI.mode === 'simple' ? 'on' : ''}" data-mode="simple">Simple</button><button class="${UI.mode === 'detailed' ? 'on' : ''}" data-mode="detailed">Detailed</button></div>`;
+
+/* Every page, in menu order: id, name, the menu group it sits under, and what it does:
+     lens    the whose-money menu filters it          mode    it has Simple and Detailed
+     keep    its filters stay as you left them while you move around the app (they reset when the app restarts or locks)
+     tab     it's in the bar at the bottom on iPhone and an upright iPad; the rest sit under More, where `more` says what they are */
 const PAGES = [
-  ['overview', 'Overview', ''], ['checkin', 'Check-in', ''], ['transactions', 'Transactions', ''], ['budget', 'Budget', ''], ['cashflow', 'Cash flow', ''], ['reports', 'Reports', ''], ['review', 'Monthly review', ''],
-  ['accounts', 'Accounts', 'Wealth'], ['balance', 'Balance sheet', 'Wealth'], ['investments', 'Investments', 'Wealth'], ['property', 'Property', 'Wealth'],
-  ['planning', 'Planning', 'Plan'], ['taxes', 'Taxes', 'Plan'], ['shares', 'Shares', 'Plan'], ['insurance', 'Insurance', 'Plan'],
-  ['data', 'Settings', 'end'],
+  ['overview', 'Overview', '', { lens: true, mode: true, tab: true }],
+  ['checkin', 'Check-in', '', { more: 'What needs you today, this week or this month' }],
+  ['transactions', 'Transactions', '', { lens: true, mode: true, keep: true, tab: true }],
+  ['budget', 'Budget', '', { mode: true, keep: true, tab: true }],
+  ['cashflow', 'Cash flow', '', { lens: true, more: 'Bills, paychecks and the next 90 days' }],
+  ['reports', 'Reports', '', { lens: true, mode: true, keep: true, more: 'Money in and out, spending, income statement' }],
+  ['review', 'Monthly review', '', { more: 'Close out the month together' }],
+  ['accounts', 'Accounts', 'Wealth', { lens: true, mode: true, tab: true }],
+  ['balance', 'Balance sheet', 'Wealth', { mode: true, more: 'Who owns what, and what’s out of your estate' }],
+  ['investments', 'Investments', 'Wealth', { lens: true, more: 'Holdings, allocation and fees' }],
+  ['property', 'Property', 'Wealth', { more: 'Home, rental and other assets' }],
+  ['planning', 'Planning', 'Plan', { keep: true, more: 'Retirement, goals, debt payoff' }],
+  ['taxes', 'Taxes', 'Plan', { keep: true, more: 'Schedule E and deductions for your CPA' }],
+  ['shares', 'Shares', 'Plan', { more: 'Work share awards and what they could pay' }],
+  ['insurance', 'Insurance', 'Plan', { more: 'Life, disability and long-term care' }],
+  ['data', 'Settings', 'end', { more: 'Sync, security, household, rules' }],
 ];
-/* The whose-money menu filters these pages; Simple/Detailed changes these. Each shows only where it does something. */
-const LENS_PAGES = new Set(['overview', 'transactions', 'reports', 'accounts', 'investments', 'cashflow']);
-const MODE_PAGES = new Set(['overview', 'budget', 'transactions', 'accounts', 'reports', 'balance']);
-/* iPhone and iPad portrait: four main sections in a tab bar at the bottom, everything else under More */
-const TAB_PAGES = ['overview', 'transactions', 'budget', 'accounts'];
+const pageHas = (id, what) => !!PAGES.find(p => p[0] === id)?.[3][what];
+const pageName = id => PAGES.find(p => p[0] === id)?.[1] || '';
 /* The tab bar's signs come from the àdìrẹ cloth: rings, a cowrie (once money itself), a comb, diamonds. Classic has its own. */
 const TAB_ICONS = {
   overview: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
@@ -45,53 +63,19 @@ function setParam(k, v) {
   render();
 }
 
-/* ---------- household members ---------- */
-const members = () => state.settings.members || [{ id: 'joint', name: 'Joint' }];
-const memberName = id => members().find(m => m.id === id)?.name || 'Joint';
-const memberColor = id => { const i = members().findIndex(m => m.id === id); return `var(--c${((i < 0 ? 0 : i) % 8) + 1})`; };
-function personOf(t) { return t.person || acctById(t.accountId)?.owner || 'joint'; }
-
-/* Owners: people (adults and children) and others (trusts, charities, someone else). Children's accounts, irrevocable
-   trusts, charities and others are outside your estate: listed on Balance sheet › Out of estate, left out of net worth. */
-const OWNER_ROLES = { adult: 'Adult', kid: 'Child', revocable: 'Revocable trust', irrevocable: 'Irrevocable trust', charity: 'Charity or DAF', other: 'Someone else' };
-const OUT_OF_ESTATE = new Set(['kid', 'irrevocable', 'charity', 'other']);
-const roleOf = id => (id || 'joint') === 'joint' ? 'joint' : (members().find(m => m.id === id)?.role || 'adult');
-const isPerson = id => ['joint', 'adult', 'kid'].includes(roleOf(id));
-const people = () => members().filter(m => isPerson(m.id));
-const inEstate = id => !OUT_OF_ESTATE.has(roleOf(id));
-const acctInEstate = a => inEstate(a.owner || 'joint');
-const hasKids = () => members().some(m => roleOf(m.id) === 'kid');
-
-/* The whose-money menu: '' everyone, 'nokids' everyone but the children, or one person */
-function lensOwners() {
-  if (!UI.lens) return null;
-  if (UI.lens === 'nokids') return hasKids() ? new Set(members().filter(m => roleOf(m.id) !== 'kid').map(m => m.id)) : null;
-  return members().some(m => m.id === UI.lens) ? new Set([UI.lens]) : null;
-}
-const lensActive = () => !!lensOwners();
-const inLens = id => { const s = lensOwners(); return !s || s.has(id || 'joint'); };
-function lensAccounts(list = activeAccounts()) { const s = lensOwners(); return s ? list.filter(a => s.has(a.owner || 'joint')) : list; }
-function lensLabel() { return !lensActive() ? 'Everyone' : UI.lens === 'nokids' ? 'Without the kids' : memberName(UI.lens); }
-/* When the menu shows one child (or a trust), their own accounts are what "net worth" means on screen */
-const lensSingleOut = () => lensActive() && UI.lens !== 'nokids' && !inEstate(UI.lens);
-/* A new account's owner: the person the menu is showing, otherwise joint */
-function defaultOwner() { return UI.lens && members().some(m => m.id === UI.lens) ? UI.lens : 'joint'; }
-function lensed(txs) { const s = lensOwners(); return s ? txs.filter(t => s.has(personOf(t))) : txs; }
+/* ---------- choosing a person ---------- */
 function memberOptions(sel, inherit, peopleOnly = false) {   // owners include trusts and charities; who spent something is a person
   return (inherit ? `<option value="">${esc(inherit)}</option>` : '') + (peopleOnly ? people() : members()).map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
 }
 
-/* Filters on these pages (month, account, category, report period, tax year…) stay as you left them while you move
-   around the app. They reset when the app restarts or locks. */
-const STICKY_PAGES = new Set(['transactions', 'budget', 'reports', 'planning', 'taxes']);
 function render() {
   if (!$('#main')) return;
   {
     const page = route().page, qs = location.hash.split('?')[1] || '';
-    const back = STICKY_PAGES.has(page) && page !== UI.lastPage && !qs && UI.sticky?.[page];
+    const back = pageHas(page, 'keep') && page !== UI.lastPage && !qs && UI.sticky?.[page];
     UI.lastPage = page;
     if (back) { location.replace(`#/${page}?${UI.sticky[page]}`); return; }   // coming back from another section: pick up where you were
-    if (STICKY_PAGES.has(page)) (UI.sticky ||= {})[page] = qs;
+    if (pageHas(page, 'keep')) (UI.sticky ||= {})[page] = qs;
   }
   invalidate();
   const ae = document.activeElement;
@@ -127,8 +111,8 @@ function render() {
   decorateSortable($('#main'));   // headings you can click to sort (51-sort.js)
   if (UI.navCheckin !== (state.settings.checkin !== false) || UI.navLook !== state.settings.look) buildShell();   // Check-in was turned on or off, or the look changed
   $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
-  $$('#tabbar [data-tab-page]').forEach(a => { const on = a.dataset.tabPage === page || (a.dataset.tabPage === 'more' && !TAB_PAGES.includes(page)); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.title = `${PAGES.find(p => p[0] === page)[1]} · Ọrọ̀`;
+  $$('#tabbar [data-tab-page]').forEach(a => { const on = a.dataset.tabPage === page || (a.dataset.tabPage === 'more' && !pageHas(page, 'tab')); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.title = `${pageName(page)} · Ọrọ̀`;
   paintTopbar(page);
   drawCharts($('#main'));
   if (focusSel) {
@@ -231,17 +215,16 @@ function buildShell() {
   }
   $('#nav').innerHTML = html;
   const tb = $('#tabbar');
-  if (tb) tb.innerHTML = TAB_PAGES.map(id => `<a href="#/${id}" data-tab-page="${id}">${tabIcon(id)}<span>${PAGES.find(p => p[0] === id)[1]}</span></a>`).join('')
+  if (tb) tb.innerHTML = PAGES.filter(p => p[3].tab).map(([id, label]) => `<a href="#/${id}" data-tab-page="${id}">${tabIcon(id)}<span>${label}</span></a>`).join('')
     + `<button type="button" data-act="more-pages" data-tab-page="more">${tabIcon('more')}<span>More</span></button>`;
 }
 /* The More sheet on iPhone: the pages that aren't in the tab bar, plus Money date */
 function morePagesSheet() {
   const { page } = route();
-  const desc = { balance: 'Who owns what, and what’s out of your estate', checkin: 'What needs you today, this week or this month', cashflow: 'Bills, paychecks and the next 90 days', investments: 'Holdings, allocation and fees', property: 'Home, rental and other assets', reports: 'Money in and out, spending, income statement', planning: 'Retirement, goals, debt payoff', shares: 'Work share awards and what they could pay', insurance: 'Life, disability and long-term care', taxes: 'Schedule E and deductions for your CPA', review: 'Close out the month together', data: 'Sync, security, household, rules' };
-  const links = shownPages().filter(([id]) => !TAB_PAGES.includes(id)).map(([id, label]) => `<a class="more-link ${id === page ? 'on' : ''}" href="#/${id}" data-close><strong>${label}</strong><span>${desc[id] || ''}</span></a>`).join('');
+  const links = shownPages().filter(p => !p[3].tab).map(([id, label, , is]) => `<a class="more-link ${id === page ? 'on' : ''}" href="#/${id}" data-close><strong>${label}</strong><span>${is.more || ''}</span></a>`).join('');
   openModal({ title: 'More', body: `<div class="more-list">${links}</div>
     <div class="more-row"><button class="btn money-date-btn" data-act="more-money-date">Money date</button>
-    ${MODE_PAGES.has(page) ? `<div class="seg mode" role="group" aria-label="Detail level"><button class="${UI.mode === 'simple' ? 'on' : ''}" data-mode="simple">Simple</button><button class="${UI.mode === 'detailed' ? 'on' : ''}" data-mode="detailed">Detailed</button></div>` : ''}</div>` });
+    ${pageHas(page, 'mode') ? modeButtons() : ''}</div>` });
   $('#modal')?.classList.add('sheet');
 }
 function lensOptions() {
@@ -251,16 +234,14 @@ function lensOptions() {
 }
 function paintTopbar(page) {
   const tb = $('#topbar'); if (!tb) return;
-  const lensOn = LENS_PAGES.has(page), modeOn = MODE_PAGES.has(page);
+  const lensOn = pageHas(page, 'lens'), modeOn = pageHas(page, 'mode');
   tb.innerHTML = `
     <button class="search-btn" data-act="palette" aria-label="Search or jump to (Command K)"><span>Search or jump to…</span><kbd>⌘K</kbd></button>
     <div class="tb-right">
       ${people().length > 1 && lensOn ? `<label class="lens ${lensActive() ? 'on' : ''}" title="Whose money to show on this page">
         <span class="sr">Whose money</span>
         <select id="lens-select" aria-label="Whose money">${lensOptions()}</select></label>` : ''}
-      ${modeOn ? `<div class="seg mode" role="group" aria-label="Detail level">
-        <button class="${UI.mode === 'simple' ? 'on' : ''}" data-mode="simple">Simple</button><button class="${UI.mode === 'detailed' ? 'on' : ''}" data-mode="detailed">Detailed</button>
-      </div>` : ''}
+      ${modeOn ? modeButtons() : ''}
       ${talkOn() ? `<button class="btn small talk-btn ${TALK.open ? 'on' : ''}" data-talk-open="" title="Talk to Ọrọ̀: change transactions or accounts by saying it (T)">${MIC_ICON} Talk</button>` : ''}
       <button class="btn small money-date-btn" data-act="money-date" title="Walk through a month together, one screen at a time">Money date</button>
       <button class="icon-btn eye" data-act="privacy" aria-pressed="${state.settings.privacy ? 'true' : 'false'}" title="${state.settings.privacy ? 'Show amounts' : 'Hide amounts'} (⇧P)">${state.settings.privacy ? EYE_OFF : EYE}</button>
@@ -375,7 +356,6 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const amt = (n, opts) => `<span class="num ${signClass(n)}">${money(n, opts)}</span>`;
 const ORO_BUILD = '__BUILD__';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
@@ -387,11 +367,9 @@ const jumpBar = items => `<nav class="jump" aria-label="On this page">${items.ma
 function pageHead(title, sub, actions = '') {
   return `<header class="page-head"><div><h1>${esc(title).replace(/Ọrọ̀/g, '<span class="wordmark">Ọrọ̀</span>')}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div><div class="actions">${actions}</div></header>`;
 }
-/* "Net worth", "Net worth · Without the kids", or "Amara’s accounts" when the menu shows one child or trust */
-function nwLabel() { return !lensActive() ? 'Net worth' : lensSingleOut() ? `${memberName(UI.lens)}’s accounts` : UI.lens === 'nokids' ? 'Net worth' : `Net worth · ${memberName(UI.lens)}`; }
 function outEstateLine(t) {
   if (!t.outAccounts || lensSingleOut()) return '';
-  return `<p class="out-estate-line"><a href="#/balance?t=out">Out of estate</a> <span class="num">${money(t.outEstate, { cents: false })}</span> <span class="muted">not counted: children’s accounts, trusts and others</span></p>`;
+  return `<p class="out-estate-line"><a href="#/balance?t=out">Out of estate</a> <span class="num">${money0(t.outEstate)}</span> <span class="muted">not counted: children’s accounts, trusts and others</span></p>`;
 }
 function lensNote() { return lensActive() ? `<p class="lens-note">${UI.lens === 'nokids' ? 'Showing everyone except the children.' : `Showing ${esc(memberName(UI.lens))}’s money only.`} <button class="linklike" data-lens="">Show everyone</button></p>` : ''; }
 function monthNav(mk, param = 'm') {
@@ -429,7 +407,7 @@ function deltaChip(now, then, opts = {}) {
   if (then == null || !isFinite(then)) return '';
   const d = now - then, good = opts.inverse ? d < 0 : d > 0;
   if (Math.abs(d) < 0.5) return '<span class="chip flat">no change</span>';
-  return `<span class="chip ${good ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${money(Math.abs(d), { cents: false })}${opts.pct && then ? ` · ${pct(Math.abs(d / then), 0)}` : ''}</span>`;
+  return `<span class="chip ${good ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${money0(Math.abs(d))}${opts.pct && then ? ` · ${pct(Math.abs(d / then), 0)}` : ''}</span>`;
 }
 function formData(root) {
   const o = {};
@@ -450,6 +428,8 @@ function fitModal() {
   w.style.top = `${vv.offsetTop}px`; w.style.height = `${vv.height}px`; w.style.bottom = 'auto';
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitModal); visualViewport.addEventListener('scroll', fitModal); }
+/* The buttons under a window that adds something or edits it: Delete only when it's already there */
+const saveRow = (old, add) => `${old ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${old ? 'Save' : add}</button>`;
 function emptyState(title, text, actions) {
   return `<div class="empty"><h2>${esc(title)}</h2><p>${text}</p><div class="actions">${actions || ''}</div></div>`;
 }

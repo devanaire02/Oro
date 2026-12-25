@@ -70,9 +70,9 @@ function paintTalk() {
   const el = talkEl(), ctx = talkCtx();
   const about = ctx.t ? `${esc(prettyPayee(ctx.t.payee) || ctx.t.payee)} · ${money(ctx.t.amount)} · ${dateLabel(ctx.t.date)}`
     : ctx.a ? esc(ctx.a.name) : ctx.sel.length ? `${ctx.sel.length} selected` : '';
-  const pageName = PAGES.find(p => p[0] === ctx.page)?.[1] || '';
+  const onPage = pageName(ctx.page);
   $('.talk-head', el).innerHTML = `<strong class="talk-title">${MIC_ICON} Talk</strong>
-    <span class="talk-ctx">${about ? `<span class="chip flat">About: ${about}</span>` : `<span class="muted small">On ${esc(pageName)}</span>`}</span>${ctx.t || ctx.a ? '<button class="icon-btn talk-clear" data-talk="clear-ctx" aria-label="Not about this" title="Not about this">×</button>' : ''}
+    <span class="talk-ctx">${about ? `<span class="chip flat">About: ${about}</span>` : `<span class="muted small">On ${esc(onPage)}</span>`}</span>${ctx.t || ctx.a ? '<button class="icon-btn talk-clear" data-talk="clear-ctx" aria-label="Not about this" title="Not about this">×</button>' : ''}
     ${canSpeak() ? `<button class="icon-btn" data-talk="speak" aria-pressed="${TALK.speak ? 'true' : 'false'}" title="${TALK.speak ? 'Reading replies aloud' : 'Read replies aloud'}">${SPEAKER_ICON}</button>` : ''}
     <button class="icon-btn" data-talk="close" aria-label="Close">×</button>`;
   const card = withTalk(() => CI.draft ? (CI.draft.step === 'tx' ? txCardHtml() : tellCardHtml()) : '') || aiTalkCardHtml();

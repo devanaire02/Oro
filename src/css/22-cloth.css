@@ -15,11 +15,13 @@
     .ci-card::before { --kh: 6px; }
     .empty:not(.cal-cell) { padding-top: 46px; }
     .empty::before, .lock-card::before, .welcome::after { --kh: 9px; }
+    .welcome::after { top: 120px; }   /* under the first page's cloth (60-welcome-import-sync.css) */
     .lock-card { padding-top: 38px; }
     .colophon::before { --kh: 10px; content: ""; display: block; width: 140px; height: 10px; margin: 0 auto 16px; border-radius: 2px; }
     @media (max-width: 640px) {
       .hero { --kh: 7px; padding-top: 28px; }
       .modal-head { border-radius: 16px 16px 0 0; }
+      .welcome::after { top: 60px; }
     }
   }
 }

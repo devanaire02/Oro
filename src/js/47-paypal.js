@@ -17,8 +17,7 @@ const APP = {
   venmo: { label: 'Venmo', bank: /\bVENMO\b/i, raw: 'VENMO' },
   cashapp: { label: 'Cash App', bank: /CASH ?APP|SQUARE CASH|\bSQC\b/i, raw: 'CASH APP' },
 };
-const andList = a => a.length <= 1 ? (a[0] || '') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
-const appLabels = srcs => andList((srcs.length ? srcs : ['paypal']).map(s => APP[s].label));
+const appLabels = srcs => listWords((srcs.length ? srcs : ['paypal']).map(s => APP[s].label));
 const PP_WHY = {
   card: 'Paid by card or bank. Import that statement, then this file again.',
   balance: 'Looks paid from your PayPal balance (or PayPal Credit), so no card or bank line shows it.',

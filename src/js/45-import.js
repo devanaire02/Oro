@@ -394,7 +394,7 @@ function renderPositionsStep(box) {
   const srcs = Object.keys(IMP.srcMap);
   const total = sum(P.filter(p => p.include).map(p => p.value));
   box.innerHTML = `
-    <p class="lede">${P.length} holding${P.length === 1 ? '' : 's'} worth ${money(total, { cents: false })} in ${srcs.length} account${srcs.length === 1 ? '' : 's'}. Choose where each account goes in Ọrọ̀.</p>
+    <p class="lede">${P.length} holding${P.length === 1 ? '' : 's'} worth ${money0(total)} in ${srcs.length} account${srcs.length === 1 ? '' : 's'}. Choose where each account goes in Ọrọ̀.</p>
     <div class="map-list">${srcs.map((src, k) => `
       <div class="map-row">
         <span class="map-src">${esc(src || IMP.fileName)}</span>

@@ -3,7 +3,7 @@
    Up to 640px (iPhone): tables that need it become stacked rows, filters fold away, dialogs open as sheets from the bottom. */
 .filters-sm, .tx-acct-sm, .cat-pill-text { display: none; }
 /* Select all, over the one-row list while selecting (the table's own heading box is hidden there) */
-.tx-selall { display: none; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 10px 6px; border-bottom: 1px solid var(--rule); font-size: 15px; font-weight: 500; cursor: pointer; }
+.tx-selall { display: none; grid-template-columns: 32px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 10px 6px; border-bottom: 1px solid var(--rule); font-size: var(--fs-body); font-weight: 500; cursor: pointer; }
 .tx-selall input { width: 22px; height: 22px; margin: 0; }
 body.page-held { position: fixed; left: 0; right: 0; width: 100%; overflow: hidden; }
 .cat-pill { display: contents; }
@@ -26,9 +26,9 @@ a, button, select, label, summary { touch-action: manipulation; }
   .ledger td.nowrap, .ledger .nowrap { white-space: nowrap; }
 }
 @media (max-width: 640px) {
-  body { font-size: 15px; }
+  body { font-size: var(--fs-body); }
   .ledger th, .ledger td { padding: 8px 5px; }
-  .ledger thead th:first-child { font-size: 15px; }
+  .ledger thead th:first-child { font-size: var(--fs-body); }
 
   /* dialogs slide up from the bottom */
   .modal-wrap { padding: 12px 0 0; align-items: flex-end; overscroll-behavior: contain; }
@@ -50,49 +50,23 @@ a, button, select, label, summary { touch-action: manipulation; }
   .filters.open .field.inline.more { display: flex; }
   .filters-sm { display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%; margin-top: -2px; }
   .filters .tx-clear-wide { display: none; }
-  .tx-table, .tx-table tbody { display: block; }
-  .tx-table thead { display: none; }
-  .tx-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "payee payee amt" "date cat cat"; column-gap: 10px; row-gap: 4px; align-items: center; padding: 11px 2px 10px; border-bottom: 1px solid var(--rule); }
-  .tx-table.selecting tbody tr { grid-template-columns: 32px minmax(0, 1fr) auto auto; grid-template-areas: "cb payee payee amt" "cb date cat cat"; }
-  .tx-table tbody td { display: block; padding: 0; border: 0; min-width: 0; }
-  .tx-table tbody td.hide-sm { display: none; }
-  .tx-table td.cb { display: none; grid-area: cb; width: auto; }
-  .tx-table.selecting td.cb { display: flex; align-items: center; }
-  .tx-table td.cb input { width: 22px; height: 22px; }
-  .tx-selall { display: grid; }
-  .tx-table td.tx-payee { grid-area: payee; font-weight: 500; font-size: 16px; }
-  .tx-table td.tx-payee .payee-line { display: flex; }
-  .tx-table td.tx-payee .payee-line > .linklike { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tx-table td.tx-amt { grid-area: amt; font-size: 16px; font-weight: 600; white-space: nowrap; }
-  .tx-table td.tx-date { grid-area: date; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
-  .tx-acct-sm { display: inline; }
-  .tx-table td.tx-cat { grid-area: cat; justify-self: end; max-width: 56vw; }
-  .tx-table .cat-pill { position: relative; display: inline-flex; align-items: center; max-width: 100%; padding: 3px 26px 4px 11px; border: 1px solid var(--rule-strong); border-radius: 999px; background: var(--sheet); font-size: 13.5px; color: var(--ink); }
-  .tx-table .cat-pill::after { content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .6; }
-  .tx-table .cat-pill-text { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tx-table .cat-pill select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; padding: 0; border: 0; }
-  .tx-table .cat-pill:focus-within { outline: 2px solid var(--ink-accent); outline-offset: 1px; }
-  .tx-table tr.needs { box-shadow: inset 3px 0 0 var(--warn); padding-left: 10px; }
-  .tx-table tr.needs td:first-child { box-shadow: none; }
-  .tx-table tr.needs .cat-pill { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--sheet)); }
-  .tx-table .tx-meta { margin-top: 3px; font-weight: 400; }
   .bulk { top: 58px; }
 
   /* Accounts: name and value, then the date and links */
-  .acct-table:not(.grand), .acct-table:not(.grand) thead, .acct-table:not(.grand) tbody, .acct-table:not(.grand) tfoot { display: block; }
-  .acct-table:not(.grand) thead tr { display: block; }
-  .acct-table:not(.grand) thead th { display: none; }
-  .acct-table:not(.grand) thead th:first-child { display: block; width: auto; padding: 4px 2px 6px; border-bottom: 1px solid var(--rule-strong); }
-  .acct-table:not(.grand) tbody tr, .acct-table:not(.grand) tfoot tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name val" "asof acts"; column-gap: 12px; row-gap: 2px; padding: 10px 2px; border-bottom: 1px solid var(--rule); }
-  .acct-table:not(.grand) tbody > tr > *, .acct-table:not(.grand) tfoot > tr > * { display: block; padding: 0; border: 0; min-width: 0; }
+  .ledger.acct-table, .ledger.acct-table thead, .ledger.acct-table tbody, .ledger.acct-table tfoot { display: block; }
+  .ledger.acct-table thead tr { display: block; }
+  .ledger.acct-table thead th { display: none; }
+  .ledger.acct-table thead th:first-child { display: block; width: auto; padding: 4px 2px 6px; border-bottom: 1px solid var(--rule-strong); }
+  .ledger.acct-table tbody tr, .ledger.acct-table tfoot tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name val" "asof acts"; column-gap: 12px; row-gap: 2px; padding: 10px 2px; border-bottom: 1px solid var(--rule); }
+  .ledger.acct-table tbody > tr > *, .ledger.acct-table tfoot > tr > * { display: block; padding: 0; border: 0; min-width: 0; }
   .acct-table .acct-name { grid-area: name; }
   .acct-table .acct-val { grid-area: val; font-weight: 600; }
-  .acct-table .acct-asof { grid-area: asof; font-size: 13px; }
+  .acct-table .acct-asof { grid-area: asof; font-size: var(--fs-small); }
   .acct-table td.acts { grid-area: acts; align-self: end; justify-self: end; width: auto; }
   .acct-table td.acts .linklike { color: var(--ink-accent); padding: 4px 0 4px 10px; }
   .acct-table td.hide-sm, .acct-table .acct-pad { display: none !important; }
-  .acct-table:not(.grand) tfoot tr { grid-template-areas: "name val"; border-bottom: 0; }
-  .acct-table:not(.grand) tfoot .total { border-top: 0; }
+  .ledger.acct-table tfoot tr { grid-template-areas: "name val"; border-bottom: 0; }
+  .ledger.acct-table tfoot .total { border-top: 0; }
   .bal-input { width: 120px; }
   .ledger.compact th, .ledger.compact td { padding: 6px 4px; }
 
@@ -101,5 +75,3 @@ a, button, select, label, summary { touch-action: manipulation; }
   .cal-ev { font-size: 10.5px; padding: 1px 3px; letter-spacing: -.01em; justify-content: center; }
   .budget-input { width: 72px; padding: 3px 4px; }   /* room for five digits at the 16px iOS needs */
 }
-
-/* ---------- print (monthly review, reports) ---------- */

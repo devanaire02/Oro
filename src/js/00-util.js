@@ -22,6 +22,7 @@ function money(n, opts = {}) {
   if (n < 0) return opts.paren ? `(${s})` : `−${s}`;
   return (opts.sign && n > 0 ? '+' : '') + s;
 }
+const money0 = n => money(n, { cents: false });   // whole dollars
 function moneyCompact(n) {
   const a = Math.abs(n), s = n < 0 ? '−' : '';
   if (a >= 999500) return `${s}$${(a / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace(/\.?0+$/, '')}M`;   // $999,500 and up reads $1M, not $1000K
@@ -59,6 +60,7 @@ const thisMonth = () => monthKey(today());
 function addMonths(mk, n) { const [y, m] = mk.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; }
 function addDays(iso, n) { const d = fromISO(iso); d.setDate(d.getDate() + n); return toISO(d); }
 function daysBetween(a, b) { return Math.round((fromISO(b) - fromISO(a)) / 86400000); }
+const daysInMonth = mk => +monthEnd(mk).slice(8);
 function monthEnd(mk) { const [y, m] = mk.split('-').map(Number); return toISO(new Date(y, m, 0)); }
 function monthsBetween(a, b) { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + (m2 - m1); }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -141,7 +143,9 @@ function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>>
 /* ---------- math helpers ---------- */
 function randn(r) { let u = 0, v = 0; while (!u) u = r(); while (!v) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 function quantile(sorted, q) { if (!sorted.length) return 0; const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos); return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo); }
+const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+const listWords = a => (a.length <= 1 ? a[0] || '' : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);   // "a", "a and b", "a, b and c"
+const numOrNull = v => (v === '' || v == null || !Number.isFinite(+v) ? null : +v);   // a box left blank is not a 0
 const yearOf = iso => +String(iso).slice(0, 4);
-function ageFromBirthYear(y) { return y ? new Date().getFullYear() - y : null; }
 function slugFile(s) { return String(s || 'file').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'file'; }
 function parseTags(s) { return [...new Set(String(s || '').split(/[,\s]+/).map(t => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean))]; }

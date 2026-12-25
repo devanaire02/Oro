@@ -225,7 +225,6 @@ function compileNameList(list) {
 }
 let _catLists = null;
 function catLists() { return _catLists || (_catLists = { merchants: compileNameList(MERCHANTS), words: compileNameList(NAME_WORDS) }); }
-function knownMerchantCount() { return MERCHANTS.reduce((n, [, , a]) => n + (typeof a === 'string' ? a.split('|').length : 0), 0); }
 
 function categoryIdByName(name) {
   if (!name) return null;

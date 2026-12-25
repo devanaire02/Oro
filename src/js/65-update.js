@@ -162,7 +162,7 @@ function updChanges(a, f) {
 function updShow(c) {
   const a = acctById(c.accountId), f = c.field;
   if (f === 'coinPrice') return [c.from == null ? 'none' : priceFmt(c.from), priceFmt(c.to)];
-  if (f === 'balance' || f === 'value' || f === 'minPayment') return [money(Math.abs(Number(c.from) || 0), { cents: false }), money(c.to, { cents: Math.abs(c.to) % 1 > 0.004 })];
+  if (f === 'balance' || f === 'value' || f === 'minPayment') return [money0(Math.abs(Number(c.from) || 0)), money(c.to, { cents: Math.abs(c.to) % 1 > 0.004 })];
   if (f === 'owner') return [memberName(c.from || 'joint'), memberName(c.to)];
   if (f === 'rate') return [c.from == null || c.from === '' ? 'none' : `${c.from}%`, `${c.to}%`];
   if (f === 'rental' || f === 'archived') return [c.from ? 'Yes' : 'No', c.to ? 'Yes' : 'No'];
@@ -183,7 +183,7 @@ function updStart(p) {
 }
 function updPrompt() {
   const d = CI.draft; if (!d) return '';
-  if (d.pending.length) { const p = d.pending[0]; const names = p.options.map(id => acctById(id)?.name); return `Which account did you mean${p.fields.balance != null ? ` for ${money(p.fields.balance, { cents: false })}` : ''}: ${names.length > 1 ? names.slice(0, -1).join(', ') + ' or ' + names[names.length - 1] : names[0]}?`; }
+  if (d.pending.length) { const p = d.pending[0]; const names = p.options.map(id => acctById(id)?.name); return `Which account did you mean${p.fields.balance != null ? ` for ${money0(p.fields.balance)}` : ''}: ${names.length > 1 ? names.slice(0, -1).join(', ') + ' or ' + names[names.length - 1] : names[0]}?`; }
   const real = d.changes.filter(c => !c.same && !c.note), notes = d.changes.filter(c => c.same || c.note).map(c => c.note ? `${updName(c)}: ${c.note}` : `${updName(c)}’s ${UPD_FIELDS[c.field].toLowerCase()} is already ${updShow(c)[1]}.`);
   if (!real.length) return notes.join(' ') || 'Nothing to change.';
   return `${notes.length ? notes.join(' ') + ' ' : ''}${real.length === 1 ? 'Update ' + updSay(real[0]) : 'Update ' + real.length + ' things: ' + real.map(updSay).join('; ')}? Say “yes” to save.`;
@@ -254,7 +254,7 @@ function updCardHtml() {
   const d = CI.draft; if (!d) return '';
   const p = d.pending[0];
   const rows = d.changes.map(c => { const [from, to] = updShow(c), name = `<strong>${esc(updName(c))}</strong> <span class="muted">${esc(UPD_FIELDS[c.field])}</span>`;
-    const fx = c.field === 'coinPrice' && !c.same ? `<ul class="upd-fx">${coinEffects(c.coin, c.to).map(e => `<li>${esc(e.acct)}: ${amountFmt(e.amount, true)} ${esc(c.coin)}, ${money(e.from, { cents: false })} → ${money(e.to, { cents: false })}</li>`).join('')}</ul>` : '';
+    const fx = c.field === 'coinPrice' && !c.same ? `<ul class="upd-fx">${coinEffects(c.coin, c.to).map(e => `<li>${esc(e.acct)}: ${amountFmt(e.amount, true)} ${esc(c.coin)}, ${money0(e.from)} → ${money0(e.to)}</li>`).join('')}</ul>` : '';
     if (c.note) return `<li class="upd-note">${name} <span class="muted">${esc(c.note)}</span></li>`;
     if (c.same) return `<li class="upd-note">${name} <span class="muted">already ${esc(to)}</span></li>`;
     return `<li>${name} <span class="upd-from">${esc(from)}</span> → <span class="upd-to">${esc(to)}</span>${fx}</li>`; }).join('');

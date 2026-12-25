@@ -125,9 +125,8 @@ function migrate(s) {
   s.settings = Object.assign(defaultState().settings, s.settings || {});
   s.plan = Object.assign(defaultPlan(), s.plan || {});
   for (const k of ['accounts', 'transactions', 'categories', 'rules', 'holdings', 'recurring', 'goals', 'paystubs', 'policies']) if (!Array.isArray(s[k])) s[k] = [];
-  const wholeWithIds = list => list.filter((x, i, all) => x && typeof x === 'object' && typeof x.id === 'string' && x.id && all.findIndex(y => y && y.id === x.id) === i);
-  s.paystubs = wholeWithIds(s.paystubs);   // pay stubs (29-paystubs.js): each a whole item with its own id
-  s.policies = wholeWithIds(s.policies);   // insurance policies (24-insurance.js), the same
+  s.paystubs = wholeItems(s.paystubs);   // pay stubs (29-paystubs.js): each a whole item with its own id
+  s.policies = wholeItems(s.policies);   // insurance policies (24-insurance.js), the same
   for (const k of ['snapshots', 'reviews', 'tax']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   if (!s.banks || typeof s.banks !== 'object' || !Array.isArray(s.banks.items)) s.banks = { items: [], price: s.banks?.price ?? null };
   if (!s.categories.length) s.categories = defaultCategories();
@@ -424,12 +423,6 @@ async function useFolder(dir) {
   return Store.perm === 'granted';
 }
 async function folderHasData() { return readFolderData(); }
-async function connectNewFile() {
-  const handle = await window.showSaveFilePicker({ suggestedName: 'oro-finances.json', types: [{ description: 'Ọrọ̀ data file', accept: { 'application/json': ['.json'] } }] });
-  Store.handle = handle; Store.dir = null; Store.perm = 'granted'; Store.fileName = handle.name;
-  try { await IDB.set('fileHandle', handle); await IDB.del('dirHandle'); } catch (e) { /* not persisted */ }
-  await persistNow();
-}
 /* Reconnecting after Chrome lets the folder permission lapse (it does that when the window sits in the background a
    while, and when the app restarts). Chrome only shows its permission window for a request made right inside your click,
    and once its window has been dismissed a few times it can answer "no" without showing anything. So the request goes
@@ -535,7 +528,7 @@ function setBalance(a, value, date = today()) {
   const pol = policyOfAccount(a);   // a policy's cash value account: the new balance is its cash value (less what's borrowed)
   if (pol) {
     if (round2(value) === round2(accountValue(a))) return;   // unchanged: keep the policy's cash value and date (it can't show below $0 when more is borrowed)
-    pol.cashValue = round2(value + Math.max(0, insNum(pol.loan) || 0)); pol.cashDate = date;
+    pol.cashValue = round2(value + Math.max(0, numOrNull(pol.loan) || 0)); pol.cashDate = date;
   }
   a.balance = round2(value); a.balanceDate = date;
   if (a.ledger) { a.anchorBalance = round2(value); a.anchorDate = date; }

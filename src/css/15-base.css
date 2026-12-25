@@ -4,8 +4,8 @@ body { margin: 0; background: var(--pad); color: var(--ink); font: 14.5px/1.5 va
 a { color: var(--ink-accent); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 2px; }
 h1, h2, h3, h4 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spacing: -0.005em; }
-h3 { font-size: 15px; margin: 18px 0 6px; }
-h4 { font-size: 15px; margin: 0 0 4px; }
+h3 { font-size: var(--fs-body); margin: 18px 0 6px; }
+h4 { font-size: var(--fs-body); margin: 0 0 4px; }
 p { margin: 0 0 10px; }
 code { font: 12.5px ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--pad); padding: 1px 5px; border-radius: 4px; }
 kbd { font: 11.5px ui-monospace, "SF Mono", Menlo, monospace; border: 1px solid var(--rule-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--sheet); color: var(--muted); }

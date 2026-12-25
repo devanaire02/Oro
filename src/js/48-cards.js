@@ -5,7 +5,7 @@
    each purchase under that person. Importing a file again adds nothing new but marks whose card it was on the
    transactions already there, leaving any you assigned to someone yourself as they are. */
 const cardL4 = v => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 4 ? d.slice(-4) : ''; };
-const isTransferTx = t => catById(t.categoryId)?.kind === 'transfer';
+const isTransferTx = t => isTransferCat(t.categoryId);
 /* Plaid's cardholder on a transaction (its account_owner): usually empty, but on one account with several cards it can
    name the card, by the cardholder's name and/or the card's last 4. The last 4 when it has them (the same as a QFX's),
    otherwise the name as the bank gives it. */

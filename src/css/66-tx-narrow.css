@@ -1,0 +1,39 @@
+/* ---------- the transactions list where it's narrow ----------
+   On an iPhone, and wherever the page area is narrow (Talk open on an iPad lying down, a small Mac window): one tidy row
+   per transaction, payee and amount, then date, account and category, instead of a squeezed table. .main is the measure. */
+.main { container: main / inline-size; }
+@container main (max-width: 700px) {
+  .tx-table, .tx-table tbody { display: block; }
+  .tx-table thead { display: none; }
+  .tx-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "payee payee amt" "date cat cat"; column-gap: 10px; row-gap: 4px; align-items: center; padding: 11px 2px 10px; border-bottom: 1px solid var(--rule); }
+  .tx-table.selecting tbody tr { grid-template-columns: 32px minmax(0, 1fr) auto auto; grid-template-areas: "cb payee payee amt" "cb date cat cat"; }
+  .tx-table tbody td { display: block; padding: 0; border: 0; min-width: 0; }
+  .tx-table tbody td.hide-sm { display: none; }
+  .tx-table td.cb { display: none; grid-area: cb; width: auto; }
+  .tx-table.selecting td.cb { display: flex; align-items: center; }
+  .tx-table td.cb input { width: 22px; height: 22px; }
+  .tx-selall { display: grid; }
+  .filters-sm { display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%; margin-top: -2px; }
+  .tx-table td.tx-payee { grid-area: payee; font-weight: 500; font-size: 16px; }
+  .tx-table td.tx-payee .payee-line { display: flex; }
+  .tx-table td.tx-payee .payee-line > .linklike { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tx-table td.tx-amt { grid-area: amt; font-size: 16px; font-weight: 600; white-space: nowrap; }
+  .tx-table td.tx-date { grid-area: date; font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; }
+  .tx-acct-sm { display: inline; }
+  .tx-table td.tx-cat { grid-area: cat; justify-self: end; max-width: 60cqw; }
+  .tx-table .cat-pill { position: relative; display: inline-flex; align-items: center; max-width: 100%; padding: 3px 26px 4px 11px; border: 1px solid var(--rule-strong); border-radius: 999px; background: var(--sheet); font-size: 13.5px; color: var(--ink); }
+  .tx-table .cat-pill::after { content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .6; }
+  .tx-table .cat-pill-text { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tx-table .cat-pill select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; padding: 0; border: 0; }
+  .tx-table .cat-pill:focus-within { outline: 2px solid var(--ink-accent); outline-offset: 1px; }
+  .tx-table tr.needs { box-shadow: inset 3px 0 0 var(--needs); padding-left: 10px; }
+  .tx-table tr.needs td:first-child { box-shadow: none; }
+  .tx-table tr.needs .cat-pill { border-color: var(--needs); color: var(--needs-ink); background: var(--needs-bg); }
+  .tx-table .tx-meta { margin-top: 3px; font-weight: 400; }
+}
+/* what still needs a category: brass, or Classic's amber */
+@oro .tx-table { --needs: var(--margin); --needs-ink: var(--gold-ink); --needs-bg: var(--gold-bg); }
+@classic .tx-table { --needs: var(--warn); --needs-ink: var(--warn); --needs-bg: color-mix(in srgb, var(--warn) 8%, var(--sheet)); }
+@oro {
+  @container main (max-width: 700px) { .scroll-table:has(> .tx-table) { padding-top: 2px; } }
+}

@@ -1,7 +1,6 @@
 /* ================= Insurance: the household's coverage =================
    What each policy would pay and costs, whose estate it's in, and a whole or universal policy's cash value. The numbers
    come from 24-insurance.js. Premiums are already counted as spending; the death benefit is never in net worth. */
-const insM0 = n => money(n, { cents: false });
 const INS_ORDER = Object.keys(INS_KINDS);
 
 VIEWS.insurance = () => {
@@ -10,12 +9,12 @@ VIEWS.insurance = () => {
   const head = pageHead('Insurance', 'What your coverage costs, what it would pay, and whose estate it’s in.', add);
   if (!list.length) return head + emptyState('No policies yet', 'Add each policy: life insurance (term, through work, whole or universal), disability or long-term care. Ọrọ̀ adds up what it would pay, what it costs and what’s in your estate.', add);
   const T = insuranceTotals(now);
-  const kpi = (k, label, v, sub = '') => `<div data-k="${k}"><dt>${label}</dt><dd class="num">${insM0(v)}</dd>${sub ? `<span class="muted small">${sub}</span>` : ''}</div>`;
+  const kpi = (k, label, v, sub = '') => `<div data-k="${k}"><dt>${label}</dt><dd class="num">${money0(v)}</dd>${sub ? `<span class="muted small">${sub}</span>` : ''}</div>`;
   return head + `<dl class="kpis ins-kpis">
       ${kpi('pays', 'Life insurance would pay', T.pays)}
       ${kpi('in', 'In your estate', T.inEstate)}
       ${kpi('out', 'Out of your estate', T.outEstate)}
-      ${kpi('cash', 'Cash value', T.cash, T.cash ? `${insM0(T.cashIn)} counted in net worth` : '')}
+      ${kpi('cash', 'Cash value', T.cash, T.cash ? `${money0(T.cashIn)} counted in net worth` : '')}
       ${kpi('cost', 'Costs a year', T.cost)}
     </dl>` + insPeoplePanel(T) + insYearsPanel(now) + insListPanel(now) + insNotes();
 };
@@ -27,9 +26,9 @@ function insPeoplePanel(T) {
   const cards = ids.map(id => {
     const w = T.people[id], name = members().find(m => m.id === id)?.name || 'Someone';
     return `<article class="ins-person" data-person="${esc(id)}"><h3><span class="person-dot" style="background:${memberColor(id)}"></span>${esc(name)}</h3><dl>
-      ${row('Life insurance', insM0(w.life))}${w.work ? row('Through work', insM0(w.work)) : ''}
-      ${w.dis ? row('Disability', `${insM0(w.dis)} a month`) : ''}${w.ltc ? row('Long-term care', `${insM0(w.ltc)} a month`) : ''}
-      ${row('Costs a year', insM0(w.cost))}</dl></article>`;
+      ${row('Life insurance', money0(w.life))}${w.work ? row('Through work', money0(w.work)) : ''}
+      ${w.dis ? row('Disability', `${money0(w.dis)} a month`) : ''}${w.ltc ? row('Long-term care', `${money0(w.ltc)} a month`) : ''}
+      ${row('Costs a year', money0(w.cost))}</dl></article>`;
   }).join('');
   return cards ? `<section class="panel ins-people"><header class="panel-head"><h2>Who’s covered</h2></header><div class="ins-people-grid">${cards}</div></section>` : '';
 }
@@ -44,26 +43,26 @@ function insYearsPanel(now) {
   return `<section class="panel ins-years">
     <header class="panel-head"><h2>Life insurance by year</h2></header>
     ${chartHost({ type: 'bars', stacked: true, h: 200, label: 'Life insurance by year', labels: Y.map(r => String(r.year)), series,
-      tip: i => `<strong>${Y[i].year}</strong><br>${insM0(Y[i].own + Y[i].work)}${Y[i].work ? `<br><span class="muted">Through work ${insM0(Y[i].work)}</span>` : ''}` })}
-    <p class="legend">${series.map(s => `<span>${legendKey(s)}${esc(s.name)}</span>`).join('')}</p>
+      tip: i => `<strong>${Y[i].year}</strong><br>${money0(Y[i].own + Y[i].work)}${Y[i].work ? `<br><span class="muted">Through work ${money0(Y[i].work)}</span>` : ''}` })}
+    ${seriesLegend(series)}
     ${work ? '<p class="muted small">Through work is striped: it usually stops if you leave the job, though some plans let you keep it.</p>' : ''}
-    ${D.map(d => `<p class="ins-drop"><strong>${d.year}</strong>: ${insM0(d.less)} less. ${esc(ends(d.ends))}</p>`).join('')}
+    ${D.map(d => `<p class="ins-drop"><strong>${d.year}</strong>: ${money0(d.less)} less. ${esc(ends(d.ends))}</p>`).join('')}
   </section>`;
 }
 
 /* Every policy, one row each; a row opens its window. */
 function insListPanel(now) {
-  const year = yearOfISO(now), order = id => members().findIndex(m => m.id === id);
+  const year = yearOf(now), order = id => members().findIndex(m => m.id === id);
   const rows = policies().slice().sort((a, b) => order(a.insured) - order(b.insured) || INS_ORDER.indexOf(a.kind) - INS_ORDER.indexOf(b.kind)).map(p => {
-    const life = isLifePolicy(p), act = policyActive(p, year), end = insNum(p.endYear), cash = policyCash(p), who = members().find(m => m.id === p.insured)?.name || 'someone';
-    const needsPay = p.kind === 'group' && insNum(p.timesPay) > 0 && !basePay(p.insured, year);
-    const pays = !act ? `Ended ${end}` : needsPay ? `${p.timesPay} times pay: add ${who}’s pay` : life ? `Would pay ${insM0(policyPays(p, year))}` : `Pays ${insM0(policyPays(p, year))} a month`;
+    const life = isLifePolicy(p), act = policyActive(p, year), end = numOrNull(p.endYear), cash = policyCash(p), who = members().find(m => m.id === p.insured)?.name || 'someone';
+    const needsPay = p.kind === 'group' && numOrNull(p.timesPay) > 0 && !basePay(p.insured, year);
+    const pays = !act ? `Ended ${end}` : needsPay ? `${p.timesPay} times pay: add ${who}’s pay` : life ? `Would pay ${money0(policyPays(p, year))}` : `Pays ${money0(policyPays(p, year))} a month`;
     const lasts = p.kind === 'group' ? 'While you have the job' : end && act ? `Ends ${end}` : p.kind === 'whole' ? 'For life' : '';
     const kind = INS_KINDS[p.kind] || 'Policy', sub = [policyName(p).startsWith(kind) ? '' : kind, String(p.company || '').trim()].filter(Boolean).join(', ');   // the kind only when the name doesn't already say it
     const whose = life ? `Owned by ${esc(memberName(policyOwner(p)))}, ${policyInEstate(p) ? 'in your estate' : 'out of your estate'}` : `Covers ${esc(who)}`;
     return `<button type="button" class="ins-row${act ? '' : ' ended'}" data-policy="${esc(p.id)}">
       <span class="ins-row-main"><strong>${esc(policyName(p))}</strong>${sub ? `<span class="muted small">${esc(sub)}</span>` : ''}<span class="small${life && !policyInEstate(p) ? ' ins-out' : ''}">${whose}</span></span>
-      <span class="ins-row-figs"><span class="num">${pays}</span>${cash != null ? `<span class="muted small">Cash value ${insM0(cash)}</span>` : ''}<span class="muted small">${insM0(policyYearCost(p))} a year</span>${lasts ? `<span class="muted small">${lasts}</span>` : ''}</span>
+      <span class="ins-row-figs"><span class="num">${pays}</span>${cash != null ? `<span class="muted small">Cash value ${money0(cash)}</span>` : ''}<span class="muted small">${money0(policyYearCost(p))} a year</span>${lasts ? `<span class="muted small">${lasts}</span>` : ''}</span>
     </button>`;
   }).join('');
   return `<section class="panel ins-list"><header class="panel-head"><h2>Policies</h2></header><div class="ins-rows">${rows}</div></section>`;
@@ -80,11 +79,11 @@ function insNotes() {
 /* ---------- the policy window ---------- */
 function policyModal(id) {
   const a = id ? policies().find(p => p.id === id) : null;
-  const year = yearOfISO(today()), first = insurablePeople()[0]?.id || 'joint';
+  const year = yearOf(today()), first = insurablePeople()[0]?.id || 'joint';
   const v = a || { kind: 'term', insured: first, owner: first, freq: 'monthly', paidFrom: 'bank', cashDate: today() };
   const val = x => (x == null ? '' : esc(String(x)));
   const opts = (list, cur) => Object.entries(list).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
-  const how = v.kind === 'group' && insNum(v.timesPay) > 0 ? 'times' : 'amount';
+  const how = v.kind === 'group' && numOrNull(v.timesPay) > 0 ? 'times' : 'amount';
   const LIFE = 'term group whole universal';
   openModal({
     title: a ? policyName(a) : 'Add a policy',
@@ -108,14 +107,14 @@ function policyModal(id) {
       <label class="field wide"><span>Name</span><input name="name" value="${val(v.name)}" autocomplete="off"></label>
       <label class="field wide"><span>Note</span><input name="note" value="${val(v.note)}" placeholder="Optional" autocomplete="off"></label>
     </form>`,
-    actions: `${a ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${a ? 'Save' : 'Add policy'}</button>`,
+    actions: saveRow(a, 'Add policy'),
   });
   const f = $('#f'), F = f.elements;
   let ownerTouched = !!a && policyOwner(a) !== a.insured;
   const payHint = () => {
     const info = basePayInfo(F.insured.value, year), who = memberName(F.insured.value), t = parseAmount(String(F.timesPay.value || '').trim());
     $('#pay-hint', f).textContent = !info ? `No pay found for ${who}: add a pay stub on Taxes, or type the amount.`
-      : `${who}’s pay: ${insM0(info.pay)} a year (${info.from === 'stubs' ? 'from pay stubs' : 'typed on Taxes'}).${t > 0 ? ` ${t} times pay is ${insM0(round2(t * info.pay))}.` : ''}`;
+      : `${who}’s pay: ${money0(info.pay)} a year (${info.from === 'stubs' ? 'from pay stubs' : 'typed on Taxes'}).${t > 0 ? ` ${t} times pay is ${money0(round2(t * info.pay))}.` : ''}`;
   };
   const sync = () => {
     const k = F.kind.value, times = k === 'group' && F.how.value === 'times';

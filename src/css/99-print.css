@@ -1,0 +1,19 @@
+/* ---------- on paper: Monthly review, Reports, Taxes, the Balance sheet ----------
+   Last, so it wins: the page without its frame, buttons and boxes to click. */
+@media print {
+  body { background: #fff; color: #000; font-size: 11.5px; }
+  .side, .topbar, .tabbar, #toasts, .page-head .actions, .btn, .seg, .tabs, .jump, .flag-btn:not(.on), .ci-say, .ci-hint, .ci-foot, .ci-add-row, .talk, .talk-btn, textarea:placeholder-shown { display: none !important; }
+  .app { display: block; }
+  .main { padding: 0; max-width: none; }
+  .app::before, .app::after, .main-wrap::before, .main-wrap::after { display: none; }
+  .page-head h1 { font-size: 28px; }
+  .panel, .kpi, .hero { border: 0; padding: 0; box-shadow: none; break-inside: avoid; background-image: none; }
+  #main .scroll-table, #main .panel-head, #main .panel-head > :is(a, button), #main .legend-list li { margin-inline: 0; }   /* nothing past the paper, or the browser shrinks the whole page to fit it */
+  .cols { grid-template-columns: 1fr 1fr; gap: 24px; }
+  .flow-cols { columns: 2; column-gap: 24px; }
+  .flow-cols > .panel { break-inside: avoid; }
+  a { color: inherit; }
+  /* browsers leave backgrounds off paper unless told; a key, a bar or a meter is nothing without its colour */
+  .legend, .legend-list, .stack, .meter, .chip, .person-dot, .swatch { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  body.privacy .num { filter: none; }
+}

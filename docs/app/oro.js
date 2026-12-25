@@ -22,6 +22,7 @@ function money(n, opts = {}) {
   if (n < 0) return opts.paren ? `(${s})` : `−${s}`;
   return (opts.sign && n > 0 ? '+' : '') + s;
 }
+const money0 = n => money(n, { cents: false });   // whole dollars
 function moneyCompact(n) {
   const a = Math.abs(n), s = n < 0 ? '−' : '';
   if (a >= 999500) return `${s}$${(a / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace(/\.?0+$/, '')}M`;   // $999,500 and up reads $1M, not $1000K
@@ -59,6 +60,7 @@ const thisMonth = () => monthKey(today());
 function addMonths(mk, n) { const [y, m] = mk.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`; }
 function addDays(iso, n) { const d = fromISO(iso); d.setDate(d.getDate() + n); return toISO(d); }
 function daysBetween(a, b) { return Math.round((fromISO(b) - fromISO(a)) / 86400000); }
+const daysInMonth = mk => +monthEnd(mk).slice(8);
 function monthEnd(mk) { const [y, m] = mk.split('-').map(Number); return toISO(new Date(y, m, 0)); }
 function monthsBetween(a, b) { const [y1, m1] = a.split('-').map(Number), [y2, m2] = b.split('-').map(Number); return (y2 - y1) * 12 + (m2 - m1); }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -141,8 +143,10 @@ function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>>
 /* ---------- math helpers ---------- */
 function randn(r) { let u = 0, v = 0; while (!u) u = r(); while (!v) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 function quantile(sorted, q) { if (!sorted.length) return 0; const pos = (sorted.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos); return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo); }
+const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+const listWords = a => (a.length <= 1 ? a[0] || '' : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);   // "a", "a and b", "a, b and c"
+const numOrNull = v => (v === '' || v == null || !Number.isFinite(+v) ? null : +v);   // a box left blank is not a 0
 const yearOf = iso => +String(iso).slice(0, 4);
-function ageFromBirthYear(y) { return y ? new Date().getFullYear() - y : null; }
 function slugFile(s) { return String(s || 'file').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'file'; }
 function parseTags(s) { return [...new Set(String(s || '').split(/[,\s]+/).map(t => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean))]; }
 
@@ -273,9 +277,8 @@ function migrate(s) {
   s.settings = Object.assign(defaultState().settings, s.settings || {});
   s.plan = Object.assign(defaultPlan(), s.plan || {});
   for (const k of ['accounts', 'transactions', 'categories', 'rules', 'holdings', 'recurring', 'goals', 'paystubs', 'policies']) if (!Array.isArray(s[k])) s[k] = [];
-  const wholeWithIds = list => list.filter((x, i, all) => x && typeof x === 'object' && typeof x.id === 'string' && x.id && all.findIndex(y => y && y.id === x.id) === i);
-  s.paystubs = wholeWithIds(s.paystubs);   // pay stubs (29-paystubs.js): each a whole item with its own id
-  s.policies = wholeWithIds(s.policies);   // insurance policies (24-insurance.js), the same
+  s.paystubs = wholeItems(s.paystubs);   // pay stubs (29-paystubs.js): each a whole item with its own id
+  s.policies = wholeItems(s.policies);   // insurance policies (24-insurance.js), the same
   for (const k of ['snapshots', 'reviews', 'tax']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   if (!s.banks || typeof s.banks !== 'object' || !Array.isArray(s.banks.items)) s.banks = { items: [], price: s.banks?.price ?? null };
   if (!s.categories.length) s.categories = defaultCategories();
@@ -572,12 +575,6 @@ async function useFolder(dir) {
   return Store.perm === 'granted';
 }
 async function folderHasData() { return readFolderData(); }
-async function connectNewFile() {
-  const handle = await window.showSaveFilePicker({ suggestedName: 'oro-finances.json', types: [{ description: 'Ọrọ̀ data file', accept: { 'application/json': ['.json'] } }] });
-  Store.handle = handle; Store.dir = null; Store.perm = 'granted'; Store.fileName = handle.name;
-  try { await IDB.set('fileHandle', handle); await IDB.del('dirHandle'); } catch (e) { /* not persisted */ }
-  await persistNow();
-}
 /* Reconnecting after Chrome lets the folder permission lapse (it does that when the window sits in the background a
    while, and when the app restarts). Chrome only shows its permission window for a request made right inside your click,
    and once its window has been dismissed a few times it can answer "no" without showing anything. So the request goes
@@ -683,7 +680,7 @@ function setBalance(a, value, date = today()) {
   const pol = policyOfAccount(a);   // a policy's cash value account: the new balance is its cash value (less what's borrowed)
   if (pol) {
     if (round2(value) === round2(accountValue(a))) return;   // unchanged: keep the policy's cash value and date (it can't show below $0 when more is borrowed)
-    pol.cashValue = round2(value + Math.max(0, insNum(pol.loan) || 0)); pol.cashDate = date;
+    pol.cashValue = round2(value + Math.max(0, numOrNull(pol.loan) || 0)); pol.cashDate = date;
   }
   a.balance = round2(value); a.balanceDate = date;
   if (a.ledger) { a.anchorBalance = round2(value); a.anchorDate = date; }
@@ -932,6 +929,43 @@ function buildSampleState() {
   return s;
 }
 
+/* ================= who’s who, and whose money =================
+   The household, who counts in your estate, and what the whose-money menu is showing (UI.lens). The figures depend on
+   these, so they come before the calculations. */
+const members = () => state.settings.members || [{ id: 'joint', name: 'Joint' }];
+const memberName = id => members().find(m => m.id === id)?.name || 'Joint';
+const memberColor = id => { const i = members().findIndex(m => m.id === id); return `var(--c${((i < 0 ? 0 : i) % 8) + 1})`; };
+function personOf(t) { return t.person || acctById(t.accountId)?.owner || 'joint'; }
+
+/* Owners: people (adults and children) and others (trusts, charities, someone else). Children's accounts, irrevocable
+   trusts, charities and others are outside your estate: listed on Balance sheet › Out of estate, left out of net worth. */
+const OWNER_ROLES = { adult: 'Adult', kid: 'Child', revocable: 'Revocable trust', irrevocable: 'Irrevocable trust', charity: 'Charity or DAF', other: 'Someone else' };
+const OUT_OF_ESTATE = new Set(['kid', 'irrevocable', 'charity', 'other']);
+const roleOf = id => (id || 'joint') === 'joint' ? 'joint' : (members().find(m => m.id === id)?.role || 'adult');
+const isPerson = id => ['joint', 'adult', 'kid'].includes(roleOf(id));
+const people = () => members().filter(m => isPerson(m.id));
+const inEstate = id => !OUT_OF_ESTATE.has(roleOf(id));
+const acctInEstate = a => inEstate(a.owner || 'joint');
+const hasKids = () => members().some(m => roleOf(m.id) === 'kid');
+
+/* The whose-money menu: '' everyone, 'nokids' everyone but the children, or one person */
+function lensOwners() {
+  if (!UI.lens) return null;
+  if (UI.lens === 'nokids') return hasKids() ? new Set(members().filter(m => roleOf(m.id) !== 'kid').map(m => m.id)) : null;
+  return members().some(m => m.id === UI.lens) ? new Set([UI.lens]) : null;
+}
+const lensActive = () => !!lensOwners();
+const inLens = id => { const s = lensOwners(); return !s || s.has(id || 'joint'); };
+function lensAccounts(list = activeAccounts()) { const s = lensOwners(); return s ? list.filter(a => s.has(a.owner || 'joint')) : list; }
+function lensLabel() { return !lensActive() ? 'Everyone' : UI.lens === 'nokids' ? 'Without the kids' : memberName(UI.lens); }
+/* When the menu shows one child (or a trust), their own accounts are what "net worth" means on screen */
+const lensSingleOut = () => lensActive() && UI.lens !== 'nokids' && !inEstate(UI.lens);
+/* A new account's owner: the person the menu is showing, otherwise joint */
+function defaultOwner() { return UI.lens && members().some(m => m.id === UI.lens) ? UI.lens : 'joint'; }
+function lensed(txs) { const s = lensOwners(); return s ? txs.filter(t => s.has(personOf(t))) : txs; }
+/* "Net worth", "Net worth · Without the kids", or "Amara’s accounts" when the menu shows one child or trust */
+function nwLabel() { return !lensActive() ? 'Net worth' : lensSingleOut() ? `${memberName(UI.lens)}’s accounts` : UI.lens === 'nokids' ? 'Net worth' : `Net worth · ${memberName(UI.lens)}`; }
+
 /* ---------- memo (cleared on every commit/render) ---------- */
 let MEMO = {};
 function invalidate() { MEMO = {}; }
@@ -1159,7 +1193,7 @@ const semiDay = iso => { const d = +iso.slice(8); return d === 15 || d >= 30 || 
 const scheduleDay = (iso, freq) => (freq === 'semimonthly' ? semiDay(iso) : +iso.slice(8));
 function nextOccurrence(date, freq, day = scheduleDay(date, freq)) {
   const [y, m, d] = date.split('-').map(Number);
-  const on = (months, dd) => { const k = addMonths(`${y}-${pad2(m)}`, months); return `${k}-${pad2(Math.min(dd, +monthEnd(k).slice(8)))}`; };
+  const on = (months, dd) => { const k = addMonths(`${y}-${pad2(m)}`, months); return `${k}-${pad2(Math.min(dd, daysInMonth(k)))}`; };
   switch (freq) {
     case 'weekly': return addDays(date, 7);
     case 'biweekly': return addDays(date, 14);
@@ -1257,53 +1291,6 @@ function goalProgress(g) {
   return { current: round2(current), target, remaining: round2(remaining), monthsLeft, needed: needed == null ? null : round2(needed), share, status, source, past };
 }
 
-/* ---------- attention items ---------- */
-function attentionItems() {
-  const items = [];
-  if (isCompanion()) {
-    const dev = deviceLabel();
-    if (!SYNC.rec && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: `This ${dev} isn’t connected to your Mac’s data. Open it from iCloud Drive`, act: 'sync' });
-    else if (SYNC.rec?.replaced) items.push({ tone: 'warn', text: `The data here no longer matches your Mac’s. Get the latest from iCloud Drive`, act: 'sync' });
-    else if (SYNC.rec) {
-      const n = syncPending().length;
-      if (n) items.push({ tone: 'warn', text: `${changesWord(n)} on this ${dev} ${n === 1 ? 'isn’t' : 'aren’t'} on your Mac yet. Send ${n === 1 ? 'it' : 'them'}`, act: 'sync' });
-      if (SYNC.rec.macSaved && daysBetween(SYNC.rec.macSaved.slice(0, 10), today()) >= 3) items.push({ tone: 'info', text: `Your Mac’s data here is from ${whenLabel(SYNC.rec.macSaved)}. Get the latest`, act: 'sync' });
-    }
-  }
-  else if (!hasFolder() && !Store.handle && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: 'Your data only lives in this browser. Choose your Ọrọ̀ folder so it’s saved as files with daily backups', go: '#/data' });
-  else if ((Store.dir || Store.handle) && Store.perm !== 'granted') items.push({ tone: 'warn', text: `Ọrọ̀ needs permission again to save to ${Store.fileName}`, go: '#/data' });
-  const unc = state.transactions.filter(isUncat).length;
-  if (unc) items.push({ tone: 'warn', text: `${unc} transaction${unc > 1 ? 's' : ''} need a category`, go: '#/transactions?cat=_none&m=all' });
-  const stale = activeAccounts().filter(a => !holdingsFor(a.id).length && !a.ledger && !ACCOUNT_TYPES[a.type]?.kept && a.balanceDate && daysBetween(a.balanceDate, today()) > (state.settings.staleDays || 35));
-  if (stale.length) items.push({ tone: 'info', text: `${stale.length} balance${stale.length > 1 ? 's are' : ' is'} more than ${state.settings.staleDays} days old`, go: '#/accounts?update=1' });
-  const marks = state.holdings.filter(h => h.private && daysBetween(h.priceDate || '2000-01-01', today()) > 90);
-  if (marks.length) items.push({ tone: 'info', text: `${marks.length} private holding${marks.length > 1 ? 's' : ''} last valued over 90 days ago`, go: '#/investments' });
-  const nFlag = state.transactions.filter(t => t.flag).length;
-  if (nFlag) items.push({ tone: 'warn', text: `${nFlag} flagged transaction${nFlag > 1 ? 's' : ''} to sort out`, go: '#/transactions?flag=1&m=all' });
-  const mk = thisMonth();
-  const over = state.categories.filter(c => c.kind === 'expense' && c.budget > 0).map(c => ({ c, v: budgetView(c, mk) })).filter(x => x.v.period === 'year' ? x.v.actual > x.v.budget * 1.0001 : x.v.available < -0.01);
-  if (over.length) items.push({ tone: 'bad', k: 'off', text: `${over.length} categor${over.length > 1 ? 'ies are' : 'y is'} over budget: ${over.slice(0, 3).map(x => x.c.name).join(', ')}${over.length > 3 ? '…' : ''}`, go: '#/budget' });
-  if (state.recurring.length && forecastAccounts().length) {
-    const f = forecast(60);
-    if (f.low.y < (state.settings.lowCash || 0)) items.push({ tone: 'bad', k: 'off', text: `Cash is projected to dip to ${money(f.low.y, { cents: false })} on ${dateLabel(f.low.x)}`, go: '#/cashflow' });
-  }
-  const conc = concentration();
-  if (conc) items.push({ tone: 'info', text: `${conc.symbol} is ${pct(conc.share, 0)} of your investments`, go: '#/investments' });
-  const behind = state.goals.filter(g => goalProgress(g).status === 'behind');
-  if (behind.length) items.push({ tone: 'warn', k: 'off', text: `${behind.length} goal${behind.length > 1 ? 's are' : ' is'} behind pace: ${behind.map(g => g.name).slice(0, 2).join(', ')}`, go: '#/planning' });
-  const lm = addMonths(mk, -1);
-  if (state.transactions.some(t => t.date.startsWith(lm)) && !state.reviews[lm]?.completedAt) items.push({ tone: 'warn', text: `${MONTHS[+lm.slice(5) - 1]} hasn’t been reviewed yet`, go: `#/review?m=${lm}` });
-  // each January: the year just ended, to look back over together
-  if (mk.endsWith('-01')) { const y = +mk.slice(0, 4) - 1; if (state.transactions.some(t => t.date.startsWith(String(y))) && !state.reviews['y' + y]?.completedAt) items.push({ tone: 'info', text: `${y} is done. Look back over the year together`, act: 'our-year' }); }
-  const rep = detectRepeating();
-  const newSubs = rep.filter(d => d.isNew);
-  if (newSubs.length) items.push({ tone: 'info', text: `New repeating charge${newSubs.length > 1 ? 's' : ''}: ${newSubs.slice(0, 2).map(d => `${d.payee} (${money(d.monthly)}/mo)`).join(', ')}`, go: '#/cashflow' });
-  const untracked = rep.filter(d => d.fromCash && !d.tracked);
-  if (untracked.length) items.push({ tone: 'info', text: `${untracked.length} bill${untracked.length > 1 ? 's' : ''} paid from checking ${untracked.length > 1 ? 'aren’t' : 'isn’t'} in your forecast`, go: '#/cashflow' });
-  const unrec = activeAccounts().filter(a => a.ledger && (!a.reconciledThrough || daysBetween(a.reconciledThrough, today()) > 45) && txByAccount(a.id).length);
-  if (unrec.length) items.push({ tone: 'info', text: `${unrec.length} account${unrec.length > 1 ? 's haven’t' : ' hasn’t'} been reconciled in over 45 days`, go: '#/accounts' });
-  return items;
-}
 function concentration() {
   const inv = state.holdings.filter(h => h.assetClass !== 'Cash' && !/fund|index|etf|portfolio|trust/i.test(h.name || ''));
   const total = sum(activeAccounts().filter(a => ACCOUNT_TYPES[a.type]?.bucket === 'invest' || a.type === 'private').map(accountValue));
@@ -1351,7 +1338,6 @@ const INS_LIFE = new Set(['term', 'group', 'whole', 'universal']);
 const INS_CASH = new Set(['whole', 'universal']);          // can build cash value
 const INS_ENDS = new Set(['term', 'universal', 'disability']);   // can have a year the coverage ends
 const INS_SPAN_MAX = 40;
-const insNum = v => (v === '' || v == null || !Number.isFinite(+v) ? null : +v);
 const isLifePolicy = p => INS_LIFE.has(p?.kind);
 const policies = () => (Array.isArray(state.policies) ? state.policies : []);
 
@@ -1371,27 +1357,27 @@ function basePayInfo(id, year) {
     const per = j?.freq ? FREQ_PER_YEAR[j.freq] : null;
     if (j?.regular && per) { const g = stubLines(j.regular).gross; if (g > 0) return { pay: round2(g * per), from: 'stubs' }; }
   }
-  const typed = insNum(state.tax?.household?.[year]?.people?.[id]?.gross);
+  const typed = numOrNull(state.tax?.household?.[year]?.people?.[id]?.gross);
   return typed > 0 ? { pay: typed, from: 'taxes' } : null;
 }
 const basePay = (id, year) => basePayInfo(id, year)?.pay ?? null;
 
 /* Covered in `year`? A policy with an end year counts up to the year before it. */
-const policyActive = (p, year) => !(INS_ENDS.has(p?.kind) && insNum(p.endYear) != null && year >= insNum(p.endYear));
+const policyActive = (p, year) => !(INS_ENDS.has(p?.kind) && numOrNull(p.endYear) != null && year >= numOrNull(p.endYear));
 /* What it would pay: life insurance its death benefit (less anything borrowed against it; group life at times pay uses the
    pay of `year`); disability and long-term care their monthly benefit. */
 function policyPays(p, year) {
   if (!p) return 0;
-  if (p.kind === 'group' && insNum(p.timesPay) > 0) return round2(insNum(p.timesPay) * (basePay(p.insured, year) || 0));
-  const b = Math.max(0, insNum(p.benefit) || 0);
-  return INS_CASH.has(p.kind) ? round2(Math.max(0, b - Math.max(0, insNum(p.loan) || 0))) : round2(b);
+  if (p.kind === 'group' && numOrNull(p.timesPay) > 0) return round2(numOrNull(p.timesPay) * (basePay(p.insured, year) || 0));
+  const b = Math.max(0, numOrNull(p.benefit) || 0);
+  return INS_CASH.has(p.kind) ? round2(Math.max(0, b - Math.max(0, numOrNull(p.loan) || 0))) : round2(b);
 }
 /* Its cash value less anything borrowed (whole and universal life), or null. */
 function policyCash(p) {
-  if (!INS_CASH.has(p?.kind) || insNum(p.cashValue) == null) return null;
-  return round2(Math.max(0, insNum(p.cashValue) - Math.max(0, insNum(p.loan) || 0)));
+  if (!INS_CASH.has(p?.kind) || numOrNull(p.cashValue) == null) return null;
+  return round2(Math.max(0, numOrNull(p.cashValue) - Math.max(0, numOrNull(p.loan) || 0)));
 }
-const policyYearCost = p => round2(Math.max(0, insNum(p?.premium) || 0) * (FREQ_PER_YEAR[p?.freq] || 12));
+const policyYearCost = p => round2(Math.max(0, numOrNull(p?.premium) || 0) * (FREQ_PER_YEAR[p?.freq] || 12));
 const policyOwner = p => p?.owner || p?.insured || 'joint';
 const policyInEstate = p => inEstate(policyOwner(p));
 
@@ -1399,7 +1385,7 @@ const policyInEstate = p => inEstate(policyOwner(p));
    year (policies in force), and each insured person's life coverage, through work, disability and long-term care benefit
    a month and cost. */
 function insuranceTotals(now) {
-  const year = yearOfISO(now), t = { pays: 0, inEstate: 0, outEstate: 0, cash: 0, cashIn: 0, cashOut: 0, cost: 0, people: {} };
+  const year = yearOf(now), t = { pays: 0, inEstate: 0, outEstate: 0, cash: 0, cashIn: 0, cashOut: 0, cost: 0, people: {} };
   for (const p of policies()) {
     const cash = policyCash(p), inside = policyInEstate(p);
     if (cash != null) { t.cash += cash; if (inside) t.cashIn += cash; else t.cashOut += cash; }   // counted while it's typed, as net worth counts its account, even after the coverage ends
@@ -1417,7 +1403,7 @@ function insuranceTotals(now) {
 }
 /* What life insurance would pay, by owner, in or out of your estate: { ownerId: amount } (Balance sheet). */
 function lifeByOwner(now, inside) {
-  const year = yearOfISO(now), out = {};
+  const year = yearOf(now), out = {};
   for (const p of policies()) {
     if (!isLifePolicy(p) || !policyActive(p, year) || policyInEstate(p) !== inside) continue;
     const o = policyOwner(p); out[o] = round2((out[o] || 0) + policyPays(p, year));
@@ -1427,8 +1413,8 @@ function lifeByOwner(now, inside) {
 /* Life insurance year by year, from this year to the year after the last one ends (at least ten years, at most forty):
    [{ year, own, work }]. Each policy keeps this year's amount (group life this year's pay). */
 function insuranceYears(now) {
-  const y0 = yearOfISO(now), life = policies().filter(isLifePolicy);
-  const last = Math.max(0, ...life.filter(p => INS_ENDS.has(p.kind)).map(p => insNum(p.endYear) || 0));
+  const y0 = yearOf(now), life = policies().filter(isLifePolicy);
+  const last = Math.max(0, ...life.filter(p => INS_ENDS.has(p.kind)).map(p => numOrNull(p.endYear) || 0));
   const y1 = Math.min(y0 + INS_SPAN_MAX - 1, Math.max(y0 + 9, last + 1));
   const amt = new Map(life.map(p => [p, policyPays(p, y0)]));
   const out = [];
@@ -1444,7 +1430,7 @@ function insuranceDrops(now) {
   const Y = insuranceYears(now), out = [];
   for (let i = 1; i < Y.length; i++) {
     const less = round2(Y[i - 1].own + Y[i - 1].work - Y[i].own - Y[i].work);
-    if (less > 0.005) out.push({ year: Y[i].year, less, ends: policies().filter(p => isLifePolicy(p) && insNum(p.endYear) === Y[i].year).map(p => policyName(p)) });
+    if (less > 0.005) out.push({ year: Y[i].year, less, ends: policies().filter(p => isLifePolicy(p) && numOrNull(p.endYear) === Y[i].year).map(p => policyName(p)) });
   }
   return out;
 }
@@ -1495,29 +1481,27 @@ function shareLabel(kind, S = state.shares) { return String(S?.labels?.[kind] ||
      and the third vesting that Dec 31 everything since Y; then the June add-on (about 1%) on the whole payment
    - atEnd: one March payment in Y+2 of N × (E(Y) + E(Y+1))
    Good and bad years net out inside one payment; a payment is never below $0 and a shortfall isn't carried. */
-const shareNum = v => (v === null || v === '' || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
-const yearOfISO = iso => +String(iso).slice(0, 4);
 function splitThirds(n) { n = Math.max(0, Math.round(Number(n) || 0)); const b = Math.floor(n / 3); return [n - 2 * b, b, b]; }
-function shareGuess(year, S) { return shareNum(S.guess?.byYear?.[year]) ?? shareNum(S.guess?.perShare) ?? 0; }
+function shareGuess(year, S) { return numOrNull(S.guess?.byYear?.[year]) ?? numOrNull(S.guess?.perShare) ?? 0; }
 /* What each share earns in a year: a whole-year figure, or the quarters published so far plus the guess for the rest. */
 function shareEPS(year, S) {
   const e = S.earnings?.[year], guess = shareGuess(year, S);
-  if (plainObj(e) && shareNum(e.year) != null) { const v = shareNum(e.year); return { value: v, earned: v, quarters: 4, estimated: 0, whole: true }; }
+  if (plainObj(e) && numOrNull(e.year) != null) { const v = numOrNull(e.year); return { value: v, earned: v, quarters: 4, estimated: 0, whole: true }; }
   if (Array.isArray(e)) {
-    const nums = e.slice(0, 4).map(shareNum).filter(x => x != null), earned = nums.reduce((a, b) => a + b, 0), estimated = (guess / 4) * (4 - nums.length);
+    const nums = e.slice(0, 4).map(numOrNull).filter(x => x != null), earned = nums.reduce((a, b) => a + b, 0), estimated = (guess / 4) * (4 - nums.length);
     return { value: earned + estimated, earned, quarters: nums.length, estimated, whole: nums.length === 4 };
   }
   return { value: guess, earned: 0, quarters: 0, estimated: guess, whole: false };
 }
 function awardPayments(a, S) {
-  const Y = shareNum(a.start) == null ? NaN : Math.round(Number(a.start)), out = [], g = S.guess || {}, pd = { march: '03-10', june: '06-12', ...(g.payDays || {}) }, N = Number(a.shares) || 0;
+  const Y = numOrNull(a.start) == null ? NaN : Math.round(Number(a.start)), out = [], g = S.guess || {}, pd = { march: '03-10', june: '06-12', ...(g.payDays || {}) }, N = Number(a.shares) || 0;
   if (!Number.isFinite(Y)) return out;
   const E = y => shareEPS(y, S).value;
   const pay = (year, month, amt) => out.push({ date: `${year}-${pd[month]}`, year, month, kind: a.kind, awardId: a.id, hoped: !!a.hoped, amount: round2(Math.max(0, amt)) });
   if (a.kind === 'yearly') for (let y = Y; y <= Y + 2; y++) pay(y + 1, 'march', N * E(y));
   else if (a.kind === 'atEnd') pay(Y + 2, 'march', N * (E(Y) + E(Y + 1)));
   else if (a.kind === 'thirds') {
-    const t = Array.isArray(a.thirds) && a.thirds.length === 3 ? a.thirds.map(x => Number(x) || 0) : splitThirds(N), up = 1 + (shareNum(g.juneInterest) ?? 0) / 100;
+    const t = Array.isArray(a.thirds) && a.thirds.length === 3 ? a.thirds.map(x => Number(x) || 0) : splitThirds(N), up = 1 + (numOrNull(g.juneInterest) ?? 0) / 100;
     let since = 0;
     for (let k = 0; k <= 2; k++) {
       const y = Y + k; since += E(y);
@@ -1529,10 +1513,10 @@ function awardPayments(a, S) {
   return out;
 }
 /* The newest award year typed (an award told about counts, even before it starts); every year up to it is known. */
-function knownThrough(S) { const ys = (S.awards || []).map(a => shareNum(a.start)).filter(v => v != null); return ys.length ? Math.max(...ys) : null; }
-function hopedFirst(S, now) { const kt = knownThrough(S); return Math.max(kt == null ? -Infinity : kt + 1, yearOfISO(now) + 1); }   // never a year whose awards are already known
-function hopedFrom(S, now) { const first = hopedFirst(S, now), typed = shareNum(S.guess?.hopedFrom); return typed != null ? Math.max(first, Math.round(typed)) : first; }
-function hopedShares(S, year, kind) { const f = S.guess?.future || {}; return Math.max(0, Math.round(shareNum(f.byYear?.[year]?.[kind]) ?? shareNum(f.default?.[kind]) ?? 0)); }
+function knownThrough(S) { const ys = (S.awards || []).map(a => numOrNull(a.start)).filter(v => v != null); return ys.length ? Math.max(...ys) : null; }
+function hopedFirst(S, now) { const kt = knownThrough(S); return Math.max(kt == null ? -Infinity : kt + 1, yearOf(now) + 1); }   // never a year whose awards are already known
+function hopedFrom(S, now) { const first = hopedFirst(S, now), typed = numOrNull(S.guess?.hopedFrom); return typed != null ? Math.max(first, Math.round(typed)) : first; }
+function hopedShares(S, year, kind) { const f = S.guess?.future || {}; return Math.max(0, Math.round(numOrNull(f.byYear?.[year]?.[kind]) ?? numOrNull(f.default?.[kind]) ?? 0)); }
 function hopedAwards(S, now, toYear) {
   if (S.guess?.hoped === false) return [];
   const out = [];
@@ -1549,7 +1533,7 @@ function sharePayments(S, now, { toYear = shareWindow(S, now)[2], hoped = S.gues
 }
 /* The next three years: this year and the next two while a payment of this year is still to come, else from next year. */
 function shareWindow(S, now) {
-  const Y = yearOfISO(now), june = `${Y}-${S.guess?.payDays?.june || '06-12'}`, y0 = now < june ? Y : Y + 1;
+  const Y = yearOf(now), june = `${Y}-${S.guess?.payDays?.june || '06-12'}`, y0 = now < june ? Y : Y + 1;
   return [y0, y0 + 1, y0 + 2];
 }
 /* One calendar year's payments (hoped-for awards through the year before, the last that can pay in it), and after `after`. */
@@ -1567,7 +1551,7 @@ function shareGaps(S, now) {
   const kt = knownThrough(S), awards = S.awards || [], out = [];
   const gets = SHARE_KINDS.filter(k => hopedShares(S, null, k) > 0 || (kt != null && awards.some(a => a.kind === k && a.start >= kt - 2 && a.start <= kt)));
   if (kt != null) {
-    const first = Math.max(kt - 2, Math.min(...awards.map(a => shareNum(a.start)).filter(v => v != null)));
+    const first = Math.max(kt - 2, Math.min(...awards.map(a => numOrNull(a.start)).filter(v => v != null)));
     for (let y = first; y <= kt; y++) for (const k of gets) if (!awards.some(a => a.kind === k && Number(a.start) === y)) out.push({ year: y, kind: k, known: true });
   }
   if (S.guess?.hoped !== false) { const from = hopedFrom(S, now); for (let y = from; y <= from + 2; y++) for (const k of gets) if (!hopedShares(S, y, k)) out.push({ year: y, kind: k, known: false }); }
@@ -1595,9 +1579,9 @@ function applyShareCount(S, m) {
     if (Array.isArray(a.thirds) && a.thirds.length === 3) { a.thirds = a.thirds.map(t => Math.round((Number(t) || 0) * m)); a.shares = a.thirds.reduce((x, y) => x + y, 0); }
     else a.shares = Math.round((Number(a.shares) || 0) * m);
   }
-  const f = S.guess.future, times = row => { for (const k of SHARE_KINDS) if (shareNum(row?.[k]) != null) row[k] = Math.round(Number(row[k]) * m); };
+  const f = S.guess.future, times = row => { for (const k of SHARE_KINDS) if (numOrNull(row?.[k]) != null) row[k] = Math.round(Number(row[k]) * m); };
   times(f.default); Object.values(f.byYear || {}).forEach(times);
-  const div = v => (shareNum(v) != null ? Number(v) / m : v);
+  const div = v => (numOrNull(v) != null ? Number(v) / m : v);
   for (const [y, e] of Object.entries(S.earnings || {})) S.earnings[y] = Array.isArray(e) ? e.map(div) : plainObj(e) ? { ...e, year: div(e.year) } : e;
   S.guess.perShare = div(S.guess.perShare);
   for (const y of Object.keys(S.guess.byYear || {})) S.guess.byYear[y] = div(S.guess.byYear[y]);
@@ -1605,7 +1589,7 @@ function applyShareCount(S, m) {
 /* The rate taken off future share payments: the one typed on the Shares page, else this person's top rate on Taxes,
    else the usual flat withholding on bonuses (22% federal, Illinois, Social Security and Medicare). */
 function shareTaxRate(S = state.shares, year = new Date().getFullYear()) {
-  const typed = shareNum(S?.guess?.taxRate);
+  const typed = numOrNull(S?.guess?.taxRate);
   if (typed != null) return typed / 100;
   const y0 = Math.min(year, new Date().getFullYear());
   for (const y of [y0, y0 - 1]) {   // this year's pay on Taxes (typed or from stubs), else last year's; a year with no pay would give Social Security and Medicare alone
@@ -1630,7 +1614,6 @@ function shareCashEvents(from, to, useLens = false) {
    of the year projected; nothing already received is projected again. Layers, each with a switch:
    scheduled money in (pay), the yearly bonus, share payments from awards held and hoped for, and spending. The bonus and
    share payments belong to the shares' owner, so the whose-money menu leaves them out when it leaves that person out. */
-const YEARLY_LAYERS = ['income', 'bonus', 'held', 'hoped', 'spending'];
 
 /* Money out over the last 12 whole months, under the whose-money menu. */
 function spendingBase(now = today()) {
@@ -1643,21 +1626,21 @@ function spendingBase(now = today()) {
 function yearPast(year, now = today()) {
   const txs = lensed(txInRange(`${year}-01-01`, `${year}-12-31`)), f = flowSummary(txs);
   const first = txs.reduce((m, t) => (t.date < m ? t.date : m), '9999-99-99'), S = state.shares;
-  const shares = inLens(S.owner) ? round2(sum(S.payments.filter(p => yearOfISO(p.date) === year).map(p => Number(p.amount) || 0))) : 0;
-  return { year, income: round2(f.income), spending: round2(f.spending), net: round2(f.income - f.spending), partial: year >= yearOfISO(now) || first > `${year}-01-31`, shares };
+  const shares = inLens(S.owner) ? round2(sum(S.payments.filter(p => yearOf(p.date) === year).map(p => Number(p.amount) || 0))) : 0;
+  return { year, income: round2(f.income), spending: round2(f.spending), net: round2(f.income - f.spending), partial: year >= yearOf(now) || first > `${year}-01-31`, shares };
 }
 
 /* One of the next three years. Each layer is rounded on its own; a layer that is switched off is 0. */
 function yearAhead(year, now = today()) {
-  const Y = state.yearly, on = Y.layers, S = state.shares, cur = yearOfISO(now), owner = inLens(S.owner);
+  const Y = state.yearly, on = Y.layers, S = state.shares, cur = yearOf(now), owner = inLens(S.owner);
   const from = year === cur ? addDays(now, 1) : `${year}-01-01`, to = `${year}-12-31`;
   const income = on.income ? round2(sum(state.recurring.filter(r => Number(r.amount) > 0 && recurringInLens(r) && !Y.skip[r.id]).map(r => Number(r.amount) * occurrences(r, from, to).length))) : 0;
-  const rate = shareTaxRate(S, year), bAmt = shareNum(Y.bonus.byYear?.[year]) ?? shareNum(Y.bonus.amount) ?? 0;
+  const rate = shareTaxRate(S, year), bAmt = numOrNull(Y.bonus.byYear?.[year]) ?? numOrNull(Y.bonus.amount) ?? 0;
   const bDate = `${year}-${pad2(Math.min(12, Math.max(1, Math.round(Number(Y.bonus.month) || 12))))}-15`;
   const bonus = on.bonus && owner && bDate > now ? round2(Math.max(0, bAmt) * (1 - rate)) : 0;
   const sy = owner ? shareYear(year, S, now, rate, { after: now }) : null;
   const held = on.held && sy ? round2(sy.heldNet) : 0, hoped = on.hoped && sy ? round2(sy.hopedNet) : 0;
-  const base = shareNum(Y.spending) ?? spendingBase(now) * Math.pow(1 + (shareNum(state.plan?.inflation) ?? 0) / 100, year - cur);
+  const base = numOrNull(Y.spending) ?? spendingBase(now) * Math.pow(1 + (numOrNull(state.plan?.inflation) ?? 0) / 100, year - cur);
   const part = year === cur ? daysBetween(now, to) / daysBetween(`${year - 1}-12-31`, to) : 1;
   const spending = on.spending ? round2(Math.max(0, base) * part) : 0;
   const a = year === cur ? flowSummary(lensed(txInRange(`${year}-01-01`, now))) : null;
@@ -1667,8 +1650,8 @@ function yearAhead(year, now = today()) {
 }
 
 function yearByYear(now = today()) {
-  const win = shareWindow(state.shares, now), cur = yearOfISO(now), aheadYears = win[0] > cur ? [cur, ...win] : win;
-  const years = [...new Set(state.transactions.map(t => yearOfISO(t.date)).filter(y => Number.isFinite(y) && y < aheadYears[0]))].sort((a, b) => a - b);
+  const win = shareWindow(state.shares, now), cur = yearOf(now), aheadYears = win[0] > cur ? [cur, ...win] : win;
+  const years = [...new Set(state.transactions.map(t => yearOf(t.date)).filter(y => Number.isFinite(y) && y < aheadYears[0]))].sort((a, b) => a - b);
   const ahead = aheadYears.map(y => yearAhead(y, now)), drops = [];
   for (let i = 1; i < ahead.length; i++) {   // a drop: less money coming in than the year before (not spending growing with inflation)
     const change = round2(ahead[i].left - ahead[i - 1].left);
@@ -2109,7 +2092,6 @@ const CRYPTO_STALE_DAYS = 7;   // prices move fast; Check-in asks for one older 
 /* Spot bitcoin and ether funds held at a brokerage count as Crypto for allocation (guessAssetClass) */
 const CRYPTO_FUNDS = /^(IBIT|FBTC|GBTC|BITB|ARKB|HODL|BRRR|EZBC|BTCO|BTCW|DEFI|BITO|BTF|ETHA|FETH|ETHE|ETHW|CETH|QETH|EZET|ETHV)$/;
 
-const coinRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function coinBySymbol(sym) { const s = String(sym || '').toUpperCase(); return CRYPTO_COINS.find(c => c[0] === s) || null; }
 /* "bitcoin", "BTC", "Bitcoin (BTC)" → the coin */
 function coinFind(text) {
@@ -2173,9 +2155,9 @@ function coinParse(text) {
   const ments = coinMentions(); if (!ments.length) return null;
   const changes = [];
   for (const seg of s.split(/\s*(?:\band\b|;|,\s*(?=[a-z]))\s*/)) {
-    const hit = ments.find(m => new RegExp(`(^|[^a-z])${coinRe(m.word)}([^a-z]|$)`).test(seg));
+    const hit = ments.find(m => new RegExp(`(^|[^a-z])${escRe(m.word)}([^a-z]|$)`).test(seg));
     if (!hit) continue;
-    const at = new RegExp(`(^|[^a-z])${coinRe(hit.word)}(?=[^a-z]|$)`).exec(seg);
+    const at = new RegExp(`(^|[^a-z])${escRe(hit.word)}(?=[^a-z]|$)`).exec(seg);
     const rest = seg.slice(at.index + at[1].length + hit.word.length);
     const m = rest.match(/^\s*(?:'s\s+)?(?:price\s*)?(?:is\s+|at\s+|@\s*|=\s*|:\s*|to\s+|now\s+|worth\s+|trading\s+at\s+|currently\s+|going for\s+)*\$?\s*(\d+(?:\.\d+)?)\s*(k|thousand|m|million)?\b\s*(?:a coin|per coin|each)?\s*$/);
     if (!m) { if (/\d/.test(rest)) return null; continue; }
@@ -2421,7 +2403,6 @@ const stubNum = v => { if (v === '' || v == null) return null; const n = typeof 
 const stubEmpKey = s => String(s.employer || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(w => w && !/^(the|inc|incorporated|llc|corp|corporation|co|company|ltd|lp|llp|pllc|pc)$/.test(w)).join(' ');
 /* "Acme Corp, Nov 20": how a stub is named in lists and in what's waiting to go to the Mac */
 const stubName = s => `${s.employer || memberName(s.person)}, ${dateLabel(s.date)}`;
-const isPayCat = c => !!c && c.kind === 'income' && !c.rental && /pay|salary|wage|bonus/i.test(c.name);
 
 /* Labels and employer names: nothing that looks like a Social Security number, no run of 5 or more digits, no long
    dashed or masked numbers. */
@@ -2499,7 +2480,7 @@ function stubTies() {
     const stubs = stubsAll().slice().sort((a, b) => a.date.localeCompare(b.date));
     const take = (s, list, how) => { byStub[s.id] = { txs: list, how }; for (const t of list) byTx[t.id] = s.id; };
     for (const s of stubs) { const list = (s.txIds || []).map(id => txs.get(id)).filter(Boolean); if (list.length) take(s, list, 'picked'); }
-    const rank = t => { const ls = txLines(t); return ls.some(l => isPayCat(catById(l.categoryId))) ? 0 : isUncat(t) ? 1 : ls.some(l => catById(l.categoryId)?.kind === 'income') ? 2 : -1; };
+    const rank = t => { const ls = txLines(t); return ls.some(l => isPayCategory(catById(l.categoryId))) ? 0 : isUncat(t) ? 1 : ls.some(l => catById(l.categoryId)?.kind === 'income') ? 2 : -1; };
     const ins = state.transactions.filter(t => t.amount > 0);
     for (const s of stubs) {
       if (byStub[s.id] || !(s.net > 0) || !s.date) continue;
@@ -2567,7 +2548,7 @@ function payDatesLeft(last, freq, year, regs = []) {
   const pair = lo && hi ? [lo, hi] : d <= 15 ? [d, d + 15 >= 30 ? 31 : d + 15] : [Math.max(1, d - 15), d >= 28 ? 31 : d];
   let n = 0;
   for (let m = +last.slice(5, 7); m <= 12; m++) for (const day of pair) {
-    const mk = `${year}-${pad2(m)}`, iso = `${mk}-${pad2(Math.min(day, +monthEnd(mk).slice(8)))}`;
+    const mk = `${year}-${pad2(m)}`, iso = `${mk}-${pad2(Math.min(day, daysInMonth(mk)))}`;
     if (daysBetween(last, iso) >= 7) n++;
   }
   return n;
@@ -2695,7 +2676,7 @@ const keptWithPayroll = (mk, opts) => keptWithPayrollRange(`${mk}-01`, monthEnd(
 /* "401(k) $854, HSA $250" */
 function payrollKindsText(byKind) {
   const names = { retire: '401(k)', roth: 'Roth 401(k)', hsa: 'HSA', other: 'stock or savings plan' };
-  return Object.keys(names).filter(k => byKind[k] > 0).map(k => `${names[k]} ${money(byKind[k], { cents: false })}`).join(', ');
+  return Object.keys(names).filter(k => byKind[k] > 0).map(k => `${names[k]} ${money0(byKind[k])}`).join(', ');
 }
 /* A year's saving through pay, projected from the stubs (for Planning › Retirement): yours, and with your employer's part. */
 function payrollSavingForYear(year) {
@@ -2748,12 +2729,10 @@ function taxDue(year) {
   return { year, X, federal, state, all: round2(federal.due + state.due), withheldAny: X.withheld.federal + X.withheld.state + X.paid.federal + X.paid.state > 0, saved, keeps, room, people };
 }
 /* "a refund of $1,240" / "$860 owed" / "even" */
-const dueWords = (due, o = {}) => (Math.abs(due) < 0.005 ? 'even' : due < 0 ? `a refund of ${money(-due, o)}` : `${money(due, o)} owed`);
 
 /* ---------- What if… ---------- */
 const WI_PERSON = ['gross', 'bonus', 'retire', 'hsa', 'health', 'fedWh', 'stateWh'];
 const WI_HOUSE = ['other', 'status', 'kids', 'charity', 'propertyTax', 'interest'];
-const wiNum = v => (v === '' || v == null || !isFinite(+v) ? null : +v);
 /* What the plan uses for each what-if box (the placeholders). */
 function whatIfPlan(year) {
   const P = taxEstimate(year, { actual: { federal: null, state: null, fica: null } });
@@ -2769,27 +2748,27 @@ function whatIfOver(year, W, plan = whatIfPlan(year), only = null) {
   const on = (who, f) => !only || (only[0] === who && only[1] === f);
   const people = {};
   for (const [id, p] of Object.entries(plan.people)) {
-    const w = W?.people?.[id] || {}, v = f => (on(id, f) ? wiNum(w[f]) : null);
+    const w = W?.people?.[id] || {}, v = f => (on(id, f) ? numOrNull(w[f]) : null);
     const bonus = Math.max(0, v('bonus') || 0), hsa = v('hsa') ?? p.hsa;
     people[id] = { gross: round2((v('gross') ?? p.gross) + bonus), retire: v('retire') ?? p.retire, health: round2(hsa + (v('health') ?? p.health)), hsa,
       fedWh: round2((v('fedWh') ?? p.fedWh) + bonus * BONUS_FED_WH), stateWh: round2((v('stateWh') ?? p.stateWh) + bonus * IL_RATE) };
   }
   const over = { people, actual: { federal: null, state: null, fica: null } }, h = f => (on('h', f) ? W?.[f] : null);
-  if (wiNum(h('other')) != null) over.other = wiNum(h('other'));
+  if (numOrNull(h('other')) != null) over.other = numOrNull(h('other'));
   if (FILING[h('status')]) over.status = h('status');
-  if (wiNum(h('kids')) != null) { over.kids = Math.max(0, Math.round(wiNum(h('kids')))); over.deps = Math.max(0, (plan.P.H.deps || 0) + over.kids - (plan.P.H.kids || 0)); }
-  for (const f of ['charity', 'propertyTax', 'interest']) if (wiNum(h(f)) != null) over[f] = Math.max(0, wiNum(h(f)));
+  if (numOrNull(h('kids')) != null) { over.kids = Math.max(0, Math.round(numOrNull(h('kids')))); over.deps = Math.max(0, (plan.P.H.deps || 0) + over.kids - (plan.P.H.kids || 0)); }
+  for (const f of ['charity', 'propertyTax', 'interest']) if (numOrNull(h(f)) != null) over[f] = Math.max(0, numOrNull(h(f)));
   return over;
 }
 /* Which boxes differ from the plan: [[personId or 'h', field, plan's figure, what-if figure]…] */
 function whatIfChanges(year, W = state.tax?.whatif?.[year], plan = whatIfPlan(year)) {
   const out = [];
   for (const [id, p] of Object.entries(plan.people)) for (const f of WI_PERSON) {
-    const v = wiNum(W?.people?.[id]?.[f]);
+    const v = numOrNull(W?.people?.[id]?.[f]);
     if (v != null && Math.abs(v - p[f]) > 0.004) out.push([id, f, p[f], v]);
   }
   for (const f of WI_HOUSE) {
-    const v = f === 'status' ? (FILING[W?.[f]] ? W[f] : null) : wiNum(W?.[f]);
+    const v = f === 'status' ? (FILING[W?.[f]] ? W[f] : null) : numOrNull(W?.[f]);
     if (v != null && (f === 'status' ? v !== plan.house.status : Math.abs(v - plan.house[f]) > 0.004)) out.push(['h', f, plan.house[f], v]);
   }
   return out;
@@ -2809,11 +2788,11 @@ function whatIf(year) {
   const says = changes.map(c => whatIfSentence(year, W, plan, c)).filter(Boolean);
   if (changes.length > 1) {
     const d = k => round2(what[k] - base[k]);
-    says.push(`All together: ${d('taxes') === 0 ? 'the same tax' : `${money(Math.abs(d('taxes')), { cents: false })} ${d('taxes') < 0 ? 'less' : 'more'} tax`}, ${d('kept') === 0 ? 'the same kept after tax' : `${money(Math.abs(d('kept')), { cents: false })} ${d('kept') < 0 ? 'less' : 'more'} kept after tax`}, and ${refundWords(base.refund, what.refund)}. Each line above is that change on its own.`);
+    says.push(`All together: ${d('taxes') === 0 ? 'the same tax' : `${money0(Math.abs(d('taxes')))} ${d('taxes') < 0 ? 'less' : 'more'} tax`}, ${d('kept') === 0 ? 'the same kept after tax' : `${money0(Math.abs(d('kept')))} ${d('kept') < 0 ? 'less' : 'more'} kept after tax`}, and ${refundWords(base.refund, what.refund)}. Each line above is that change on its own.`);
   }
   return { year, W: W || null, plan, changes, changed: changes.length > 0, X, base, what, rows, says };
 }
-const refundSay = r => (Math.abs(r) < 0.5 ? 'coming out even' : r > 0 ? `a ${money(r, { cents: false })} refund` : `${money(-r, { cents: false })} owed`);
+const refundSay = r => (Math.abs(r) < 0.5 ? 'coming out even' : r > 0 ? `a ${money0(r)} refund` : `${money0(-r)} owed`);
 function refundWords(a, b) {
   if (Math.abs(a - b) < 0.5) return `still ${refundSay(b)}`;
   return `${refundSay(b)} instead of ${refundSay(a)}`;
@@ -2821,7 +2800,7 @@ function refundWords(a, b) {
 /* One change by itself: "Putting $4,000 more in Alex’s 401(k) lowers this year’s tax by $1,158 and take-home by $2,842." */
 function whatIfSentence(year, W, plan, [who, f, was, now]) {
   const A = whatIfFigures(plan.P), B = whatIfFigures(taxEstimate(year, whatIfOver(year, W, plan, [who, f])));
-  const m = n => money(Math.abs(n), { cents: false }), d = round2(now - was), tax = round2(B.taxes - A.taxes), kept = round2(B.kept - A.kept);
+  const m = n => money0(Math.abs(n)), d = round2(now - was), tax = round2(B.taxes - A.taxes), kept = round2(B.kept - A.kept);
   const name = who === 'h' ? '' : memberName(who), solo = Object.keys(plan.people).length < 2, whose = solo ? 'the' : `${name}’s`;
   const taxSay = Math.abs(tax) < 0.5 ? 'doesn’t change this year’s tax' : `${tax < 0 ? 'lowers' : 'raises'} this year’s tax by ${m(tax)}`;
   const keptSay = Math.abs(kept) < 0.5 ? '' : ` and take-home by ${m(kept)}`;
@@ -2829,16 +2808,16 @@ function whatIfSentence(year, W, plan, [who, f, was, now]) {
   if (f === 'retire') return `Putting ${m(d)} ${moreLess} in ${whose} 401(k) ${taxSay}${keptSay}.`;
   if (f === 'hsa') return `Putting ${m(d)} ${moreLess} in ${whose} HSA ${taxSay}${keptSay}. An HSA skips Social Security and Medicare too.`;
   if (f === 'health') return `Paying ${m(d)} ${moreLess} before tax for ${solo ? 'an' : `${name}’s`} FSA and premiums ${taxSay}${keptSay}.`;
-  if (f === 'gross') return `${solo ? 'Pay' : `${name}’s pay`} of ${money(now, { cents: false })} for the year (${m(d)} ${moreLess}) ${taxSay}, and you keep ${m(kept)} ${kept < 0 ? 'less' : 'more'}.`;
+  if (f === 'gross') return `${solo ? 'Pay' : `${name}’s pay`} of ${money0(now)} for the year (${m(d)} ${moreLess}) ${taxSay}, and you keep ${m(kept)} ${kept < 0 ? 'less' : 'more'}.`;
   if (f === 'bonus') return `A ${m(now)} bonus${solo ? '' : ` for ${name}`} adds ${m(tax)} of tax (${m(B.federal - A.federal)} federal, ${m(B.state - A.state)} Illinois, ${m(B.fica - A.fica)} Social Security and Medicare), so you keep ${m(kept)} of it. Ọrọ̀ counts ${m(now * BONUS_FED_WH)} federal and ${m(now * IL_RATE)} Illinois as taken out of the bonus itself.`;
   if (f === 'fedWh' || f === 'stateWh') return `Having ${m(d)} ${moreLess} ${f === 'fedWh' ? 'federal' : 'Illinois'} tax taken out of ${solo ? 'your' : `${name}’s`} pay doesn’t change the tax: it means ${refundWords(A.refund, B.refund)}.`;
-  if (f === 'other') return `Other income of ${money(now, { cents: false })} (${m(d)} ${moreLess}) ${taxSay}.`;
+  if (f === 'other') return `Other income of ${money0(now)} (${m(d)} ${moreLess}) ${taxSay}.`;
   if (f === 'status') return `Filing as ${FILING[now].toLowerCase()} instead of ${FILING[was].toLowerCase()} ${taxSay}.`;
   if (f === 'kids') return `${now} ${now === 1 ? 'child' : 'children'} under 17 instead of ${was} ${taxSay}.`;
   const itemNote = Math.abs(tax) < 0.5 && !taxEstimate(year, whatIfOver(year, W, plan, [who, f])).itemize ? ': the standard deduction is still larger' : '';
-  if (f === 'charity') return `Giving ${money(now, { cents: false })} to charity (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
-  if (f === 'propertyTax') return `Property tax of ${money(now, { cents: false })} (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
-  if (f === 'interest') return `Mortgage interest of ${money(now, { cents: false })} (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
+  if (f === 'charity') return `Giving ${money0(now)} to charity (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
+  if (f === 'propertyTax') return `Property tax of ${money0(now)} (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
+  if (f === 'interest') return `Mortgage interest of ${money0(now)} (${m(d)} ${moreLess}) ${taxSay}${itemNote}.`;
   return '';
 }
 /* Drop a year's what-if (and the holder itself once it's empty, so nothing is left behind to sync). */
@@ -3230,7 +3209,7 @@ function svgBars(spec, W) {
     if (i === spec.best && !j && v > 0 && h > 8) g += `<rect class="bar-cap" x="${x + 0.5}" y="${y}" width="${bw - 1}" height="3" rx="1.5"/>`;
   }));
   g += `<line class="zero${spec.base ? ' base-gold' : ''}" x1="${P.l}" x2="${P.l + iw}" y1="${Y(0)}" y2="${Y(0)}"/>`;
-  for (const i of band >= 44 ? spec.name || [] : (spec.name || []).slice(0, 1)) { const v = spec.series[0].values[i]; if (v != null) g += `<text class="tick bar-name" x="${X(i)}" y="${v < 0 ? Y(v) + 16 : Y(v) - 7}" text-anchor="middle">${esc(money(v, { cents: false }))}</text>`; }   // spec.name: the bars that say their figure
+  for (const i of band >= 44 ? spec.name || [] : (spec.name || []).slice(0, 1)) { const v = spec.series[0].values[i]; if (v != null) g += `<text class="tick bar-name" x="${X(i)}" y="${v < 0 ? Y(v) + 16 : Y(v) - 7}" text-anchor="middle">${esc(money0(v))}</text>`; }   // spec.name: the bars that say their figure
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="chart-tip" hidden></div>`;
 }
 /* Words on a chart colour: white on the deep ones, dark on the pale ones (from --c3 on). */
@@ -3238,11 +3217,14 @@ const onPale = color => (/--c[1-2]\)/.test(color) ? '' : ' pale');
 /* A flat strip of parts, each with its share written in it where there's room. segs: { share: 0 to 1, color, title } */
 const shareStrip = segs => segs.filter(s => s.share > 0).map(s => `<span class="in${onPale(s.color)}" style="width:${s.share * 100}%;background:${s.color}"${s.title ? ` title="${esc(s.title)}"` : ''}>${s.share >= 0.1 ? pct(s.share, 0) : ''}</span>`).join('');
 /* A chart key's swatch: solid, or striped and outlined like a soft (hoped-for) bar. */
+/* The key under a chart: [color, words] for each */
+const legend = items => `<p class="legend">${items.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</p>`;
+const seriesLegend = series => `<p class="legend">${series.map(s => `<span>${legendKey(s)}${esc(s.name)}</span>`).join('')}</p>`;
 function legendKey(s) { return s.soft ? `<i class="soft" style="--k:${s.color}"></i>` : `<i style="background:${s.color}"></i>`; }
 /* What a chart says about one point when the page didn't write its own words. */
 function defaultTip(spec, i) {
   const label = spec.labels ? spec.labels[i] : (spec.xFmt || (x => x))(spec.series[0].points[i]?.x);
-  return `<strong>${esc(label ?? '')}</strong>` + spec.series.map(s => { const v = s.values ? s.values[i] : s.points[i]?.y; return v == null ? '' : `<br>${s.name ? `<i class="tip-key" style="background:${s.color}"></i>${esc(s.name)} ` : ''}${money(v, { cents: false })}`; }).join('');
+  return `<strong>${esc(label ?? '')}</strong>` + spec.series.map(s => { const v = s.values ? s.values[i] : s.points[i]?.y; return v == null ? '' : `<br>${s.name ? `<i class="tip-key" style="background:${s.color}"></i>${esc(s.name)} ` : ''}${money0(v)}`; }).join('');
 }
 /* Lines, bars and stacked areas: a guide follows the pointer or finger and the nearest point speaks; a tap holds it; a
    click (or the button on a held point) opens what's behind it; the arrow keys walk the points. */
@@ -3333,7 +3315,7 @@ function svgSankey(spec, W) {
   const merge = list => {
     const big = list.filter(n => n.saved || n.drawn || n.value / total >= 0.025), small = list.filter(n => !(n.saved || n.drawn || n.value / total >= 0.025));
     const at = big.findIndex(n => n.saved || n.drawn) >= 0 ? big.findIndex(n => n.saved || n.drawn) : big.length;
-    if (small.length > 1) big.splice(at, 0, { name: `${small.length} smaller`, value: sum(small.map(n => n.value)), title: small.map(n => `${n.name} ${money(n.value, { cents: false })}`).join(', ') });
+    if (small.length > 1) big.splice(at, 0, { name: `${small.length} smaller`, value: sum(small.map(n => n.value)), title: small.map(n => `${n.name} ${money0(n.value)}`).join(', ') });
     else big.splice(at, 0, ...small);
     return big;
   };
@@ -3349,10 +3331,10 @@ function svgSankey(spec, W) {
   const off = (h) => top + (inner - h) / 2;
   const lo = off(colH(L)), ro = off(colH(R)), cY = off(centerH);
   const xL = labelW, xC = W / 2 - nodeW / 2, xR = W - labelW - nodeW;
-  const fmt = v => (narrow ? moneyCompact(v) : money(v, { cents: false }));
+  const fmt = v => (narrow ? moneyCompact(v) : money0(v));
   const trunc = n => n.length > (narrow ? 13 : 26) ? n.slice(0, narrow ? 12 : 25) + '…' : n;
   const marks = spec._marks = [];
-  const mark = (n, side) => marks.push({ tip: n.title ? `<strong>${esc(n.name)}</strong><br>${esc(n.title)}` : `<strong>${esc(n.name)}</strong><br>${money(n.value, { cents: false })}, ${pct(n.value / total, 0)} of ${side === 'l' ? 'what came in' : 'the total'}`, pick: spec.pick && !n.title ? () => spec.pick(n, side) : null }) - 1;
+  const mark = (n, side) => marks.push({ tip: n.title ? `<strong>${esc(n.name)}</strong><br>${esc(n.title)}` : `<strong>${esc(n.name)}</strong><br>${money0(n.value)}, ${pct(n.value / total, 0)} of ${side === 'l' ? 'what came in' : 'the total'}`, pick: spec.pick && !n.title ? () => spec.pick(n, side) : null }) - 1;
   const band = (x1, y1, x2, y2, h1, h2, color, i) => {
     const mx = (x1 + x2) / 2;
     return `<path class="sk-band" data-i="${i}" style="fill:${color}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2} L${x2},${y2 + h2} C${mx},${y2 + h2} ${mx},${y1 + h1} ${x1},${y1 + h1} Z"/>`;
@@ -3366,7 +3348,7 @@ function svgSankey(spec, W) {
     cy += n.h;
   });
   g += `<rect class="sk-node center" x="${xC}" y="${cY}" width="${nodeW}" height="${centerH}" rx="2"/>`;
-  if (!narrow) g += `<text class="sk-value" x="${xC + nodeW / 2}" y="${cY - 6}" text-anchor="middle">${money(total, { cents: false })}</text>`;
+  if (!narrow) g += `<text class="sk-value" x="${xC + nodeW / 2}" y="${cY - 6}" text-anchor="middle">${money0(total)}</text>`;
   cy = cY;
   R.forEach((n, i) => {
     const y = ro + n.y, color = n.saved ? 'var(--pos)' : `var(--c${((i + 3) % 8) + 1})`, m = mark(n, 'r');
@@ -3394,7 +3376,7 @@ function svgDonut(spec, W) {
     const path = items.length === 1
       ? `M${pt(r, -Math.PI / 2)} A${r},${r} 0 1 1 ${pt(r, Math.PI * 1.5 - 0.0001)} L${pt(inner, Math.PI * 1.5 - 0.0001)} A${inner},${inner} 0 1 0 ${pt(inner, -Math.PI / 2)} Z`
       : `M${pt(r, s0)} A${r},${r} 0 ${large} 1 ${pt(r, s1)} L${pt(inner, s1)} A${inner},${inner} 0 ${large} 0 ${pt(inner, s0)} Z`;
-    g += `<path class="donut-seg" data-i="${k}" d="${path}" style="fill:${it.color};transform-origin:${cx}px ${cy}px;--i:${k}"><title>${esc(it.label)}: ${money(it.value, { cents: false })} (${pct(it.value / total, 0)})</title></path>`;
+    g += `<path class="donut-seg" data-i="${k}" d="${path}" style="fill:${it.color};transform-origin:${cx}px ${cy}px;--i:${k}"><title>${esc(it.label)}: ${money0(it.value)} (${pct(it.value / total, 0)})</title></path>`;
     a0 = a1;
   });
   g += '</g>';
@@ -3413,7 +3395,7 @@ function wireDonut(host, spec) {
     cur = i;
     segs.forEach((s, k) => s.classList.toggle('on', k === i)); svg.classList.toggle('picking', i >= 0);
     rows.forEach((r, k) => r.classList.toggle('on', k === i));
-    if (cv && cl && spec.center) { cv.textContent = i >= 0 ? money(items[i].value, { cents: false }) : spec.center.value; cl.textContent = i >= 0 ? `${short(items[i].label)}, ${pct(items[i].value / total, 0)}` : spec.center.label; }
+    if (cv && cl && spec.center) { cv.textContent = i >= 0 ? money0(items[i].value) : spec.center.value; cl.textContent = i >= 0 ? `${short(items[i].label)}, ${pct(items[i].value / total, 0)}` : spec.center.label; }
   };
   const open = i => { if (spec.pick) spec.pick(items[i], i); };
   segs.forEach((s, i) => {
@@ -3458,11 +3440,11 @@ function svgTreemap(spec, W) {
   const marks = spec._marks = [];
   for (const r of rects) {
     const big = r.w > 78 && r.h > 40, mid = r.w > 54 && r.h > 22;
-    const m = marks.push({ tip: `<strong>${esc(r.label)}</strong><br>${money(r.value, { cents: false })}, ${pct(r.value / total, 0)} of the total`, pick: r.href ? () => go(r.href) : null }) - 1;
+    const m = marks.push({ tip: `<strong>${esc(r.label)}</strong><br>${money0(r.value)}, ${pct(r.value / total, 0)} of the total`, pick: r.href ? () => go(r.href) : null }) - 1;
     const inner = `<rect class="tm-tile" data-i="${m}" x="${r.x + 1}" y="${r.y + 1}" width="${Math.max(0, r.w - 2)}" height="${Math.max(0, r.h - 2)}" rx="5" style="fill:${r.color}"/>` +
       (mid ? `<text class="tm-label${onPale(r.color)}" x="${r.x + 9}" y="${r.y + 18}">${esc(r.label.length * 7 > r.w - 14 ? r.label.slice(0, Math.max(3, Math.floor((r.w - 14) / 7) - 1)) + '…' : r.label)}</text>` : '') +
-      (big ? `<text class="tm-value${onPale(r.color)}" x="${r.x + 9}" y="${r.y + 35}">${money(r.value, { cents: false })}</text>` : '');
-    g += r.href ? `<a href="${r.href}" aria-label="${esc(r.label)}: ${money(r.value, { cents: false })}">${inner}</a>` : inner;
+      (big ? `<text class="tm-value${onPale(r.color)}" x="${r.x + 9}" y="${r.y + 35}">${money0(r.value)}</text>` : '');
+    g += r.href ? `<a href="${r.href}" aria-label="${esc(r.label)}: ${money0(r.value)}">${inner}</a>` : inner;
   }
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" class="treemap">${g}</svg><div class="chart-tip" hidden></div>`;
 }
@@ -3487,7 +3469,7 @@ function svgHeatmap(spec, W) {
       if (d > end) break;
       const iso = toISO(d), v = spec.days[iso] || 0, x = left + w * (cell + gap), y = top + day * (cell + gap);
       if (day === 0 && d.getMonth() !== lastMonth && d.getDate() <= 7) { g += `<text class="tick" x="${x}" y="11">${MON[d.getMonth()]}</text>`; lastMonth = d.getMonth(); }
-      const m = marks.push({ tip: `<strong>${DOW[d.getDay()]}, ${dateLabel(iso, true)}</strong><br>${v ? money(v, { cents: false }) + ' spent' : 'Nothing spent'}`, pick: v && spec.pick ? () => spec.pick(iso) : null }) - 1;
+      const m = marks.push({ tip: `<strong>${DOW[d.getDay()]}, ${dateLabel(iso, true)}</strong><br>${v ? money0(v) + ' spent' : 'Nothing spent'}`, pick: v && spec.pick ? () => spec.pick(iso) : null }) - 1;
       g += `<rect class="hm l${level(v)}" data-i="${m}" x="${x}" y="${y}" width="${cell}" height="${cell}" rx="${Math.min(4, cell / 4)}"/>`;
       d.setDate(d.getDate() + 1);
     }
@@ -4058,7 +4040,6 @@ function compileNameList(list) {
 }
 let _catLists = null;
 function catLists() { return _catLists || (_catLists = { merchants: compileNameList(MERCHANTS), words: compileNameList(NAME_WORDS) }); }
-function knownMerchantCount() { return MERCHANTS.reduce((n, [, , a]) => n + (typeof a === 'string' ? a.split('|').length : 0), 0); }
 
 function categoryIdByName(name) {
   if (!name) return null;
@@ -4538,7 +4519,7 @@ function renderPositionsStep(box) {
   const srcs = Object.keys(IMP.srcMap);
   const total = sum(P.filter(p => p.include).map(p => p.value));
   box.innerHTML = `
-    <p class="lede">${P.length} holding${P.length === 1 ? '' : 's'} worth ${money(total, { cents: false })} in ${srcs.length} account${srcs.length === 1 ? '' : 's'}. Choose where each account goes in Ọrọ̀.</p>
+    <p class="lede">${P.length} holding${P.length === 1 ? '' : 's'} worth ${money0(total)} in ${srcs.length} account${srcs.length === 1 ? '' : 's'}. Choose where each account goes in Ọrọ̀.</p>
     <div class="map-list">${srcs.map((src, k) => `
       <div class="map-row">
         <span class="map-src">${esc(src || IMP.fileName)}</span>
@@ -4882,7 +4863,7 @@ function renderBatchStep(box) {
       const P = it.positions.filter(p => p.include), total = sum(P.map(p => p.value));
       if (it.include) nPosFiles++;
       const srcs = Object.keys(it.srcMap);
-      return `<section class="batch-item ${it.include ? '' : 'off'}">${head}<span class="muted small">Holdings · ${P.length} position${P.length === 1 ? '' : 's'} · ${money(total, { cents: false })}</span></header>
+      return `<section class="batch-item ${it.include ? '' : 'off'}">${head}<span class="muted small">Holdings · ${P.length} position${P.length === 1 ? '' : 's'} · ${money0(total)}</span></header>
         ${srcs.map((src, j) => `<div class="batch-row"><label class="field"><span>${esc(src || 'Into')}</span><select data-bsrc="${k}|${j}">${invAccountOptions(it.srcMap[src])}</select></label>
           ${it.srcMap[src] === '__new' ? `<label class="field"><span>New account name</span><input data-bsrcname="${k}|${j}" value="${esc(it.srcNames?.[src] ?? (src || 'Brokerage'))}"></label>${members().length > 1 ? `<label class="field"><span>Owner</span><select data-bsrcowner="${k}|${j}">${memberOptions(it.srcOwners?.[src] || defaultOwner())}</select></label>` : ''}` : ''}</div>`).join('')}
         <p class="muted small">Replaces the current holdings in ${srcs.length === 1 ? 'that account' : 'those accounts'} with this snapshot.</p></section>`;
@@ -4999,8 +4980,7 @@ const APP = {
   venmo: { label: 'Venmo', bank: /\bVENMO\b/i, raw: 'VENMO' },
   cashapp: { label: 'Cash App', bank: /CASH ?APP|SQUARE CASH|\bSQC\b/i, raw: 'CASH APP' },
 };
-const andList = a => a.length <= 1 ? (a[0] || '') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
-const appLabels = srcs => andList((srcs.length ? srcs : ['paypal']).map(s => APP[s].label));
+const appLabels = srcs => listWords((srcs.length ? srcs : ['paypal']).map(s => APP[s].label));
 const PP_WHY = {
   card: 'Paid by card or bank. Import that statement, then this file again.',
   balance: 'Looks paid from your PayPal balance (or PayPal Credit), so no card or bank line shows it.',
@@ -5437,7 +5417,7 @@ function p2pMatchRow(src, w, t, hist) {
   if (w.kind === 'cashout') {
     const ppl = w.parts.filter(x => !x.fund), names = [...new Set(ppl.map(x => x.p.name || 'Someone'))];
     ids = ppl.map(x => x.p.id);
-    payee = `${A.label} from ${names.length <= 2 ? andList(names) : `${names[0]}, ${names[1]} and ${names.length - 2} more`}`;
+    payee = `${A.label} from ${names.length <= 2 ? listWords(names) : `${names[0]}, ${names[1]} and ${names.length - 2} more`}`;
     raw = `${A.raw} FROM ${names.join(', ')}`;
     const whole = ppl.length === 1 && !w.short && Math.abs(ppl[0].amt - ppl[0].p.amount) < 0.005;
     memo = whole ? ppl[0].p.note : [...ppl.map(x => `${x.p.name || 'Someone'} ${money(x.amt)}${Math.abs(x.amt - x.p.amount) > 0.005 ? ` of ${money(x.p.amount)}` : ''}${x.p.note ? `: ${x.p.note}` : ''}`),
@@ -5463,7 +5443,7 @@ function p2pMatchRow(src, w, t, hist) {
    each purchase under that person. Importing a file again adds nothing new but marks whose card it was on the
    transactions already there, leaving any you assigned to someone yourself as they are. */
 const cardL4 = v => { const d = String(v || '').replace(/\D/g, ''); return d.length >= 4 ? d.slice(-4) : ''; };
-const isTransferTx = t => catById(t.categoryId)?.kind === 'transfer';
+const isTransferTx = t => isTransferCat(t.categoryId);
 /* Plaid's cardholder on a transaction (its account_owner): usually empty, but on one account with several cards it can
    name the card, by the cardholder's name and/or the card's last 4. The last 4 when it has them (the same as a QFX's),
    otherwise the name as the bank gives it. */
@@ -5697,18 +5677,36 @@ function newCatModal({ ids, bulk = false }) {
 /* ================= shared UI: router, shell, modal, toast, visual helpers ================= */
 const UI = { nwRange: '12', lens: '', mode: 'detailed' };
 try { UI.mode = localStorage.getItem('keel.mode') || 'detailed'; UI.lens = sessionStorage.getItem('keel.lens') || ''; } catch (e) { /* storage blocked */ }
+const WAIT_DOTS = '<span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+function setLens(v) { UI.lens = v; try { sessionStorage.setItem('keel.lens', v); } catch (e) { /* storage blocked */ } }   // whose money, for this visit
 
+function setMode(m) { UI.mode = m; try { localStorage.setItem('keel.mode', m); } catch (e) { /* ignore */ } render(); }
+const modeButtons = () => `<div class="seg mode" role="group" aria-label="Detail level"><button class="${UI.mode === 'simple' ? 'on' : ''}" data-mode="simple">Simple</button><button class="${UI.mode === 'detailed' ? 'on' : ''}" data-mode="detailed">Detailed</button></div>`;
+
+/* Every page, in menu order: id, name, the menu group it sits under, and what it does:
+     lens    the whose-money menu filters it          mode    it has Simple and Detailed
+     keep    its filters stay as you left them while you move around the app (they reset when the app restarts or locks)
+     tab     it's in the bar at the bottom on iPhone and an upright iPad; the rest sit under More, where `more` says what they are */
 const PAGES = [
-  ['overview', 'Overview', ''], ['checkin', 'Check-in', ''], ['transactions', 'Transactions', ''], ['budget', 'Budget', ''], ['cashflow', 'Cash flow', ''], ['reports', 'Reports', ''], ['review', 'Monthly review', ''],
-  ['accounts', 'Accounts', 'Wealth'], ['balance', 'Balance sheet', 'Wealth'], ['investments', 'Investments', 'Wealth'], ['property', 'Property', 'Wealth'],
-  ['planning', 'Planning', 'Plan'], ['taxes', 'Taxes', 'Plan'], ['shares', 'Shares', 'Plan'], ['insurance', 'Insurance', 'Plan'],
-  ['data', 'Settings', 'end'],
+  ['overview', 'Overview', '', { lens: true, mode: true, tab: true }],
+  ['checkin', 'Check-in', '', { more: 'What needs you today, this week or this month' }],
+  ['transactions', 'Transactions', '', { lens: true, mode: true, keep: true, tab: true }],
+  ['budget', 'Budget', '', { mode: true, keep: true, tab: true }],
+  ['cashflow', 'Cash flow', '', { lens: true, more: 'Bills, paychecks and the next 90 days' }],
+  ['reports', 'Reports', '', { lens: true, mode: true, keep: true, more: 'Money in and out, spending, income statement' }],
+  ['review', 'Monthly review', '', { more: 'Close out the month together' }],
+  ['accounts', 'Accounts', 'Wealth', { lens: true, mode: true, tab: true }],
+  ['balance', 'Balance sheet', 'Wealth', { mode: true, more: 'Who owns what, and what’s out of your estate' }],
+  ['investments', 'Investments', 'Wealth', { lens: true, more: 'Holdings, allocation and fees' }],
+  ['property', 'Property', 'Wealth', { more: 'Home, rental and other assets' }],
+  ['planning', 'Planning', 'Plan', { keep: true, more: 'Retirement, goals, debt payoff' }],
+  ['taxes', 'Taxes', 'Plan', { keep: true, more: 'Schedule E and deductions for your CPA' }],
+  ['shares', 'Shares', 'Plan', { more: 'Work share awards and what they could pay' }],
+  ['insurance', 'Insurance', 'Plan', { more: 'Life, disability and long-term care' }],
+  ['data', 'Settings', 'end', { more: 'Sync, security, household, rules' }],
 ];
-/* The whose-money menu filters these pages; Simple/Detailed changes these. Each shows only where it does something. */
-const LENS_PAGES = new Set(['overview', 'transactions', 'reports', 'accounts', 'investments', 'cashflow']);
-const MODE_PAGES = new Set(['overview', 'budget', 'transactions', 'accounts', 'reports', 'balance']);
-/* iPhone and iPad portrait: four main sections in a tab bar at the bottom, everything else under More */
-const TAB_PAGES = ['overview', 'transactions', 'budget', 'accounts'];
+const pageHas = (id, what) => !!PAGES.find(p => p[0] === id)?.[3][what];
+const pageName = id => PAGES.find(p => p[0] === id)?.[1] || '';
 /* The tab bar's signs come from the àdìrẹ cloth: rings, a cowrie (once money itself), a comb, diamonds. Classic has its own. */
 const TAB_ICONS = {
   overview: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
@@ -5741,53 +5739,19 @@ function setParam(k, v) {
   render();
 }
 
-/* ---------- household members ---------- */
-const members = () => state.settings.members || [{ id: 'joint', name: 'Joint' }];
-const memberName = id => members().find(m => m.id === id)?.name || 'Joint';
-const memberColor = id => { const i = members().findIndex(m => m.id === id); return `var(--c${((i < 0 ? 0 : i) % 8) + 1})`; };
-function personOf(t) { return t.person || acctById(t.accountId)?.owner || 'joint'; }
-
-/* Owners: people (adults and children) and others (trusts, charities, someone else). Children's accounts, irrevocable
-   trusts, charities and others are outside your estate: listed on Balance sheet › Out of estate, left out of net worth. */
-const OWNER_ROLES = { adult: 'Adult', kid: 'Child', revocable: 'Revocable trust', irrevocable: 'Irrevocable trust', charity: 'Charity or DAF', other: 'Someone else' };
-const OUT_OF_ESTATE = new Set(['kid', 'irrevocable', 'charity', 'other']);
-const roleOf = id => (id || 'joint') === 'joint' ? 'joint' : (members().find(m => m.id === id)?.role || 'adult');
-const isPerson = id => ['joint', 'adult', 'kid'].includes(roleOf(id));
-const people = () => members().filter(m => isPerson(m.id));
-const inEstate = id => !OUT_OF_ESTATE.has(roleOf(id));
-const acctInEstate = a => inEstate(a.owner || 'joint');
-const hasKids = () => members().some(m => roleOf(m.id) === 'kid');
-
-/* The whose-money menu: '' everyone, 'nokids' everyone but the children, or one person */
-function lensOwners() {
-  if (!UI.lens) return null;
-  if (UI.lens === 'nokids') return hasKids() ? new Set(members().filter(m => roleOf(m.id) !== 'kid').map(m => m.id)) : null;
-  return members().some(m => m.id === UI.lens) ? new Set([UI.lens]) : null;
-}
-const lensActive = () => !!lensOwners();
-const inLens = id => { const s = lensOwners(); return !s || s.has(id || 'joint'); };
-function lensAccounts(list = activeAccounts()) { const s = lensOwners(); return s ? list.filter(a => s.has(a.owner || 'joint')) : list; }
-function lensLabel() { return !lensActive() ? 'Everyone' : UI.lens === 'nokids' ? 'Without the kids' : memberName(UI.lens); }
-/* When the menu shows one child (or a trust), their own accounts are what "net worth" means on screen */
-const lensSingleOut = () => lensActive() && UI.lens !== 'nokids' && !inEstate(UI.lens);
-/* A new account's owner: the person the menu is showing, otherwise joint */
-function defaultOwner() { return UI.lens && members().some(m => m.id === UI.lens) ? UI.lens : 'joint'; }
-function lensed(txs) { const s = lensOwners(); return s ? txs.filter(t => s.has(personOf(t))) : txs; }
+/* ---------- choosing a person ---------- */
 function memberOptions(sel, inherit, peopleOnly = false) {   // owners include trusts and charities; who spent something is a person
   return (inherit ? `<option value="">${esc(inherit)}</option>` : '') + (peopleOnly ? people() : members()).map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
 }
 
-/* Filters on these pages (month, account, category, report period, tax year…) stay as you left them while you move
-   around the app. They reset when the app restarts or locks. */
-const STICKY_PAGES = new Set(['transactions', 'budget', 'reports', 'planning', 'taxes']);
 function render() {
   if (!$('#main')) return;
   {
     const page = route().page, qs = location.hash.split('?')[1] || '';
-    const back = STICKY_PAGES.has(page) && page !== UI.lastPage && !qs && UI.sticky?.[page];
+    const back = pageHas(page, 'keep') && page !== UI.lastPage && !qs && UI.sticky?.[page];
     UI.lastPage = page;
     if (back) { location.replace(`#/${page}?${UI.sticky[page]}`); return; }   // coming back from another section: pick up where you were
-    if (STICKY_PAGES.has(page)) (UI.sticky ||= {})[page] = qs;
+    if (pageHas(page, 'keep')) (UI.sticky ||= {})[page] = qs;
   }
   invalidate();
   const ae = document.activeElement;
@@ -5823,8 +5787,8 @@ function render() {
   decorateSortable($('#main'));   // headings you can click to sort (51-sort.js)
   if (UI.navCheckin !== (state.settings.checkin !== false) || UI.navLook !== state.settings.look) buildShell();   // Check-in was turned on or off, or the look changed
   $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.page === page));
-  $$('#tabbar [data-tab-page]').forEach(a => { const on = a.dataset.tabPage === page || (a.dataset.tabPage === 'more' && !TAB_PAGES.includes(page)); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  document.title = `${PAGES.find(p => p[0] === page)[1]} · Ọrọ̀`;
+  $$('#tabbar [data-tab-page]').forEach(a => { const on = a.dataset.tabPage === page || (a.dataset.tabPage === 'more' && !pageHas(page, 'tab')); a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  document.title = `${pageName(page)} · Ọrọ̀`;
   paintTopbar(page);
   drawCharts($('#main'));
   if (focusSel) {
@@ -5927,17 +5891,16 @@ function buildShell() {
   }
   $('#nav').innerHTML = html;
   const tb = $('#tabbar');
-  if (tb) tb.innerHTML = TAB_PAGES.map(id => `<a href="#/${id}" data-tab-page="${id}">${tabIcon(id)}<span>${PAGES.find(p => p[0] === id)[1]}</span></a>`).join('')
+  if (tb) tb.innerHTML = PAGES.filter(p => p[3].tab).map(([id, label]) => `<a href="#/${id}" data-tab-page="${id}">${tabIcon(id)}<span>${label}</span></a>`).join('')
     + `<button type="button" data-act="more-pages" data-tab-page="more">${tabIcon('more')}<span>More</span></button>`;
 }
 /* The More sheet on iPhone: the pages that aren't in the tab bar, plus Money date */
 function morePagesSheet() {
   const { page } = route();
-  const desc = { balance: 'Who owns what, and what’s out of your estate', checkin: 'What needs you today, this week or this month', cashflow: 'Bills, paychecks and the next 90 days', investments: 'Holdings, allocation and fees', property: 'Home, rental and other assets', reports: 'Money in and out, spending, income statement', planning: 'Retirement, goals, debt payoff', shares: 'Work share awards and what they could pay', insurance: 'Life, disability and long-term care', taxes: 'Schedule E and deductions for your CPA', review: 'Close out the month together', data: 'Sync, security, household, rules' };
-  const links = shownPages().filter(([id]) => !TAB_PAGES.includes(id)).map(([id, label]) => `<a class="more-link ${id === page ? 'on' : ''}" href="#/${id}" data-close><strong>${label}</strong><span>${desc[id] || ''}</span></a>`).join('');
+  const links = shownPages().filter(p => !p[3].tab).map(([id, label, , is]) => `<a class="more-link ${id === page ? 'on' : ''}" href="#/${id}" data-close><strong>${label}</strong><span>${is.more || ''}</span></a>`).join('');
   openModal({ title: 'More', body: `<div class="more-list">${links}</div>
     <div class="more-row"><button class="btn money-date-btn" data-act="more-money-date">Money date</button>
-    ${MODE_PAGES.has(page) ? `<div class="seg mode" role="group" aria-label="Detail level"><button class="${UI.mode === 'simple' ? 'on' : ''}" data-mode="simple">Simple</button><button class="${UI.mode === 'detailed' ? 'on' : ''}" data-mode="detailed">Detailed</button></div>` : ''}</div>` });
+    ${pageHas(page, 'mode') ? modeButtons() : ''}</div>` });
   $('#modal')?.classList.add('sheet');
 }
 function lensOptions() {
@@ -5947,16 +5910,14 @@ function lensOptions() {
 }
 function paintTopbar(page) {
   const tb = $('#topbar'); if (!tb) return;
-  const lensOn = LENS_PAGES.has(page), modeOn = MODE_PAGES.has(page);
+  const lensOn = pageHas(page, 'lens'), modeOn = pageHas(page, 'mode');
   tb.innerHTML = `
     <button class="search-btn" data-act="palette" aria-label="Search or jump to (Command K)"><span>Search or jump to…</span><kbd>⌘K</kbd></button>
     <div class="tb-right">
       ${people().length > 1 && lensOn ? `<label class="lens ${lensActive() ? 'on' : ''}" title="Whose money to show on this page">
         <span class="sr">Whose money</span>
         <select id="lens-select" aria-label="Whose money">${lensOptions()}</select></label>` : ''}
-      ${modeOn ? `<div class="seg mode" role="group" aria-label="Detail level">
-        <button class="${UI.mode === 'simple' ? 'on' : ''}" data-mode="simple">Simple</button><button class="${UI.mode === 'detailed' ? 'on' : ''}" data-mode="detailed">Detailed</button>
-      </div>` : ''}
+      ${modeOn ? modeButtons() : ''}
       ${talkOn() ? `<button class="btn small talk-btn ${TALK.open ? 'on' : ''}" data-talk-open="" title="Talk to Ọrọ̀: change transactions or accounts by saying it (T)">${MIC_ICON} Talk</button>` : ''}
       <button class="btn small money-date-btn" data-act="money-date" title="Walk through a month together, one screen at a time">Money date</button>
       <button class="icon-btn eye" data-act="privacy" aria-pressed="${state.settings.privacy ? 'true' : 'false'}" title="${state.settings.privacy ? 'Show amounts' : 'Hide amounts'} (⇧P)">${state.settings.privacy ? EYE_OFF : EYE}</button>
@@ -6071,8 +6032,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const amt = (n, opts) => `<span class="num ${signClass(n)}">${money(n, opts)}</span>`;
-const ORO_BUILD = 'ac3d9fa';
+const ORO_BUILD = '57b5808';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -6083,11 +6043,9 @@ const jumpBar = items => `<nav class="jump" aria-label="On this page">${items.ma
 function pageHead(title, sub, actions = '') {
   return `<header class="page-head"><div><h1>${esc(title).replace(/Ọrọ̀/g, '<span class="wordmark">Ọrọ̀</span>')}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div><div class="actions">${actions}</div></header>`;
 }
-/* "Net worth", "Net worth · Without the kids", or "Amara’s accounts" when the menu shows one child or trust */
-function nwLabel() { return !lensActive() ? 'Net worth' : lensSingleOut() ? `${memberName(UI.lens)}’s accounts` : UI.lens === 'nokids' ? 'Net worth' : `Net worth · ${memberName(UI.lens)}`; }
 function outEstateLine(t) {
   if (!t.outAccounts || lensSingleOut()) return '';
-  return `<p class="out-estate-line"><a href="#/balance?t=out">Out of estate</a> <span class="num">${money(t.outEstate, { cents: false })}</span> <span class="muted">not counted: children’s accounts, trusts and others</span></p>`;
+  return `<p class="out-estate-line"><a href="#/balance?t=out">Out of estate</a> <span class="num">${money0(t.outEstate)}</span> <span class="muted">not counted: children’s accounts, trusts and others</span></p>`;
 }
 function lensNote() { return lensActive() ? `<p class="lens-note">${UI.lens === 'nokids' ? 'Showing everyone except the children.' : `Showing ${esc(memberName(UI.lens))}’s money only.`} <button class="linklike" data-lens="">Show everyone</button></p>` : ''; }
 function monthNav(mk, param = 'm') {
@@ -6125,7 +6083,7 @@ function deltaChip(now, then, opts = {}) {
   if (then == null || !isFinite(then)) return '';
   const d = now - then, good = opts.inverse ? d < 0 : d > 0;
   if (Math.abs(d) < 0.5) return '<span class="chip flat">no change</span>';
-  return `<span class="chip ${good ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${money(Math.abs(d), { cents: false })}${opts.pct && then ? ` · ${pct(Math.abs(d / then), 0)}` : ''}</span>`;
+  return `<span class="chip ${good ? 'good' : 'bad'}">${d > 0 ? '▲' : '▼'} ${money0(Math.abs(d))}${opts.pct && then ? ` · ${pct(Math.abs(d / then), 0)}` : ''}</span>`;
 }
 function formData(root) {
   const o = {};
@@ -6146,6 +6104,8 @@ function fitModal() {
   w.style.top = `${vv.offsetTop}px`; w.style.height = `${vv.height}px`; w.style.bottom = 'auto';
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitModal); visualViewport.addEventListener('scroll', fitModal); }
+/* The buttons under a window that adds something or edits it: Delete only when it's already there */
+const saveRow = (old, add) => `${old ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${old ? 'Save' : add}</button>`;
 function emptyState(title, text, actions) {
   return `<div class="empty"><h2>${esc(title)}</h2><p>${text}</p><div class="actions">${actions || ''}</div></div>`;
 }
@@ -6337,7 +6297,6 @@ function flowLines(txs, kind) {
 }
 const TRANSFER_NOTE = 'Card payments and moves between your own accounts are left out.';
 function drillFlow(kind, mk = thisMonth()) {
-  if (kind === 'kept') return drillKept(mk);
   const txs = lensed(txInMonth(mk)), rows = flowLines(txs, kind), total = round2(sum(rows.map(r => r.amount))), M = monthLabel(mk);
   drill({ title: kind === 'in' ? `Money in, ${M}` : `Spent in ${M}`, rows, total, href: `#/transactions?m=${mk}`, head: kind === 'out' && rows.length ? paceChart(mk, true, 170) : '',
     sub: kind === 'in' ? `Everything that came in${lensActive() ? ` for ${esc(lensLabel())}` : ''}: paychecks, rent, interest and anything else filed as money in.` : `Everything that went out${lensActive() ? ` for ${esc(lensLabel())}` : ''}. Money back shows with a minus and comes off the total.`,
@@ -6365,7 +6324,7 @@ function drillGroup(label, mk = thisMonth()) {
   const cats = [...new Set(rows.map(r => r.categoryId || '_none'))].map(id => ({ id, v: acts[id] })).sort((a, b) => b.v - a.v);
   const top = cats[0]?.v || 1;
   drill({ title: `${label}, ${monthLabel(mk)}`, rows, total: round2(sum(rows.map(r => r.amount))), href: label === 'Uncategorized' ? `#/transactions?m=${mk}&cat=_none` : `#/transactions?m=${mk}`,
-    head: cats.length > 1 ? `<ul class="drill-bars">${cats.slice(0, 6).map(c => `<li><span>${esc(c.id === '_none' ? 'Uncategorized' : catName(c.id))}</span><div class="meter"><span style="width:${(c.v / top * 100).toFixed(1)}%"></span></div><strong class="num">${money(c.v, { cents: false })}</strong></li>`).join('')}</ul>` : '' });
+    head: cats.length > 1 ? `<ul class="drill-bars">${cats.slice(0, 6).map(c => `<li><span>${esc(c.id === '_none' ? 'Uncategorized' : catName(c.id))}</span><div class="meter"><span style="width:${(c.v / top * 100).toFixed(1)}%"></span></div><strong class="num">${money0(c.v)}</strong></li>`).join('')}</ul>` : '' });
 }
 function drillCat(catId, mk = thisMonth()) {
   const c = catById(catId), txs = lensed(txInMonth(mk)), rows = [];
@@ -6376,7 +6335,7 @@ function drillCat(catId, mk = thisMonth()) {
   rows.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
   const v = c && c.kind === 'expense' && c.budget > 0 ? budgetView(c, mk) : null;
   drill({ title: `${c ? c.name : 'Uncategorized'}, ${monthLabel(mk)}`, rows, total: round2(sum(rows.map(r => r.amount))), href: `#/transactions?m=${mk}&cat=${encodeURIComponent(catId)}`,
-    sub: v ? (v.period === 'year' ? `${money(v.actual, { cents: false })} of ${money(v.budget, { cents: false })} for the year so far.` : `Budget ${money(v.budget + (v.carry || 0), { cents: false })}${v.carry ? ` (${money(v.budget, { cents: false })} plus ${money(v.carry, { cents: false })} carried over)` : ''}: ${v.available >= 0 ? `${money(v.available, { cents: false })} left` : `${money(-v.available, { cents: false })} over`}.`) : '' });
+    sub: v ? (v.period === 'year' ? `${money0(v.actual)} of ${money0(v.budget)} for the year so far.` : `Budget ${money0(v.budget + (v.carry || 0))}${v.carry ? ` (${money0(v.budget)} plus ${money0(v.carry)} carried over)` : ''}: ${v.available >= 0 ? `${money0(v.available)} left` : `${money0(-v.available)} over`}.`) : '' });
 }
 /* What counts as a day's spending on the Daily spending calendar: flexible spending, not the fixed bills. */
 function isDailySpend(l) { const c = catById(l.categoryId); return c ? c.kind === 'expense' && !c.rental && !/Mortgage|Auto payment|Childcare/.test(c.name) : l.amount < 0; }
@@ -6390,10 +6349,10 @@ function drillDay(iso) {
 function drillMonth(mk) {
   const txs = lensed(txInMonth(mk)), f = flowSummary(txs), groups = spendByGroup(txs), top = groups[0]?.value || 1;
   openModal({ title: monthLabel(mk), id: 'drill', wide: true, body: `
-    <dl class="kpis three drill-kpis"><div><dt>Money in</dt><dd class="num pos">${money(f.income, { cents: false })}</dd><button class="linklike small" data-drill="in|${mk}">See each one</button></div>
-      <div><dt>Spent</dt><dd class="num">${money(f.spending, { cents: false })}</dd><button class="linklike small" data-drill="out|${mk}">See each one</button></div>
-      <div><dt>Kept</dt><dd class="num ${signClass(f.net)}">${money(f.net, { cents: false })}</dd><span class="muted small">${isFinite(f.rate) ? `${pct(f.rate, 0)} of what came in` : ''}</span></div></dl>
-    ${groups.length ? `<h3>Where it went</h3><ul class="drill-bars">${groups.slice(0, 8).map(g => `<li><button class="linklike" data-drill="group|${esc(g.label)}|${mk}">${esc(g.label)}</button><div class="meter"><span style="width:${(g.value / top * 100).toFixed(1)}%"></span></div><strong class="num">${money(g.value, { cents: false })}</strong></li>`).join('')}</ul>` : '<p class="muted">No spending recorded that month.</p>'}`,
+    <dl class="kpis three drill-kpis"><div><dt>Money in</dt><dd class="num pos">${money0(f.income)}</dd><button class="linklike small" data-drill="in|${mk}">See each one</button></div>
+      <div><dt>Spent</dt><dd class="num">${money0(f.spending)}</dd><button class="linklike small" data-drill="out|${mk}">See each one</button></div>
+      <div><dt>Kept</dt><dd class="num ${signClass(f.net)}">${money0(f.net)}</dd><span class="muted small">${isFinite(f.rate) ? `${pct(f.rate, 0)} of what came in` : ''}</span></div></dl>
+    ${groups.length ? `<h3>Where it went</h3><ul class="drill-bars">${groups.slice(0, 8).map(g => `<li><button class="linklike" data-drill="group|${esc(g.label)}|${mk}">${esc(g.label)}</button><div class="meter"><span style="width:${(g.value / top * 100).toFixed(1)}%"></span></div><strong class="num">${money0(g.value)}</strong></li>`).join('')}</ul>` : '<p class="muted">No spending recorded that month.</p>'}`,
     actions: `<a class="btn" href="#/transactions?m=${mk}" data-close>Open in Transactions</a><button class="btn primary" data-close>Done</button>` });
 }
 /* Net worth from one month's end to the next, account by account (the same accounts the figure counts). */
@@ -6414,11 +6373,11 @@ function drillNetWorth(mk = thisMonth()) {
   if (!state.snapshots[prev]) return openModal({ title: `Net worth, ${monthLabel(mk)}`, id: 'drill', body: `<p class="muted">There’s no record of ${monthLabel(prev)} to compare with. History builds month by month; you can add past balances from each account’s History.</p>`, actions: '<button class="btn primary" data-close>Done</button>' });
   openModal({ title: `What changed in ${monthLabel(mk)}`, id: 'drill', wide: true, body: `<p class="drill-sub">Each account from the end of ${P} to ${mk === thisMonth() ? 'today' : `the end of ${MONTHS[+mk.slice(5) - 1]}`}. What you owe counts as a minus, so paying a loan down shows as a plus.</p>
     ${rows.length ? `<div class="scroll-table tall"><table class="ledger compact drill-table"><thead><tr><th>Account</th><th class="num">End of ${P}</th><th class="num">${mk === thisMonth() ? 'Now' : `End of ${MON[+mk.slice(5) - 1]}`}</th><th class="num">Change</th></tr></thead>
-      <tbody>${rows.map(r => `<tr class="drill-row" ${acctById(r.id) ? `data-edit-acct="${esc(r.id)}" tabindex="0"` : ''}><th scope="row">${esc(r.name)}${r.isNew ? ' <span class="tag soft">new</span>' : ''}</th><td class="num muted">${money(r.was, { cents: false })}</td><td class="num">${money(r.now, { cents: false })}</td><td class="num ${signClass(r.d)}">${money(r.d, { cents: false, sign: true })}</td></tr>`).join('')}</tbody>
+      <tbody>${rows.map(r => `<tr class="drill-row" ${acctById(r.id) ? `data-edit-acct="${esc(r.id)}" tabindex="0"` : ''}><th scope="row">${esc(r.name)}${r.isNew ? ' <span class="tag soft">new</span>' : ''}</th><td class="num muted">${money0(r.was)}</td><td class="num">${money0(r.now)}</td><td class="num ${signClass(r.d)}">${money(r.d, { cents: false, sign: true })}</td></tr>`).join('')}</tbody>
       <tfoot><tr><th colspan="3" scope="row">Change in ${esc(nwLabel().toLowerCase())}</th><td class="num total ${signClass(total)}">${money(total, { cents: false, sign: true })}</td></tr></tfoot></table></div>` : '<p class="muted">No account changed.</p>'}`,
     actions: `<a class="btn" href="#/reports?r=networth" data-close>Net worth report</a><button class="btn primary" data-close>Done</button>` });
 }
-const DRILLS = { in: mk => drillFlow('in', mk), out: mk => drillFlow('out', mk), kept: mk => drillKept(mk), group: (label, mk) => drillGroup(label, mk), cat: (id, mk) => drillCat(id, mk), day: iso => drillDay(iso), month: mk => drillMonth(mk), nw: mk => drillNetWorth(mk) };
+const DRILLS = { in: mk => drillFlow('in', mk), out: mk => drillFlow('out', mk), kept: mk => drillKept(mk), group: (label, mk) => drillGroup(label, mk), cat: (id, mk) => drillCat(id, mk), month: mk => drillMonth(mk), nw: mk => drillNetWorth(mk) };
 function runDrill(s) { const [k, a, b] = String(s).split('|'); DRILLS[k]?.(a || undefined, b || undefined); }
 document.addEventListener('click', e => { const el = e.target.closest?.('[data-drill]'); if (!el || e.target.closest('a[href], input, select') ) return; e.preventDefault(); runDrill(el.dataset.drill); });
 document.addEventListener('keydown', e => {
@@ -6431,14 +6390,14 @@ document.addEventListener('keydown', e => {
    Spending added up day by day: this month so far, last month, and the usual (the three months before, averaged).
    The same lines Spent counts (transfers left out, money back taken off). */
 function spendCumulative(mk, useLens) {
-  const txs = useLens ? lensed(txInMonth(mk)) : txInMonth(mk), dim = +monthEnd(mk).slice(8), day = new Array(dim + 1).fill(0);
+  const txs = useLens ? lensed(txInMonth(mk)) : txInMonth(mk), dim = daysInMonth(mk), day = new Array(dim + 1).fill(0);
   for (const r of flowLines(txs, 'out')) day[+r.t.date.slice(8)] += r.amount;
   const out = []; let run = 0;
   for (let d = 1; d <= dim; d++) { run += day[d]; out.push(round2(run)); }
   return out;
 }
 function spendPace(mk = thisMonth(), useLens = false) {
-  const cur = mk === thisMonth(), dim = +monthEnd(mk).slice(8), upto = cur ? new Date().getDate() : dim;
+  const cur = mk === thisMonth(), dim = daysInMonth(mk), upto = cur ? new Date().getDate() : dim;
   const at = (arr, d) => arr[Math.min(d, arr.length) - 1];   // a shorter month holds its last day's total
   const prior = [1, 2, 3].map(i => addMonths(mk, -i)).filter(m => m >= firstTxMonth()).map(m => spendCumulative(m, useLens));
   const days = Array.from({ length: dim }, (_, i) => i + 1);
@@ -6446,12 +6405,12 @@ function spendPace(mk = thisMonth(), useLens = false) {
     usual: prior.length ? days.map(d => round2(sum(prior.map(a => at(a, d))) / prior.length)) : [], months: prior.length };
 }
 function paceChart(mk = thisMonth(), useLens = false, h = 190) {
-  const P = spendPace(mk, useLens), M = MONTHS[+mk.slice(5) - 1], L = MONTHS[+addMonths(mk, -1).slice(5) - 1], sm = n => money(n, { cents: false });
+  const P = spendPace(mk, useLens), M = MONTHS[+mk.slice(5) - 1], L = MONTHS[+addMonths(mk, -1).slice(5) - 1];
   if (!P.usual.length) return '';
   const pts = arr => arr.map((y, i) => ({ x: i + 1, y }));
   return chartHost({ h, padL: 52, label: `Spending day by day in ${M}, against ${L} and the usual`, xFmt: x => `${x}`,
     series: [{ name: 'The usual', points: pts(P.usual), color: 'var(--muted-2)', dash: true, nodots: true }, { name: L, points: pts(P.last), color: 'var(--c3)', nodots: true }, { name: M, points: pts(P.now), color: 'var(--ink-accent)', area: true, nodots: true }],
-    tip: i => `<strong>${M} ${i + 1}</strong>${P.now[i] != null ? `<br><i class="tip-key" style="background:var(--ink-accent)"></i>${sm(P.now[i])} so far` : ''}<br><i class="tip-key" style="background:var(--muted-2)"></i>${sm(P.usual[i])} usual by now${P.last[i] != null ? `<br><i class="tip-key" style="background:var(--c3)"></i>${sm(P.last[i])} in ${L}` : ''}` }) +
+    tip: i => `<strong>${M} ${i + 1}</strong>${P.now[i] != null ? `<br><i class="tip-key" style="background:var(--ink-accent)"></i>${money0(P.now[i])} so far` : ''}<br><i class="tip-key" style="background:var(--muted-2)"></i>${money0(P.usual[i])} usual by now${P.last[i] != null ? `<br><i class="tip-key" style="background:var(--c3)"></i>${money0(P.last[i])} in ${L}` : ''}` }) +
     `<p class="legend"><span><i style="background:var(--ink-accent)"></i>${M}</span><span><i style="background:var(--c3)"></i>${L}</span><span><i style="background:var(--muted-2)"></i>The usual (the ${P.months === 1 ? 'month' : `${P.months} months`} before, averaged)</span></p>`;
 }
 DRILLS.tx = id => txnModal(id);
@@ -6463,11 +6422,11 @@ DRILLS.tx = id => txnModal(id);
 const BRIEF_GROUPS = [['decide', 'Needs a decision', 'Nothing is waiting on you.'], ['off', 'Off track', 'Nothing is off track.'], ['well', 'Going well', 'Nothing to call out yet.'], ['changed', 'What changed', 'No big changes.']];
 /* Spending through the same day of the month, averaged over the three months before: "usual by now". */
 function usualSpendByDay(mk, day) {
-  const xs = [1, 2, 3].map(i => { const m = addMonths(mk, -i), cut = `${m}-${pad2(Math.min(day, +monthEnd(m).slice(8)))}`; return flowSummary(lensed(txInMonth(m)).filter(t => t.date <= cut)); });
+  const xs = [1, 2, 3].map(i => { const m = addMonths(mk, -i), cut = `${m}-${pad2(Math.min(day, daysInMonth(m)))}`; return flowSummary(lensed(txInMonth(m)).filter(t => t.date <= cut)); });
   return xs.some(x => x.spending > 0) ? sum(xs.map(x => x.spending)) / 3 : null;
 }
 function whatMatters(mk = thisMonth()) {
-  const cur = mk === thisMonth(), prev = addMonths(mk, -1), M = MONTHS[+mk.slice(5) - 1], P = MONTHS[+prev.slice(5) - 1], sm = n => money(n, { cents: false });
+  const cur = mk === thisMonth(), prev = addMonths(mk, -1), M = MONTHS[+mk.slice(5) - 1], P = MONTHS[+prev.slice(5) - 1];
   const txs = lensed(txInMonth(mk)), f = flowSummary(txs);
   const G = { decide: [], off: [], well: [], changed: [] };
   const add = (k, w, text, to = {}) => G[k].push({ w, text, ...to });
@@ -6484,12 +6443,12 @@ function whatMatters(mk = thisMonth()) {
   const K = keptWithPayroll(mk);   // counts what was saved through pay, when there are pay stubs in the month
   if (K.moneyIn + K.savedThroughPay > 0 && K.kept > 0) {
     const xs = [1, 2, 3].map(i => keptWithPayroll(addMonths(mk, -i))), base = sum(xs.map(x => x.moneyIn + x.savedThroughPay)), usual = base > 0 ? sum(xs.map(x => x.kept)) / base : NaN;
-    add('well', 900, `Kept ${sm(K.kept)} ${cur ? 'so far this month' : `in ${M}`}${K.savedThroughPay > 0 ? `, counting ${sm(K.savedThroughPay)} saved through pay:` : ','} ${pct(K.rate, 0)} of what came in${!cur && isFinite(usual) && K.rate > usual + 0.03 ? `, better than the usual ${pct(usual, 0)}` : ''}.`, { drill: `kept|${mk}` });
+    add('well', 900, `Kept ${money0(K.kept)} ${cur ? 'so far this month' : `in ${M}`}${K.savedThroughPay > 0 ? `, counting ${money0(K.savedThroughPay)} saved through pay:` : ','} ${pct(K.rate, 0)} of what came in${!cur && isFinite(usual) && K.rate > usual + 0.03 ? `, better than the usual ${pct(usual, 0)}` : ''}.`, { drill: `kept|${mk}` });
   }
   const billCats = new Set(state.recurring.map(r => r.categoryId));
   const flex = state.categories.filter(c => c.kind === 'expense' && c.budget > 0 && c.period !== 'year' && !c.rental && !billCats.has(c.id)).map(c => budgetView(c, mk));
   if (flex.length >= 3) {
-    const dim = +monthEnd(mk).slice(8), share = cur ? new Date().getDate() / dim : 1;
+    const dim = daysInMonth(mk), share = cur ? new Date().getDate() / dim : 1;
     const ok = flex.filter(v => v.actual <= (v.budget + (v.carry || 0)) * Math.min(1, share * 1.15) + 0.5).length;
     if (ok / flex.length >= 0.6) add('well', 600, cur ? `${ok} of ${flex.length} flexible budgets are on pace.` : `${ok} of ${flex.length} flexible budgets came in at or under.`, { go: `#/budget${cur ? '' : `?m=${mk}`}` });
   }
@@ -6499,7 +6458,7 @@ function whatMatters(mk = thisMonth()) {
   if (onTrack.length) add('well', 500, onTrack.length === 1 ? `${onTrack[0].g.name} is on track.` : `${onTrack.length} goals are on track: ${onTrack.slice(0, 2).map(x => x.g.name).join(', ')}${onTrack.length > 2 ? '…' : ''}.`, { go: '#/planning' });
   if (cur && state.recurring.length && forecastAccounts(true).length) {
     const fc = forecast(60, true);
-    if (fc.low.y > 0 && fc.low.y >= (state.settings.lowCash || 0)) add('well', 300, `Cash on hand stays above ${sm(Math.floor(fc.low.y / 100) * 100)} for the next 60 days.`, { go: '#/cashflow' });
+    if (fc.low.y > 0 && fc.low.y >= (state.settings.lowCash || 0)) add('well', 300, `Cash on hand stays above ${money0(Math.floor(fc.low.y / 100) * 100)} for the next 60 days.`, { go: '#/cashflow' });
   }
   if (cur) {   // how long the cash on hand would cover the usual month's spending
     const usual = sum([1, 2, 3].map(i => flowSummary(lensed(txInMonth(addMonths(mk, -i)))).spending)) / 3, cash = totals(true).cash;
@@ -6515,17 +6474,17 @@ function whatMatters(mk = thisMonth()) {
   const endNW = cur ? totals(true).netWorth : snapshotNW(mk, true), startNW = snapshotNW(prev, true);
   if (endNW != null && startNW != null && Math.abs(endNW - startNW) >= 1) {
     const d = endNW - startNW, top = netWorthMoves(mk).find(r => Math.sign(r.d) === Math.sign(d));
-    add('changed', 900, `${nwLabel()} is ${d > 0 ? 'up' : 'down'} ${sm(Math.abs(d))} since the end of ${P}${top && Math.abs(top.d) >= Math.abs(d) * 0.25 ? `, mostly ${top.name} (${money(top.d, { cents: false, sign: true })})` : ''}.`, { drill: `nw|${mk}` });
+    add('changed', 900, `${nwLabel()} is ${d > 0 ? 'up' : 'down'} ${money0(Math.abs(d))} since the end of ${P}${top && Math.abs(top.d) >= Math.abs(d) * 0.25 ? `, mostly ${top.name} (${money(top.d, { cents: false, sign: true })})` : ''}.`, { drill: `nw|${mk}` });
   }
   if (cur) {
     const day = new Date().getDate(), usual = usualSpendByDay(mk, day);
-    if (usual != null && day >= 5 && Math.abs(f.spending - usual) >= Math.max(150, usual * 0.08)) add('changed', 700, `Spent ${sm(f.spending)} so far, ${sm(Math.abs(f.spending - usual))} ${f.spending > usual ? 'more' : 'less'} than usual by the ${ordinal(day)}.`, { drill: `out|${mk}` });
+    if (usual != null && day >= 5 && Math.abs(f.spending - usual) >= Math.max(150, usual * 0.08)) add('changed', 700, `Spent ${money0(f.spending)} so far, ${money0(Math.abs(f.spending - usual))} ${f.spending > usual ? 'more' : 'less'} than usual by the ${ordinal(day)}.`, { drill: `out|${mk}` });
   } else {
     const avg = sum([1, 2, 3].map(i => flowSummary(lensed(txInMonth(addMonths(mk, -i)))).spending)) / 3;
-    if (avg > 0 && Math.abs(f.spending - avg) >= Math.max(150, avg * 0.08)) add('changed', 700, `Spending was ${sm(Math.abs(f.spending - avg))} ${f.spending > avg ? 'more' : 'less'} than a usual month.`, { drill: `out|${mk}` });
+    if (avg > 0 && Math.abs(f.spending - avg) >= Math.max(150, avg * 0.08)) add('changed', 700, `Spending was ${money0(Math.abs(f.spending - avg))} ${f.spending > avg ? 'more' : 'less'} than a usual month.`, { drill: `out|${mk}` });
   }
   for (const n of notes) if (n.tone === 'info') add('changed', n.w, n.text, n.drill ? { drill: n.drill } : { go: n.go || '#/reports' });
-  if (cur) for (const c of priceChanges().slice(0, 3)) add('changed', 600 + Math.abs(c.now - c.was) * 12, `${prettyPayee(c.payee) || c.payee} went from ${money(c.was)} to ${money(c.now)} a month, ${sm(Math.abs(c.now - c.was) * 12)} ${c.now > c.was ? 'more' : 'less'} a year.`, { drill: `tx|${c.id}` });
+  if (cur) for (const c of priceChanges().slice(0, 3)) add('changed', 600 + Math.abs(c.now - c.was) * 12, `${prettyPayee(c.payee) || c.payee} went from ${money(c.was)} to ${money(c.now)} a month, ${money0(Math.abs(c.now - c.was) * 12)} ${c.now > c.was ? 'more' : 'less'} a year.`, { drill: `tx|${c.id}` });
 
   for (const k in G) G[k].sort((a, b) => b.w - a.w);
   return G;
@@ -6545,6 +6504,54 @@ function briefPanel(mk = thisMonth(), opts = {}) {
       ${G[k].length ? `<ul>${G[k].slice(0, max(k)).map(it => briefLine(it, opts.inert)).join('')}</ul>${rest(k).length ? `<ul class="brief-rest" hidden>${rest(k).map(it => briefLine(it, opts.inert)).join('')}${k === 'decide' && checkinOn() ? '<li><a class="brief-go" href="#/checkin">Go through them in Check-in</a></li>' : ''}</ul>` : ''}` : `<p class="brief-none">${none}</p>`}</div>`).join('')}</div></section>`;
 }
 
+/* ---------- needs attention: the things only you can settle ---------- */
+function attentionItems() {
+  const items = [];
+  if (isCompanion()) {
+    const dev = deviceLabel();
+    if (!SYNC.rec && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: `This ${dev} isn’t connected to your Mac’s data. Open it from iCloud Drive`, act: 'sync' });
+    else if (SYNC.rec?.replaced) items.push({ tone: 'warn', text: `The data here no longer matches your Mac’s. Get the latest from iCloud Drive`, act: 'sync' });
+    else if (SYNC.rec) {
+      const n = syncPending().length;
+      if (n) items.push({ tone: 'warn', text: `${changesWord(n)} on this ${dev} ${n === 1 ? 'isn’t' : 'aren’t'} on your Mac yet. Send ${n === 1 ? 'it' : 'them'}`, act: 'sync' });
+      if (SYNC.rec.macSaved && daysBetween(SYNC.rec.macSaved.slice(0, 10), today()) >= 3) items.push({ tone: 'info', text: `Your Mac’s data here is from ${whenLabel(SYNC.rec.macSaved)}. Get the latest`, act: 'sync' });
+    }
+  }
+  else if (!hasFolder() && !Store.handle && state.accounts.length && !state.meta.sample) items.push({ tone: 'warn', text: 'Your data only lives in this browser. Choose your Ọrọ̀ folder so it’s saved as files with daily backups', go: '#/data' });
+  else if ((Store.dir || Store.handle) && Store.perm !== 'granted') items.push({ tone: 'warn', text: `Ọrọ̀ needs permission again to save to ${Store.fileName}`, go: '#/data' });
+  const unc = state.transactions.filter(isUncat).length;
+  if (unc) items.push({ tone: 'warn', text: `${unc} transaction${unc > 1 ? 's' : ''} need a category`, go: '#/transactions?cat=_none&m=all' });
+  const stale = activeAccounts().filter(a => !holdingsFor(a.id).length && !a.ledger && !ACCOUNT_TYPES[a.type]?.kept && a.balanceDate && daysBetween(a.balanceDate, today()) > (state.settings.staleDays || 35));
+  if (stale.length) items.push({ tone: 'info', text: `${stale.length} balance${stale.length > 1 ? 's are' : ' is'} more than ${state.settings.staleDays} days old`, go: '#/accounts?update=1' });
+  const marks = state.holdings.filter(h => h.private && daysBetween(h.priceDate || '2000-01-01', today()) > 90);
+  if (marks.length) items.push({ tone: 'info', text: `${marks.length} private holding${marks.length > 1 ? 's' : ''} last valued over 90 days ago`, go: '#/investments' });
+  const nFlag = state.transactions.filter(t => t.flag).length;
+  if (nFlag) items.push({ tone: 'warn', text: `${nFlag} flagged transaction${nFlag > 1 ? 's' : ''} to sort out`, go: '#/transactions?flag=1&m=all' });
+  const mk = thisMonth();
+  const over = state.categories.filter(c => c.kind === 'expense' && c.budget > 0).map(c => ({ c, v: budgetView(c, mk) })).filter(x => x.v.period === 'year' ? x.v.actual > x.v.budget * 1.0001 : x.v.available < -0.01);
+  if (over.length) items.push({ tone: 'bad', k: 'off', text: `${over.length} categor${over.length > 1 ? 'ies are' : 'y is'} over budget: ${over.slice(0, 3).map(x => x.c.name).join(', ')}${over.length > 3 ? '…' : ''}`, go: '#/budget' });
+  if (state.recurring.length && forecastAccounts().length) {
+    const f = forecast(60);
+    if (f.low.y < (state.settings.lowCash || 0)) items.push({ tone: 'bad', k: 'off', text: `Cash is projected to dip to ${money0(f.low.y)} on ${dateLabel(f.low.x)}`, go: '#/cashflow' });
+  }
+  const conc = concentration();
+  if (conc) items.push({ tone: 'info', text: `${conc.symbol} is ${pct(conc.share, 0)} of your investments`, go: '#/investments' });
+  const behind = state.goals.filter(g => goalProgress(g).status === 'behind');
+  if (behind.length) items.push({ tone: 'warn', k: 'off', text: `${behind.length} goal${behind.length > 1 ? 's are' : ' is'} behind pace: ${behind.map(g => g.name).slice(0, 2).join(', ')}`, go: '#/planning' });
+  const lm = addMonths(mk, -1);
+  if (state.transactions.some(t => t.date.startsWith(lm)) && !state.reviews[lm]?.completedAt) items.push({ tone: 'warn', text: `${MONTHS[+lm.slice(5) - 1]} hasn’t been reviewed yet`, go: `#/review?m=${lm}` });
+  // each January: the year just ended, to look back over together
+  if (mk.endsWith('-01')) { const y = +mk.slice(0, 4) - 1; if (state.transactions.some(t => t.date.startsWith(String(y))) && !state.reviews['y' + y]?.completedAt) items.push({ tone: 'info', text: `${y} is done. Look back over the year together`, act: 'our-year' }); }
+  const rep = detectRepeating();
+  const newSubs = rep.filter(d => d.isNew);
+  if (newSubs.length) items.push({ tone: 'info', text: `New repeating charge${newSubs.length > 1 ? 's' : ''}: ${newSubs.slice(0, 2).map(d => `${d.payee} (${money(d.monthly)}/mo)`).join(', ')}`, go: '#/cashflow' });
+  const untracked = rep.filter(d => d.fromCash && !d.tracked);
+  if (untracked.length) items.push({ tone: 'info', text: `${untracked.length} bill${untracked.length > 1 ? 's' : ''} paid from checking ${untracked.length > 1 ? 'aren’t' : 'isn’t'} in your forecast`, go: '#/cashflow' });
+  const unrec = activeAccounts().filter(a => a.ledger && (!a.reconciledThrough || daysBetween(a.reconciledThrough, today()) > 45) && txByAccount(a.id).length);
+  if (unrec.length) items.push({ tone: 'info', text: `${unrec.length} account${unrec.length > 1 ? 's haven’t' : ' hasn’t'} been reconciled in over 45 days`, go: '#/accounts' });
+  return items;
+}
+
 const VIEWS = {};
 
 /* Plain-English observations used by the Simple view and Money date. */
@@ -6552,24 +6559,24 @@ function insights(mk = thisMonth(), opts = {}) {
   const out = [];
   const isCur = mk === thisMonth();
   const now = new Date();
-  const dim = +monthEnd(mk).slice(8), dayN = isCur ? now.getDate() : dim, dayShare = dayN / dim;
+  const dim = daysInMonth(mk), dayN = isCur ? now.getDate() : dim, dayShare = dayN / dim;
   const billCats = new Set(state.recurring.map(r => r.categoryId));
   const fixed = c => billCats.has(c.id) || c.rental === 'debt' || [1, 2, 3].every(i => txInMonth(addMonths(mk, -i)).filter(t => txHasCat(t, c.id)).length <= 1);
   for (const c of state.categories.filter(c => c.kind === 'expense' && c.budget > 0)) {
     const v = budgetView(c, mk);
     if (fixed(c) && v.period !== 'year' && v.available >= -1) continue;
-    if (v.period === 'year') { if (v.actual > v.budget) out.push({ tone: 'bad', w: v.actual - v.budget, go: '#/budget', text: `${c.name} is ${money(v.actual - v.budget, { cents: false })} over its yearly budget.` }); continue; }
-    if (v.available < -1) out.push({ tone: 'bad', w: -v.available, drill: `cat|${c.id}|${mk}`, text: `${c.name} is ${money(-v.available, { cents: false })} over budget${isCur ? ' this month' : ''}.` });
-    else if (isCur && dayShare < 0.85 && v.actual > 100 && v.actual > (v.budget + (v.carry || 0)) * dayShare * 1.3) out.push({ tone: 'warn', w: v.actual - v.budget * dayShare, drill: `cat|${c.id}|${mk}`, text: `${c.name} is ahead of pace: ${money(v.actual, { cents: false })} of ${money(v.budget + (v.carry || 0), { cents: false })} with ${dim - dayN} days to go.` });
+    if (v.period === 'year') { if (v.actual > v.budget) out.push({ tone: 'bad', w: v.actual - v.budget, go: '#/budget', text: `${c.name} is ${money0(v.actual - v.budget)} over its yearly budget.` }); continue; }
+    if (v.available < -1) out.push({ tone: 'bad', w: -v.available, drill: `cat|${c.id}|${mk}`, text: `${c.name} is ${money0(-v.available)} over budget${isCur ? ' this month' : ''}.` });
+    else if (isCur && dayShare < 0.85 && v.actual > 100 && v.actual > (v.budget + (v.carry || 0)) * dayShare * 1.3) out.push({ tone: 'warn', w: v.actual - v.budget * dayShare, drill: `cat|${c.id}|${mk}`, text: `${c.name} is ahead of pace: ${money0(v.actual)} of ${money0(v.budget + (v.carry || 0))} with ${dim - dayN} days to go.` });
   }
   const acts = monthActuals(mk);
   for (const c of state.categories.filter(c => c.kind === 'expense' && !c.rental)) {
     const a = acts[c.id] || 0, avg = trailingAvg(c.id, mk, 3);
-    if (!isCur && a > 150 && avg > 0 && a > avg * 1.4 && !out.some(o => o.text.startsWith(c.name))) out.push({ tone: 'info', w: (a - avg) / 2, drill: `cat|${c.id}|${mk}`, text: `${c.name} came to ${money(a, { cents: false })}, versus a usual ${money(avg, { cents: false })}.` });
+    if (!isCur && a > 150 && avg > 0 && a > avg * 1.4 && !out.some(o => o.text.startsWith(c.name))) out.push({ tone: 'info', w: (a - avg) / 2, drill: `cat|${c.id}|${mk}`, text: `${c.name} came to ${money0(a)}, versus a usual ${money0(avg)}.` });
   }
-  if (isCur) for (const u of upcoming(35).filter(u => u.amount <= -1000 && !/mortgage|rent\b|card payment/i.test(u.name))) out.push({ tone: 'info', w: -u.amount / 3, go: '#/cashflow', text: `${u.name} of ${money(-u.amount, { cents: false })} is due ${dateLabel(u.date)}.` });
-  for (const g of state.goals) { const p = goalProgress(g); if (p.past) out.push({ tone: 'warn', w: 450, go: '#/planning', text: `${g.name} is past its date (${dateLabel(g.targetDate, true)}) with ${money(p.remaining, { cents: false })} still to go.` }); else if (p.status === 'behind') out.push({ tone: 'warn', w: 400, go: '#/planning', text: `${g.name} needs ${money(p.needed, { cents: false })} a month to hit ${dateLabel(g.targetDate, true)}; you’re putting in ${money(g.monthly, { cents: false })}.` }); else if (p.status === 'done') out.push({ tone: 'good', w: 300, go: '#/planning', text: `${g.name} is fully funded. Nice work.` }); }
-  for (const d of detectRepeating().filter(d => d.isNew)) out.push({ tone: 'info', w: d.monthly * 6, go: '#/cashflow', text: `New subscription: ${d.payee}, ${money(d.monthly)} a month (${money(d.monthly * 12, { cents: false })} a year).` });
+  if (isCur) for (const u of upcoming(35).filter(u => u.amount <= -1000 && !/mortgage|rent\b|card payment/i.test(u.name))) out.push({ tone: 'info', w: -u.amount / 3, go: '#/cashflow', text: `${u.name} of ${money0(-u.amount)} is due ${dateLabel(u.date)}.` });
+  for (const g of state.goals) { const p = goalProgress(g); if (p.past) out.push({ tone: 'warn', w: 450, go: '#/planning', text: `${g.name} is past its date (${dateLabel(g.targetDate, true)}) with ${money0(p.remaining)} still to go.` }); else if (p.status === 'behind') out.push({ tone: 'warn', w: 400, go: '#/planning', text: `${g.name} needs ${money0(p.needed)} a month to hit ${dateLabel(g.targetDate, true)}; you’re putting in ${money0(g.monthly)}.` }); else if (p.status === 'done') out.push({ tone: 'good', w: 300, go: '#/planning', text: `${g.name} is fully funded. Nice work.` }); }
+  for (const d of detectRepeating().filter(d => d.isNew)) out.push({ tone: 'info', w: d.monthly * 6, go: '#/cashflow', text: `New subscription: ${d.payee}, ${money(d.monthly)} a month (${money0(d.monthly * 12)} a year).` });
   const f = keptWithPayroll(mk, { lens: false }), avgRate = (() => { const xs = [1, 2, 3].map(i => keptWithPayroll(addMonths(mk, -i), { lens: false })); const base = sum(xs.map(x => x.moneyIn + x.savedThroughPay)); return base ? sum(xs.map(x => x.kept)) / base : NaN; })();
   if (!isCur && isFinite(f.rate) && isFinite(avgRate) && Math.abs(f.rate - avgRate) > 0.05) out.push({ tone: f.rate > avgRate ? 'good' : 'warn', w: 500, drill: `kept|${mk}`, text: `You kept ${pct(f.rate, 0)} of income, ${f.rate > avgRate ? 'better than' : 'below'} the recent ${pct(avgRate, 0)}.` });
   return out.sort((a, b) => b.w - a.w).slice(0, opts.limit || 5);
@@ -6610,7 +6617,7 @@ function donutItems(groups, max = 7) {
   return items;
 }
 function legendList(items, total) {
-  return `<ul class="legend-list">${items.map(i => `<li><i style="background:${i.color}"></i><span>${esc(i.label)}</span><span class="num">${money(i.value, { cents: false })}</span><span class="num muted">${pct(i.value / total, 0)}</span></li>`).join('')}</ul>`;
+  return `<ul class="legend-list">${items.map(i => `<li><i style="background:${i.color}"></i><span>${esc(i.label)}</span><span class="num">${money0(i.value)}</span><span class="num muted">${pct(i.value / total, 0)}</span></li>`).join('')}</ul>`;
 }
 function monthlySeries(fn, n = 12) { return Array.from({ length: n }, (_, i) => fn(addMonths(thisMonth(), i - n + 1))); }
 
@@ -6624,7 +6631,7 @@ function overviewDetailed(sub) {
   const f = flowSummary(txs);
   const groups = spendByGroup(txs), items = donutItems(groups), spendTotal = sum(groups.map(g => g.value));
   const billCats = new Set(state.recurring.map(r => r.categoryId));
-  const dim = +monthEnd(mk).slice(8), dayShare = new Date().getDate() / dim;
+  const dim = daysInMonth(mk), dayShare = new Date().getDate() / dim;
   const budgeted = state.categories.filter(c => c.kind === 'expense' && c.budget > 0 && c.period !== 'year' && !c.rental && !billCats.has(c.id))
     .map(c => ({ c, v: budgetView(c, mk) })).sort((a, b) => (b.v.actual / (b.v.budget + (b.v.carry || 0) || 1)) - (a.v.actual / (a.v.budget + (a.v.carry || 0) || 1))).slice(0, 6);
   const up = upcoming(14, true);
@@ -6647,28 +6654,28 @@ function overviewDetailed(sub) {
   <section class="hero">
     <div class="hero-figure">
       <span class="hero-label">${nwLabel()}</span>
-      <span class="hero-num num">${money(t.netWorth, { cents: false })}</span>
+      <span class="hero-num num">${money0(t.netWorth)}</span>
       <span class="hero-delta">${prevNW == null ? '<span class="muted">History builds month by month. Add past balances from each account’s History.</span>' : `${deltaChip(t.netWorth, prevNW, { pct: true })} <span class="muted">since the end of ${MONTHS[+prev.slice(5) - 1]}</span>`}</span>
     </div>
     <div class="seg small hero-range" role="group" aria-label="Range">${nwRanges.map(([k, l]) => `<button class="${UI.nwRange === k ? 'on' : ''}" data-nwrange="${k}">${l}</button>`).join('')}</div>
     <div class="hero-chart">
-      ${chartHost({ h: 220, fill: true, label: 'Net worth by month', end: v => money(v, { cents: false }), series: [{ points: shown, color: 'var(--ink-accent)', area: true }], xFmt: x => monthLabel(x, true), pick: i => drillNetWorth(shown[i].x), pickLabel: 'See what changed',
-        tip: i => { const p = shown[i], q = shown[i - 1]; return `<strong>${monthLabel(p.x)}</strong><br><span class="num">${money(p.y, { cents: false })}</span>${q ? `<br><span class="num ${signClass(p.y - q.y)}">${money(p.y - q.y, { cents: false, sign: true })}</span> <span class="muted">in the month</span>` : ''}`; } })}
+      ${chartHost({ h: 220, fill: true, label: 'Net worth by month', end: v => money0(v), series: [{ points: shown, color: 'var(--ink-accent)', area: true }], xFmt: x => monthLabel(x, true), pick: i => drillNetWorth(shown[i].x), pickLabel: 'See what changed',
+        tip: i => { const p = shown[i], q = shown[i - 1]; return `<strong>${monthLabel(p.x)}</strong><br><span class="num">${money0(p.y)}</span>${q ? `<br><span class="num ${signClass(p.y - q.y)}">${money(p.y - q.y, { cents: false, sign: true })}</span> <span class="muted">in the month</span>` : ''}`; } })}
     </div>
     <dl class="hero-split">
-      <div><dt>Assets</dt><dd class="num">${money(t.assets, { cents: false })}</dd></div>
-      <div><dt>Liabilities</dt><dd class="num">${money(t.liabilities, { cents: false })}</dd></div>
-      <div><dt>Cash and investments</dt><dd class="num">${money(t.liquid, { cents: false })}</dd></div>
+      <div><dt>Assets</dt><dd class="num">${money0(t.assets)}</dd></div>
+      <div><dt>Liabilities</dt><dd class="num">${money0(t.liabilities)}</dd></div>
+      <div><dt>Cash and investments</dt><dd class="num">${money0(t.liquid)}</dd></div>
     </dl>
     ${outEstateLine(t)}
   </section>
 
   <section class="kpis-row ov-month">
     <div class="month-strip${pay ? ' has-pay' : ''}" style="--n:${longest(f.income, f.spending, K.savedThroughPay, K.kept)}" role="group" aria-label="This month: money in, less what was spent${pay ? ', plus what was saved through pay,' : ''} is what was kept">
-    <div class="kpi kpi-in" data-drill="in|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Money in this month</span><span class="kpi-value num ${f.income > 0 ? 'pos' : ''}">${money(f.income, { cents: false })}</span><span class="kpi-sub">${lastIn ? `${money(lastIn, { cents: false })} in ${MONTHS[+prev.slice(5) - 1]}` : 'Paychecks and other money coming in'}</span>${line(inSeries, 'var(--c2)')}</div>
-    <div class="kpi kpi-out" data-drill="out|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Spent in ${MONTHS[new Date().getMonth()]}</span><span class="kpi-value num">${money(f.spending, { cents: false })}</span><span class="kpi-sub">${lensActive() && UI.lens !== 'nokids' ? `${esc(lensLabel())}’s share of the spending` : planned ? `of ${money(planned, { cents: false })} planned · ${pct(f.spending / planned, 0)}` : 'No budget set'}</span>${line(spendSeries, 'var(--c3)')}</div>
-    ${pay ? `<a class="kpi kpi-pay" href="#/taxes" title="From your pay stubs: open Taxes"><span class="kpi-label">Saved through pay</span><span class="kpi-value num pos">${money(K.savedThroughPay, { cents: false })}</span><span class="kpi-sub">${esc(payrollKindsText(K.byKind))}</span>${line(year.map(x => x.savedThroughPay), 'var(--c4)')}</a>` : ''}
-    <div class="kpi kpi-kept" data-drill="kept|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Kept this month</span><span class="kpi-value num ${signClass(K.kept)}">${money(K.kept, { cents: false })}</span><span class="kpi-sub">${isFinite(K.rate) ? `${pct(K.rate, 0)} of income` : 'No income yet'}</span>${line(year.map(x => x.kept), 'var(--c1)')}</div>
+    <div class="kpi kpi-in" data-drill="in|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Money in this month</span><span class="kpi-value num ${f.income > 0 ? 'pos' : ''}">${money0(f.income)}</span><span class="kpi-sub">${lastIn ? `${money0(lastIn)} in ${MONTHS[+prev.slice(5) - 1]}` : 'Paychecks and other money coming in'}</span>${line(inSeries, 'var(--c2)')}</div>
+    <div class="kpi kpi-out" data-drill="out|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Spent in ${MONTHS[new Date().getMonth()]}</span><span class="kpi-value num">${money0(f.spending)}</span><span class="kpi-sub">${lensActive() && UI.lens !== 'nokids' ? `${esc(lensLabel())}’s share of the spending` : planned ? `of ${money0(planned)} planned · ${pct(f.spending / planned, 0)}` : 'No budget set'}</span>${line(spendSeries, 'var(--c3)')}</div>
+    ${pay ? `<a class="kpi kpi-pay" href="#/taxes" title="From your pay stubs: open Taxes"><span class="kpi-label">Saved through pay</span><span class="kpi-value num pos">${money0(K.savedThroughPay)}</span><span class="kpi-sub">${esc(payrollKindsText(K.byKind))}</span>${line(year.map(x => x.savedThroughPay), 'var(--c4)')}</a>` : ''}
+    <div class="kpi kpi-kept" data-drill="kept|${mk}" role="button" tabindex="0" title="See what’s behind it"><span class="kpi-label">Kept this month</span><span class="kpi-value num ${signClass(K.kept)}">${money0(K.kept)}</span><span class="kpi-sub">${isFinite(K.rate) ? `${pct(K.rate, 0)} of income` : 'No income yet'}</span>${line(year.map(x => x.kept), 'var(--c1)')}</div>
     </div>
   </section>
 
@@ -6678,12 +6685,12 @@ function overviewDetailed(sub) {
 
   <section class="panel ov-where">
     <header class="panel-head"><h2>Where it went</h2><a href="#/reports?r=spending&p=m">Breakdown</a></header>
-    ${items.length ? `<div class="donut-wrap">${chartHost({ type: 'donut', h: 200, label: 'Where the money went this month', items, center: { value: money(spendTotal, { cents: false }), label: 'spent so far' }, pick: it => drillGroup(it.label, mk) })}${legendList(items, spendTotal)}</div>` : '<p class="muted">No spending recorded this month yet.</p>'}
+    ${items.length ? `<div class="donut-wrap">${chartHost({ type: 'donut', h: 200, label: 'Where the money went this month', items, center: { value: money0(spendTotal), label: 'spent so far' }, pick: it => drillGroup(it.label, mk) })}${legendList(items, spendTotal)}</div>` : '<p class="muted">No spending recorded this month yet.</p>'}
   </section>
 
   <section class="kpis-row ov-balances"><div class="ov-pair" style="--n:${longest(t.cash, t.invest)}">
-    <a class="kpi kpi-bal" href="#/cashflow"><span class="kpi-label">Cash on hand</span><span class="kpi-value num">${money(t.cash, { cents: false })}</span><span class="kpi-sub">${state.recurring.length ? `Low of ${money(fc.low.y, { cents: false })} on ${dateLabel(fc.low.x)}` : 'Add bills to forecast'}</span>${sparkline(cashSeries, { color: 'var(--c2)' })}</a>
-    <a class="kpi kpi-bal" href="#/investments"><span class="kpi-label">Investments</span><span class="kpi-value num">${money(t.invest, { cents: false })}</span><span class="kpi-sub">${(() => { const p = invSeries[invSeries.length - 2]; return p ? `${money(t.invest - p, { cents: false, sign: true })} this month` : '&nbsp;'; })()}</span>${sparkline(invSeries, { color: 'var(--c1)' })}</a>
+    <a class="kpi kpi-bal" href="#/cashflow"><span class="kpi-label">Cash on hand</span><span class="kpi-value num">${money0(t.cash)}</span><span class="kpi-sub">${state.recurring.length ? `Low of ${money0(fc.low.y)} on ${dateLabel(fc.low.x)}` : 'Add bills to forecast'}</span>${sparkline(cashSeries, { color: 'var(--c2)' })}</a>
+    <a class="kpi kpi-bal" href="#/investments"><span class="kpi-label">Investments</span><span class="kpi-value num">${money0(t.invest)}</span><span class="kpi-sub">${(() => { const p = invSeries[invSeries.length - 2]; return p ? `${money(t.invest - p, { cents: false, sign: true })} this month` : '&nbsp;'; })()}</span>${sparkline(invSeries, { color: 'var(--c1)' })}</a>
   </div></section>
   </div>
 
@@ -6691,7 +6698,7 @@ function overviewDetailed(sub) {
     <section class="panel">
       <header class="panel-head"><h2>Flexible spending</h2><a href="#/budget">Budget</a></header>
       ${budgeted.length ? `<ul class="meters">${budgeted.map(({ c, v }) => `
-        <li><div class="meter-row"><span>${esc(c.name)}${c.rollover ? ' <span class="tag soft">rolls over</span>' : ''}</span><span class="num ${v.available < 0 ? 'neg' : ''}">${money(v.actual, { cents: false })} <span class="muted">of ${money(v.budget + (v.carry || 0), { cents: false })}</span></span></div>${bar(v.actual, v.budget + (v.carry || 0), { pace: (v.budget + (v.carry || 0)) * dayShare })}</li>`).join('')}</ul>
+        <li><div class="meter-row"><span>${esc(c.name)}${c.rollover ? ' <span class="tag soft">rolls over</span>' : ''}</span><span class="num ${v.available < 0 ? 'neg' : ''}">${money0(v.actual)} <span class="muted">of ${money0(v.budget + (v.carry || 0))}</span></span></div>${bar(v.actual, v.budget + (v.carry || 0), { pace: (v.budget + (v.carry || 0)) * dayShare })}</li>`).join('')}</ul>
         <p class="muted small">The tick marks an even pace for this point in the month.</p>` : `<p class="muted">No budgets yet. <a href="#/budget">Set targets</a> for the categories you care about.</p>`}
     </section>
     <section class="panel">
@@ -6711,7 +6718,7 @@ function overviewDetailed(sub) {
 /* How many characters the longest of these amounts takes: the row's figures are sized to fit it. */
 /* How many digits wide the longest figure is; the heading font's minus is nearly two digits wide. */
 const figWidth = text => text.length + (/[−+]/.test(text) ? 0.75 : 0);
-const longest = (...v) => Math.max(...v.map(x => figWidth(money(x, { cents: false }))));
+const longest = (...v) => Math.max(...v.map(x => figWidth(money0(x))));
 
 /* "Good evening", under the day. */
 function greetHead(day, actions) {
@@ -6725,21 +6732,21 @@ function keptPanel(months) {
   const from = months.findIndex(x => x.moneyIn || x.spent || x.savedThroughPay), xs = from < 0 ? [] : months.slice(from);
   const head = '<header class="panel-head"><h2>Kept, month by month</h2><button class="linklike" data-act="our-year">Open Our year</button></header>';
   if (xs.length < 2) return `<section class="panel ov-kept">${head}<p class="muted">This fills in month by month: what came in, less what you spent.</p></section>`;
-  const sm = n => money(n, { cents: false }), M = x => MONTHS[+x.mk.slice(5) - 1], now = xs.length - 1, cur = xs[now], done = xs.slice(0, -1);
+  const M = x => MONTHS[+x.mk.slice(5) - 1], now = xs.length - 1, cur = xs[now], done = xs.slice(0, -1);
   const top = xs.reduce((b, x, i) => (x.kept > xs[b].kept ? i : b), 0), best = xs[top].kept > 0 ? top : null;
   const ytd = sum(xs.filter(x => x.mk.slice(0, 4) === cur.mk.slice(0, 4)).map(x => x.kept)), all = keptWithPayrollRange(`${xs[0].mk}-01`, monthEnd(cur.mk));
   return `<section class="panel ov-kept">${head}
-    <p class="muted">${ytd >= 0 ? `${sm(ytd)} kept so far this year.` : `${sm(-ytd)} more went out than came in so far this year.`} ${best == null ? '' : best === now ? `${M(cur)} is the best month yet, and it isn’t over.` : `${M(xs[best])} kept the most, and ${M(cur)} isn’t over yet.`}</p>
+    <p class="muted">${ytd >= 0 ? `${money0(ytd)} kept so far this year.` : `${money0(-ytd)} more went out than came in so far this year.`} ${best == null ? '' : best === now ? `${M(cur)} is the best month yet, and it isn’t over.` : `${M(xs[best])} kept the most, and ${M(cur)} isn’t over yet.`}</p>
     ${chartHost({ type: 'bars', h: 260, fill: true, padL: 50, label: 'Kept by month', labels: xs.map(x => MON[+x.mk.slice(5) - 1]), initials: true, maxBar: 46, base: true, best, open: now, name: best == null || best === now ? [now] : [best, now], series: [{ values: xs.map(x => x.kept), color: 'var(--c1)' }],
-      pick: i => drillKept(xs[i].mk), tip: i => { const x = xs[i]; return `<strong>${monthLabel(x.mk)}</strong><br><span class="num ${signClass(x.kept)}">${sm(x.kept)}</span> kept${isFinite(x.rate) ? `<br><span class="muted">${pct(x.rate, 0)} of what came in</span>` : ''}`; } })}
-    <dl class="kept-stats"><div><dt>${best == null ? 'Best month' : `Best month, ${MON[+xs[best].mk.slice(5) - 1]}`}</dt><dd class="num">${best == null ? '—' : sm(xs[best].kept)}</dd></div><div><dt>A usual month</dt><dd class="num">${sm(sum(done.map(x => x.kept)) / done.length)}</dd></div><div><dt>Share kept</dt><dd class="num">${isFinite(all.rate) ? pct(all.rate, 0) : '—'}</dd></div></dl></section>`;
+      pick: i => drillKept(xs[i].mk), tip: i => { const x = xs[i]; return `<strong>${monthLabel(x.mk)}</strong><br><span class="num ${signClass(x.kept)}">${money0(x.kept)}</span> kept${isFinite(x.rate) ? `<br><span class="muted">${pct(x.rate, 0)} of what came in</span>` : ''}`; } })}
+    <dl class="kept-stats"><div><dt>${best == null ? 'Best month' : `Best month, ${MON[+xs[best].mk.slice(5) - 1]}`}</dt><dd class="num">${best == null ? '—' : money0(xs[best].kept)}</dd></div><div><dt>A usual month</dt><dd class="num">${money0(sum(done.map(x => x.kept)) / done.length)}</dd></div><div><dt>Share kept</dt><dd class="num">${isFinite(all.rate) ? pct(all.rate, 0) : '—'}</dd></div></dl></section>`;
 }
 
 function goalTile(g) {
   const p = goalProgress(g);
   return `<button class="goal-tile" data-edit-goal="${g.id}">${ring(p.share, { size: 74, width: 8, label: pct(p.share, 0), color: p.status === 'behind' ? 'var(--warn)' : p.status === 'done' ? 'var(--pos)' : 'var(--ink-accent)' })}
-    <span class="goal-name">${esc(g.name)}</span><span class="goal-sub num">${money(p.current, { cents: false })} of ${money(p.target, { cents: false })}</span>
-    <span class="goal-status ${p.status}">${p.status === 'done' ? 'Funded' : p.past ? `Past its date, ${money(p.remaining, { cents: false })} to go` : p.status === 'behind' ? `Needs ${money(p.needed, { cents: false })}/mo` : p.needed != null ? `${money(p.needed, { cents: false })}/mo to finish` : 'On track'}</span></button>`;
+    <span class="goal-name">${esc(g.name)}</span><span class="goal-sub num">${money0(p.current)} of ${money0(p.target)}</span>
+    <span class="goal-status ${p.status}">${p.status === 'done' ? 'Funded' : p.past ? `Past its date, ${money0(p.remaining)} to go` : p.status === 'behind' ? `Needs ${money0(p.needed)}/mo` : p.needed != null ? `${money0(p.needed)}/mo to finish` : 'On track'}</span></button>`;
 }
 
 function overviewSimple(sub) {
@@ -6750,28 +6757,28 @@ function overviewSimple(sub) {
   const groups = spendByGroup(txs), items = donutItems(groups, 5), total = sum(groups.map(g => g.value));
   const up = upcoming(21, true).filter(u => Math.abs(u.amount) >= 100).slice(0, 5);
   const series = netWorthSeries(true).slice(-13);
-  return `<header class="page-head simple-head"><div><p class="sub">${sub}</p><h1 class="big-sentence">${who} spent <span class="num">${money(f.spending, { cents: false })}</span>${!lensActive() && planned ? ` of the <span class="num">${money(planned, { cents: false })}</span> we planned` : ''} this month.</h1></div>${checkinOn() ? `<div class="actions">${ciButton()}</div>` : ''}</header>
+  return `<header class="page-head simple-head"><div><p class="sub">${sub}</p><h1 class="big-sentence">${who} spent <span class="num">${money0(f.spending)}</span>${!lensActive() && planned ? ` of the <span class="num">${money0(planned)}</span> we planned` : ''} this month.</h1></div>${checkinOn() ? `<div class="actions">${ciButton()}</div>` : ''}</header>
   <section class="simple-cards">
-    <div class="s-card in"><span class="s-label">Came in</span><span class="s-value num">${money(f.income, { cents: false })}</span><span class="s-sub">${MONTHS[+mk.slice(5) - 1]} so far</span></div>
-    <div class="s-card out"><span class="s-label">Went out</span><span class="s-value num">${money(f.spending, { cents: false })}</span><span class="s-sub">${planned ? `${pct(Math.min(9.99, f.spending / planned), 0)} of the plan` : '&nbsp;'}</span></div>
-    ${(() => { const K = keptWithPayroll(mk); return `<div class="s-card accent"><span class="s-label">Kept</span><span class="s-value num ${signClass(K.kept)}">${money(K.kept, { cents: false })}</span><span class="s-sub">${isFinite(K.rate) ? `${pct(K.rate, 0)} of what came in${K.savedThroughPay > 0 ? `, counting ${money(K.savedThroughPay, { cents: false })} saved through pay` : ''}` : '&nbsp;'}</span></div>`; })()}
+    <div class="s-card in"><span class="s-label">Came in</span><span class="s-value num">${money0(f.income)}</span><span class="s-sub">${MONTHS[+mk.slice(5) - 1]} so far</span></div>
+    <div class="s-card out"><span class="s-label">Went out</span><span class="s-value num">${money0(f.spending)}</span><span class="s-sub">${planned ? `${pct(Math.min(9.99, f.spending / planned), 0)} of the plan` : '&nbsp;'}</span></div>
+    ${(() => { const K = keptWithPayroll(mk); return `<div class="s-card accent"><span class="s-label">Kept</span><span class="s-value num ${signClass(K.kept)}">${money0(K.kept)}</span><span class="s-sub">${isFinite(K.rate) ? `${pct(K.rate, 0)} of what came in${K.savedThroughPay > 0 ? `, counting ${money0(K.savedThroughPay)} saved through pay` : ''}` : '&nbsp;'}</span></div>`; })()}
   </section>
   ${briefPanel(mk)}
   <div class="cols">
     <section class="panel">
       <header class="panel-head"><h2>Where it went</h2></header>
-      ${items.length ? `<div class="donut-wrap big">${chartHost({ type: 'donut', h: 230, label: 'Where the money went this month', items, center: { value: money(total, { cents: false }), label: 'this month' }, pick: it => drillGroup(it.label, mk) })}${legendList(items, total)}</div>` : '<p class="muted">Nothing spent yet this month.</p>'}
+      ${items.length ? `<div class="donut-wrap big">${chartHost({ type: 'donut', h: 230, label: 'Where the money went this month', items, center: { value: money0(total), label: 'this month' }, pick: it => drillGroup(it.label, mk) })}${legendList(items, total)}</div>` : '<p class="muted">Nothing spent yet this month.</p>'}
     </section>
     <section class="panel">
       <header class="panel-head"><h2>Coming up</h2></header>
-      ${up.length ? `<ul class="simple-list">${up.map(u => `<li><span class="date-chip">${dateLabel(u.date)}</span><span>${esc(u.name)}</span><span class="num ${signClass(u.amount)}">${money(u.amount, { cents: false })}</span></li>`).join('')}</ul>` : '<p class="muted">No big bills in the next three weeks.</p>'}
+      ${up.length ? `<ul class="simple-list">${up.map(u => `<li><span class="date-chip">${dateLabel(u.date)}</span><span>${esc(u.name)}</span><span class="num ${signClass(u.amount)}">${money0(u.amount)}</span></li>`).join('')}</ul>` : '<p class="muted">No big bills in the next three weeks.</p>'}
     </section>
   </div>
     <section class="panel nw-simple">
       <header class="panel-head"><h2>${lensSingleOut() ? `${esc(memberName(UI.lens))}’s accounts` : 'What we own, minus what we owe'}</h2></header>
-      <span class="s-value num">${money(t.netWorth, { cents: false })}</span>
-      <p class="muted">${prevNW == null ? 'History builds month by month.' : `${t.netWorth >= prevNW ? 'Up' : 'Down'} ${money(Math.abs(t.netWorth - prevNW), { cents: false })} since the end of ${MONTHS[+prev.slice(5) - 1]}.`}</p>
-      ${chartHost({ h: 150, padL: 50, label: 'Net worth', series: [{ points: series, color: 'var(--ink-accent)', area: true, nodots: true }], xFmt: x => MON[+x.slice(5) - 1], tip: i => `<strong>${monthLabel(series[i].x)}</strong><br>${money(series[i].y, { cents: false })}` })}
+      <span class="s-value num">${money0(t.netWorth)}</span>
+      <p class="muted">${prevNW == null ? 'History builds month by month.' : `${t.netWorth >= prevNW ? 'Up' : 'Down'} ${money0(Math.abs(t.netWorth - prevNW))} since the end of ${MONTHS[+prev.slice(5) - 1]}.`}</p>
+      ${chartHost({ h: 150, padL: 50, label: 'Net worth', series: [{ points: series, color: 'var(--ink-accent)', area: true, nodots: true }], xFmt: x => MON[+x.slice(5) - 1], tip: i => `<strong>${monthLabel(series[i].x)}</strong><br>${money0(series[i].y)}` })}
     </section>
   ${state.goals.length ? `<section class="panel"><header class="panel-head"><h2>Our goals</h2></header><div class="goal-strip">${state.goals.map(goalTile).join('')}</div></section>` : ''}`;
 }
@@ -6892,7 +6899,7 @@ VIEWS.budget = p => {
   const mk = p.m || thisMonth();
   const isCurrent = mk === thisMonth();
   const now = new Date();
-  const dayShare = isCurrent ? now.getDate() / new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() : 1;
+  const dayShare = isCurrent ? now.getDate() / daysInMonth(thisMonth()) : 1;
   const cats = state.categories.filter(c => c.kind !== 'transfer');
   const monthly = c => c.period === 'year' ? (c.budget || 0) / 12 : (c.budget || 0);
   const expIncome = sum(cats.filter(c => c.kind === 'income').map(monthly));
@@ -6903,8 +6910,8 @@ VIEWS.budget = p => {
   const head = pageHead('Budget', UI.mode === 'simple' ? 'How each part of the budget is doing.' : 'Targets repeat every month. Yearly categories compare with spending so far this year; rollover categories carry what’s left forward.', monthNav(mk) +
     `<button class="btn ghost detail-only" data-act="budget-avg">Fill from averages</button><button class="btn detail-only" data-act="add-cat">Add a category</button>`);
   const summary = `<section class="flows"><table class="ledger flows-table"><thead><tr><th></th><th class="num">Expected income</th><th class="num">Planned spending</th><th class="num">Unplanned</th><th class="num">Spent in ${MONTHS[+mk.slice(5) - 1]}</th></tr></thead>
-    <tbody><tr><th scope="row">Per month</th><td class="num">${money(expIncome, { cents: false })}</td><td class="num">${money(planned, { cents: false })}</td><td class="num ${signClass(expIncome - planned)}">${money(expIncome - planned, { cents: false })}</td><td class="num">${money(f.spending, { cents: false })}</td></tr></tbody></table>
-    ${mk === thisMonth() && planned > 0 ? (() => { const day = new Date().getDate(), dim = +monthEnd(mk).slice(8); return `<div class="pace"><div class="pace-row"><span>Day ${day} of ${dim}</span><span>${pct(f.spending / planned, 0)} of the plan spent, ${pct(day / dim, 0)} of the month gone</span></div>${bar(f.spending, planned, { pace: planned * day / dim })}</div>`; })() : ''}
+    <tbody><tr><th scope="row">Per month</th><td class="num">${money0(expIncome)}</td><td class="num">${money0(planned)}</td><td class="num ${signClass(expIncome - planned)}">${money0(expIncome - planned)}</td><td class="num">${money0(f.spending)}</td></tr></tbody></table>
+    ${mk === thisMonth() && planned > 0 ? (() => { const day = new Date().getDate(), dim = daysInMonth(mk); return `<div class="pace"><div class="pace-row"><span>Day ${day} of ${dim}</span><span>${pct(f.spending / planned, 0)} of the plan spent, ${pct(day / dim, 0)} of the month gone</span></div>${bar(f.spending, planned, { pace: planned * day / dim })}</div>`; })() : ''}
     <p class="muted small">Planned spending includes one-twelfth of each yearly budget. Unplanned is what’s left for saving and investing.</p></section>`;
 
   if (UI.mode === 'simple') {
@@ -6913,7 +6920,7 @@ VIEWS.budget = p => {
       const b = sum(cs.map(c => monthly(c))), a = sum(cs.map(c => { const v = budgetView(c, mk); return v.period === 'year' ? v.actual / (+mk.slice(5)) : v.actual; }));
       const share = b ? a / b : 0;
       return `<div class="b-card">${ring(share, { size: 84, width: 9, label: pct(share, 0), color: share > 1.0001 ? 'var(--neg)' : share > dayShare * 1.15 && isCurrent ? 'var(--warn)' : 'var(--ink-accent)' })}
-        <div class="b-card-body"><h3>${esc(g)}</h3><p class="num">${money(a, { cents: false })} <span class="muted">of ${money(b, { cents: false })}</span></p>
+        <div class="b-card-body"><h3>${esc(g)}</h3><p class="num">${money0(a)} <span class="muted">of ${money0(b)}</span></p>
         <ul>${cs.slice(0, 4).map(c => { const v = budgetView(c, mk); const bb = v.period === 'year' ? v.budget : v.budget + (v.carry || 0); return `<li><span>${esc(c.name)}</span>${bar(v.actual, bb)}</li>`; }).join('')}</ul></div></div>`;
     }).join('');
     return head + summary + `<div class="b-cards">${cards || '<p class="muted">No budgets set yet. Switch to Detailed to set targets.</p>'}</div>`;
@@ -6928,8 +6935,8 @@ VIEWS.budget = p => {
     return `<tr>
       <th scope="row"><button class="linklike" data-edit-cat="${c.id}">${esc(c.name)}</button>${v.period === 'year' ? '<span class="tag soft">yearly</span>' : ''}${c.rollover ? `<span class="tag soft" title="Carried from earlier months: ${money(v.carry || 0)}">rolls over</span>` : ''}</th>
       <td class="num budget-cell" data-v="${c.budget ? round2(c.budget) : 0}"><span class="cur">$</span><input class="budget-input" id="b-${c.id}" data-budget="${c.id}" inputmode="decimal" value="${c.budget ? round2(c.budget) : ''}" placeholder="0" aria-label="Budget for ${esc(c.name)}"></td>
-      <td class="num">${money(v.actual, { cents: false })}</td>
-      <td class="num ${inc ? (v.actual > v.budget ? 'pos' : 'muted') : (avail < 0 ? 'neg' : '')}">${!v.budget && !c.rollover ? '<span class="muted">—</span>' : inc ? (v.budget - v.actual > 0 ? `${money(v.budget - v.actual, { cents: false })} to come` : money(v.actual - v.budget, { cents: false, sign: true })) : money(avail, { cents: false })}</td>
+      <td class="num">${money0(v.actual)}</td>
+      <td class="num ${inc ? (v.actual > v.budget ? 'pos' : 'muted') : (avail < 0 ? 'neg' : '')}">${!v.budget && !c.rollover ? '<span class="muted">—</span>' : inc ? (v.budget - v.actual > 0 ? `${money0(v.budget - v.actual)} to come` : money(v.actual - v.budget, { cents: false, sign: true })) : money0(avail)}</td>
       <td class="meter-cell">${v.budget ? bar(v.actual, cap, { pace: inc ? null : pace }) : ''}</td>
       <td class="spark-cell hide-sm">${sparkline(trend, { w: 70, h: 20, color: inc ? 'var(--pos)' : 'var(--muted)' })}</td></tr>`;
   }).join('');
@@ -6942,8 +6949,8 @@ VIEWS.budget = p => {
     return `<section class="budget-group"><table class="ledger budget-table" data-sort-id="budget">
       <thead><tr><th scope="col">${esc(g)}</th><th class="num">Budget</th><th class="num">Actual</th><th class="num">${cs[0].kind === 'income' && !isRental ? 'Difference' : 'Available'}</th><th class="meter-cell"></th><th class="spark-cell hide-sm" data-nosort>6 months</th></tr></thead>
       <tbody>${rowsFor(cs)}</tbody>
-      ${isRental ? `<tfoot><tr><th scope="row">Cash flow after debt service</th><td></td><td class="num total ${signClass(pnl.cashFlow)}">${money(pnl.cashFlow, { cents: false })}</td><td colspan="3" class="muted small">NOI ${money(pnl.noi, { cents: false })} this month</td></tr></tfoot>`
-      : cs[0].kind === 'expense' && cs.length > 1 ? `<tfoot><tr><th scope="row">Monthly total</th><td class="num total">${money(tt.b, { cents: false })}</td><td class="num total">${money(tt.a, { cents: false })}</td><td class="num total ${tt.b - tt.a < 0 ? 'neg' : ''}">${money(tt.b - tt.a, { cents: false })}</td><td></td><td class="hide-sm"></td></tr></tfoot>` : ''}
+      ${isRental ? `<tfoot><tr><th scope="row">Cash flow after debt service</th><td></td><td class="num total ${signClass(pnl.cashFlow)}">${money0(pnl.cashFlow)}</td><td colspan="3" class="muted small">NOI ${money0(pnl.noi)} this month</td></tr></tfoot>`
+      : cs[0].kind === 'expense' && cs.length > 1 ? `<tfoot><tr><th scope="row">Monthly total</th><td class="num total">${money0(tt.b)}</td><td class="num total">${money0(tt.a)}</td><td class="num total ${tt.b - tt.a < 0 ? 'neg' : ''}">${money0(tt.b - tt.a)}</td><td></td><td class="hide-sm"></td></tr></tfoot>` : ''}
     </table></section>`;
   }).join('');
 };
@@ -7013,7 +7020,7 @@ VIEWS.investments = () => {
   return pageHead('Investments', `${accts.length} account${accts.length > 1 ? 's' : ''}, ${hs.length} holding${hs.length === 1 ? '' : 's'}`,
     `${(() => { const many = accts.filter(a => holdingsFor(a.id).length); return many.length > 1 ? `<button class="btn ghost" data-act="holdings-all">${many.every(a => holdingsCollapsed()[a.id]) ? 'Expand all' : 'Collapse all'}</button>` : ''; })()}<button class="btn" data-act="import">Import positions</button><button class="btn primary" data-act="add-holding">Add holding</button>`) + jumpBar([['inv-allocation', 'Allocation'], ['inv-value', 'Over time'], ['inv-holdings', 'Holdings'], ['fees', 'Fees']]) + lensNote() + `
   <section class="flows"><table class="ledger flows-table"><thead><tr><th></th><th class="num">Market value</th><th class="num hide-sm">Cost basis</th><th class="num">Unrealized gain</th><th class="num">Return on cost</th></tr></thead>
-    <tbody><tr><th scope="row">All investments</th><td class="num">${money(total, { cents: false })}</td><td class="num hide-sm">${cost ? money(cost, { cents: false }) : '—'}</td><td class="num ${signClass(mval - cost)}">${cost ? money(mval - cost, { cents: false, sign: true }) : '—'}</td><td class="num ${signClass(mval - cost)}">${cost ? pct((mval - cost) / cost) : '—'}</td></tr></tbody></table>
+    <tbody><tr><th scope="row">All investments</th><td class="num">${money0(total)}</td><td class="num hide-sm">${cost ? money0(cost) : '—'}</td><td class="num ${signClass(mval - cost)}">${cost ? money(mval - cost, { cents: false, sign: true }) : '—'}</td><td class="num ${signClass(mval - cost)}">${cost ? pct((mval - cost) / cost) : '—'}</td></tr></tbody></table>
     <p class="muted small">Gains count only holdings with a cost basis. Cash positions are left out.</p></section>
   ${cryptoPricesPanel()}
 
@@ -7025,7 +7032,7 @@ VIEWS.investments = () => {
     ${classes.map(c => {
       const v = alloc[c] || 0, share = allocTotal ? v / allocTotal : 0, tgt = state.settings.targets[c];
       const drift = tgt != null && tgt !== '' ? share - tgt / 100 : null;
-      return `<tr><th scope="row"><span class="swatch" style="background:${CLASS_COLORS[c]}"></span>${esc(c)}</th><td class="num hide-sm">${money(v, { cents: false })}</td><td class="num">${pct(share)}</td>
+      return `<tr><th scope="row"><span class="swatch" style="background:${CLASS_COLORS[c]}"></span>${esc(c)}</th><td class="num hide-sm">${money0(v)}</td><td class="num">${pct(share)}</td>
         <td class="num budget-cell" data-v="${tgt ?? ''}"><input class="budget-input" id="tg-${slug(c)}" data-target="${esc(c)}" inputmode="decimal" value="${tgt ?? ''}" placeholder="—" aria-label="Target for ${esc(c)}"><span class="cur">%</span></td>
         <td class="num ${drift == null ? '' : Math.abs(drift) >= 0.05 ? 'neg' : 'muted'}">${drift == null ? '—' : (drift >= 0 ? '+' : '−') + Math.abs(drift * 100).toFixed(1) + ' pts'}</td>
         <td class="num hide-sm">${drift == null ? '' : money(-drift * allocTotal, { cents: false, sign: true })}</td></tr>`;
@@ -7038,8 +7045,8 @@ VIEWS.investments = () => {
     return `<section class="panel" id="inv-value">
       <header class="panel-head"><h2>Value over time</h2></header>
       ${chartHost({ type: 'stack', h: 230, fill: true, labels: months.map(m => monthLabel(m, true)), series: histAccts.map((a, i) => ({ name: a.name, color: `var(--c${(i % 8) + 1})`, values: months.map(m => state.snapshots[m][a.id] || 0) })), empty: 'History builds as months pass.',
-        tip: i => `<strong>${monthLabel(months[i])}</strong>${histAccts.map(a => `<br>${esc(a.name)} ${money(state.snapshots[months[i]][a.id] || 0, { cents: false })}`).join('')}` })}
-      <p class="legend">${histAccts.map((a, i) => `<span><i style="background:var(--c${(i % 8) + 1})"></i>${esc(a.name)}</span>`).join('')}</p>
+        tip: i => `<strong>${monthLabel(months[i])}</strong>${histAccts.map(a => `<br>${esc(a.name)} ${money0(state.snapshots[months[i]][a.id] || 0)}`).join('')}` })}
+      ${legend(histAccts.map((a, i) => [`var(--c${(i % 8) + 1})`, esc(a.name)]))}
     </section>`;
   })()}
   </div>
@@ -7058,10 +7065,10 @@ VIEWS.investments = () => {
           <td class="muted">${esc(h.name || '')}${crypto ? `<div class="small only-sm">${amountFmt(h.shares, true)} ${esc(h.symbol)} at ${priceFmt(h.price)}</div>` : ''}${h.private ? `<div class="small">Private. ${old ? `<span class="tag warn">Marked ${dateLabel(h.priceDate, true)}</span>` : `Marked ${dateLabel(h.priceDate, true)}`}</div>` : ''}</td>
           <td class="hide-sm"><span class="swatch" style="background:${CLASS_COLORS[h.assetClass] || CLASS_COLORS.Unclassified}"></span>${esc(h.assetClass || 'Unclassified')}</td>
           <td class="num hide-sm">${amountFmt(h.shares, crypto)}</td><td class="num hide-sm">${priceFmt(h.price)}</td>
-          <td class="num">${money(hv, { cents: false })}</td><td class="num hide-sm">${g == null ? '<span class="muted">—</span>' : money(h.costBasis, { cents: false })}</td>
+          <td class="num">${money0(hv)}</td><td class="num hide-sm">${g == null ? '<span class="muted">—</span>' : money0(h.costBasis)}</td>
           <td class="num ${g == null ? '' : signClass(g)}">${g == null ? '' : `${money(g, { cents: false, sign: true })}<div class="small">${h.costBasis ? pct(g / h.costBasis, 0) : ''}</div>`}</td></tr>`;
-      }).join('') : `<tr><td colspan="8" class="muted">No holdings listed. The account counts at its balance of ${money(v, { cents: false })}${a.assetClass ? `, as ${esc(a.assetClass)}` : ''}. <button class="linklike" data-act="add-holding" data-acct="${a.id}">Add holdings</button></td></tr>`}</tbody>
-      ${list.length ? `<tfoot><tr><th scope="row" colspan="2">Account total${a.cash ? ` (includes ${money(a.cash, { cents: false })} cash)` : ''}</th><td class="hide-sm" colspan="3"></td><td class="num total">${money(v, { cents: false })}</td><td class="hide-sm"></td><td></td></tr></tfoot>` : ''}
+      }).join('') : `<tr><td colspan="8" class="muted">No holdings listed. The account counts at its balance of ${money0(v)}${a.assetClass ? `, as ${esc(a.assetClass)}` : ''}. <button class="linklike" data-act="add-holding" data-acct="${a.id}">Add holdings</button></td></tr>`}</tbody>
+      ${list.length ? `<tfoot><tr><th scope="row" colspan="2">Account total${a.cash ? ` (includes ${money0(a.cash)} cash)` : ''}</th><td class="hide-sm" colspan="3"></td><td class="num total">${money0(v)}</td><td class="hide-sm"></td><td></td></tr></tfoot>` : ''}
     </table></section>`;
   }).join('')}
   </div>
@@ -7093,27 +7100,27 @@ VIEWS.property = () => {
         rental = `
         ${chartHost({ type: 'bars', h: 200, initials: true, label: 'Monthly rental cash flow', labels: months.map(m => MON[+m.slice(5) - 1]),
           series: [{ values: per.map(x => x.income), color: 'var(--c1)' }, { values: per.map(x => x.opex + x.debt), color: 'var(--c4)' }],
-          tip: i => `<strong>${monthLabel(months[i])}</strong><br>Rent ${money(per[i].income, { cents: false })}<br>Costs ${money(per[i].opex + per[i].debt, { cents: false })}<br>Cash flow <span class="${signClass(per[i].cashFlow)}">${money(per[i].cashFlow, { cents: false })}</span>` })}
-        <p class="legend"><span><i style="background:var(--c1)"></i>Rent collected</span><span><i style="background:var(--c4)"></i>Operating costs and debt service</span></p>
+          tip: i => `<strong>${monthLabel(months[i])}</strong><br>Rent ${money0(per[i].income)}<br>Costs ${money0(per[i].opex + per[i].debt)}<br>Cash flow <span class="${signClass(per[i].cashFlow)}">${money0(per[i].cashFlow)}</span>` })}
+        ${legend([['var(--c1)', 'Rent collected'], ['var(--c4)', 'Operating costs and debt service']])}
         <dl class="kpis rental-ratios">
           <div><dt>Cap rate</dt><dd>${pct(cap)}</dd><span class="muted small">NOI over value</span></div>
-          <div><dt>Cash-on-cash</dt><dd>${a.cashInvested ? pct(coc) : '—'}</dd><span class="muted small">${a.cashInvested ? `On ${money(a.cashInvested, { cents: false })} invested` : 'Add cash invested to see this'}</span></div>
+          <div><dt>Cash-on-cash</dt><dd>${a.cashInvested ? pct(coc) : '—'}</dd><span class="muted small">${a.cashInvested ? `On ${money0(a.cashInvested)} invested` : 'Add cash invested to see this'}</span></div>
           <div><dt>Debt coverage</dt><dd>${isFinite(dscr) ? dscr.toFixed(2) + '×' : '—'}</dd><span class="muted small">NOI over debt service</span></div>
           <div><dt>Expense ratio</dt><dd>${ttm.income ? pct(ttm.opex / ttm.income, 0) : '—'}</dd><span class="muted small">Operating costs over rent</span></div>
         </dl>
         <table class="ledger flows-table"><thead><tr><th></th><th class="num">Rent</th><th class="num hide-sm">Operating costs</th><th class="num">NOI</th><th class="num hide-sm">Debt service</th><th class="num">Cash flow</th></tr></thead>
           <tbody>
-            <tr><th scope="row">This year</th><td class="num">${money(ytd.income, { cents: false })}</td><td class="num hide-sm">${money(ytd.opex, { cents: false })}</td><td class="num">${money(ytd.noi, { cents: false })}</td><td class="num hide-sm">${money(ytd.debt, { cents: false })}</td><td class="num ${signClass(ytd.cashFlow)}">${money(ytd.cashFlow, { cents: false })}</td></tr>
-            <tr><th scope="row">Last 12 full months</th><td class="num">${money(ttm.income, { cents: false })}</td><td class="num hide-sm">${money(ttm.opex, { cents: false })}</td><td class="num">${money(ttm.noi, { cents: false })}</td><td class="num hide-sm">${money(ttm.debt, { cents: false })}</td><td class="num ${signClass(ttm.cashFlow)}">${money(ttm.cashFlow, { cents: false })}</td></tr>
+            <tr><th scope="row">This year</th><td class="num">${money0(ytd.income)}</td><td class="num hide-sm">${money0(ytd.opex)}</td><td class="num">${money0(ytd.noi)}</td><td class="num hide-sm">${money0(ytd.debt)}</td><td class="num ${signClass(ytd.cashFlow)}">${money0(ytd.cashFlow)}</td></tr>
+            <tr><th scope="row">Last 12 full months</th><td class="num">${money0(ttm.income)}</td><td class="num hide-sm">${money0(ttm.opex)}</td><td class="num">${money0(ttm.noi)}</td><td class="num hide-sm">${money0(ttm.debt)}</td><td class="num ${signClass(ttm.cashFlow)}">${money0(ttm.cashFlow)}</td></tr>
           </tbody></table>
         <p class="muted small"><a href="#/taxes">See this property’s Schedule E</a>. Figures come from transactions in the “${esc(g)}” category group. Mortgage payments count as debt service; give operating categories the “Operating expense” role in Settings.</p>`;
       }
       return `<section class="panel property">
         <header class="panel-head"><h2><button class="linklike" data-edit-acct="${a.id}">${esc(a.name)}</button></h2><span class="muted small">${a.rental ? `Rental${a.units ? `, ${a.units} units` : ''}` : 'Residence'}. Value as of ${dateLabel(a.balanceDate, true)}</span></header>
         <dl class="kpis">
-          <div><dt>Value</dt><dd>${money(value, { cents: false })}</dd></div>
-          <div><dt>Mortgage</dt><dd>${loan ? money(debt, { cents: false }) : '—'}</dd>${loan ? `<span class="muted small">${esc(loan.name)}${loan.rate ? ` at ${loan.rate}%` : ''}${LOAN_TYPES.has(loan.type) ? ` · <button class="linklike" data-act="loan-detail" data-id="${loan.id}">${isTrackedLoan(loan) ? 'Payments and schedule' : 'Track payments'}</button>` : ''}</span>` : `<span class="muted small"><button class="linklike" data-edit-acct="${a.id}">Link a mortgage</button></span>`}</div>
-          <div><dt>Equity</dt><dd>${money(equity, { cents: false })}</dd></div>
+          <div><dt>Value</dt><dd>${money0(value)}</dd></div>
+          <div><dt>Mortgage</dt><dd>${loan ? money0(debt) : '—'}</dd>${loan ? `<span class="muted small">${esc(loan.name)}${loan.rate ? ` at ${loan.rate}%` : ''}${LOAN_TYPES.has(loan.type) ? ` · <button class="linklike" data-act="loan-detail" data-id="${loan.id}">${isTrackedLoan(loan) ? 'Payments and schedule' : 'Track payments'}</button>` : ''}</span>` : `<span class="muted small"><button class="linklike" data-edit-acct="${a.id}">Link a mortgage</button></span>`}</div>
+          <div><dt>Equity</dt><dd>${money0(equity)}</dd></div>
           <div><dt>Loan to value</dt><dd>${loan && value ? pct(debt / value, 0) : '—'}</dd></div>
         </dl>
         ${rental}
@@ -7133,13 +7140,13 @@ VIEWS.cashflow = () => {
   const flows = months.map(m => flowSummary(lensed(txInMonth(m))));
   const low = state.settings.lowCash || 0;
   const lowIdx = f.series.findIndex(p => p.x === f.low.x);
-  return pageHead('Cash flow', fa.length ? `${money(f.startBal, { cents: false })} on hand across ${fa.map(a => esc(a.name)).join(', ')}` : 'Mark checking or savings accounts to include in the forecast.',
+  return pageHead('Cash flow', fa.length ? `${money0(f.startBal)} on hand across ${fa.map(a => esc(a.name)).join(', ')}` : 'Mark checking or savings accounts to include in the forecast.',
     `<button class="btn primary" data-act="add-recurring">Add a bill or paycheck</button>`) + lensNote() + jumpBar([['cf-calendar', 'Bill calendar'], ['cf-bills', 'Bills and income'], ['cf-repeating', 'Repeating charges'], ['cf-months', 'By month'], ['cf-years', 'Year by year']]) + `
   <section class="panel">
-    <header class="panel-head"><h2>Next ${days} days</h2><span class="muted small">Lowest point ${money(f.low.y, { cents: false })} on ${dateLabel(f.low.x)}. ${money(f.end, { cents: false })} on ${dateLabel(addDays(today(), days))}.</span></header>
+    <header class="panel-head"><h2>Next ${days} days</h2><span class="muted small">Lowest point ${money0(f.low.y)} on ${dateLabel(f.low.x)}. ${money0(f.end)} on ${dateLabel(addDays(today(), days))}.</span></header>
     ${recs.length ? chartHost({ h: 230, label: 'Projected cash balance', ranges: [['30 days', 31], ['60 days', 61], ['90 days', 0]], rangeFrom: 'start', rangeKey: 'cf-forecast', series: [{ points: f.series, color: 'var(--ink-accent)', area: true }], threshold: low || null, thresholdLabel: low ? `Cushion ${moneyCompact(low)}` : '', zero: true,
       xFmt: x => dateLabel(x), markers: lowIdx > 0 ? [{ i: lowIdx, y: f.low.y, label: `Low ${moneyCompact(f.low.y)}`, below: true }] : [],
-      tip: i => { const p = f.series[i]; const ev = f.events.filter(e => e.date === p.x); return `<strong>${dateLabel(p.x)}</strong><br>${money(p.y, { cents: false })}${ev.map(e => `<br><span class="muted">${esc(e.name)} ${money(e.amount, { cents: false, sign: true })}</span>`).join('')}`; } })
+      tip: i => { const p = f.series[i]; const ev = f.events.filter(e => e.date === p.x); return `<strong>${dateLabel(p.x)}</strong><br>${money0(p.y)}${ev.map(e => `<br><span class="muted">${esc(e.name)} ${money(e.amount, { cents: false, sign: true })}</span>`).join('')}`; } })
       : `<p class="muted">Add your paychecks, mortgage or rent, and other regular bills to project your cash balance day by day.</p>`}
     ${shareForecastNote()}
     <label class="field inline"><span>Warn me below</span><input id="low-cash" data-setting="lowCash" inputmode="decimal" value="${low}" style="width:8em"></label>
@@ -7151,11 +7158,11 @@ VIEWS.cashflow = () => {
       <header class="panel-head"><h2>Bills and income</h2><span class="muted small">${recs.length} scheduled</span></header>
       ${recs.length ? `<table class="ledger compact" data-sort-id="bills"><thead><tr><th>Name</th><th class="hide-sm">How often</th><th>Next</th><th class="num">Amount</th></tr></thead><tbody>
       ${[...recs].sort((a, b) => occurrences(a, today(), '9999-12-31')[0]?.localeCompare(occurrences(b, today(), '9999-12-31')[0] || '') || 0).map(r => `<tr><th scope="row"><button class="linklike" data-edit-rec="${r.id}">${esc(r.name)}</button></th><td class="hide-sm muted">${FREQS[r.freq]}</td><td class="nowrap" data-v="${occurrences(r, today(), '9999-12-31')[0] || ''}">${dateLabel(occurrences(r, today(), '9999-12-31')[0])}</td><td class="num ${signClass(r.amount)}">${money(r.amount)}</td></tr>`).join('')}
-      </tbody><tfoot><tr><th scope="row" colspan="2">Net per month (approximate)</th><td class="hide-sm"></td><td class="num total">${money(sum(recs.map(r => r.amount * ({ weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12, quarterly: 4, semiannual: 2, annual: 1 }[r.freq] || 12) / 12)), { cents: false })}</td></tr></tfoot></table>`
+      </tbody><tfoot><tr><th scope="row" colspan="2">Net per month (approximate)</th><td class="hide-sm"></td><td class="num total">${money0(sum(recs.map(r => r.amount * ({ weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12, quarterly: 4, semiannual: 2, annual: 1 }[r.freq] || 12) / 12)))}</td></tr></tfoot></table>`
       : '<p class="muted">Nothing scheduled yet.</p>'}
     </section>
     <section class="panel" id="cf-repeating">
-      <header class="panel-head"><h2>Repeating charges</h2><span class="muted small">${repNew.length ? `${money(sum(repNew.map(r => r.monthly)))} a month, ${money(sum(repNew.map(r => r.monthly)) * 12, { cents: false })} a year` : ''}</span></header>
+      <header class="panel-head"><h2>Repeating charges</h2><span class="muted small">${repNew.length ? `${money(sum(repNew.map(r => r.monthly)))} a month, ${money0(sum(repNew.map(r => r.monthly)) * 12)} a year` : ''}</span></header>
       ${repNew.length ? `<table class="ledger compact" data-sort-id="repeating"><thead><tr><th>Payee</th><th class="hide-sm">Since</th><th class="num">Monthly</th><th></th></tr></thead><tbody>
       ${repNew.map(r => `<tr><th scope="row">${esc(r.payee)}${r.isNew ? ' <span class="tag">New</span>' : ''}<div class="muted small">${esc(catName(r.categoryId))}, ${esc(acctById(r.accountId)?.name || '')}</div></th><td class="hide-sm muted nowrap" data-v="${r.firstSeen || ''}">${dateLabel(r.firstSeen, true)}</td><td class="num">${money(r.monthly)}</td>
         <td class="acts">${r.fromCash ? `<button class="btn small ghost" data-add-rep="${detectRepeating().indexOf(r)}">Add to forecast</button>` : ''}</td></tr>`).join('')}
@@ -7167,14 +7174,14 @@ VIEWS.cashflow = () => {
   <section class="panel" id="cf-months">
     <header class="panel-head"><h2>Money in and out, by month</h2></header>
     ${chartHost({ type: 'bars', h: 200, label: 'Income and spending by month', labels: months.map(m => MON[+m.slice(5) - 1]), series: [{ name: 'Money in', values: flows.map(x => x.income), color: 'var(--c1)' }, { name: 'Money out', values: flows.map(x => x.spending), color: 'var(--c4)' }], pick: i => drillMonth(months[i]), pickLabel: 'Open the month', ranges: months.length > 6 ? [['6 months', 6], ['A year', 0]] : null, rangeKey: 'cf-months',
-      tip: i => `<strong>${monthLabel(months[i])}</strong><br>In ${money(flows[i].income, { cents: false })}<br>Out ${money(flows[i].spending, { cents: false })}<br>Left over <span class="${signClass(flows[i].net)}">${money(flows[i].net, { cents: false })}</span>` })}
-    <p class="legend"><span><i style="background:var(--c1)"></i>Money in</span><span><i style="background:var(--c4)"></i>Money out</span></p>
+      tip: i => `<strong>${monthLabel(months[i])}</strong><br>In ${money0(flows[i].income)}<br>Out ${money0(flows[i].spending)}<br>Left over <span class="${signClass(flows[i].net)}">${money0(flows[i].net)}</span>` })}
+    ${legend([['var(--c1)', 'Money in'], ['var(--c4)', 'Money out']])}
   </section>
   <div id="cf-years">${yearByYearPanel()}</div>`;
 };
 
 function billCalendar(mk) {
-  const first = fromISO(`${mk}-01`), startDow = first.getDay(), dim = +monthEnd(mk).slice(8);
+  const first = fromISO(`${mk}-01`), startDow = first.getDay(), dim = daysInMonth(mk);
   const ev = {};
   for (const r of state.recurring) if (recurringInLens(r)) for (const d of occurrences(r, `${mk}-01`, monthEnd(mk))) (ev[d] = ev[d] || []).push(r);
   for (const e of shareCashEvents(`${mk}-01`, monthEnd(mk), true)) (ev[e.date] = ev[e.date] || []).push(e);   // expected share payments open Shares
@@ -7187,7 +7194,7 @@ function billCalendar(mk) {
   }
   return `<section class="panel calendar">
     <header class="panel-head"><h2>Bill calendar</h2><div class="month-nav"><button class="icon-btn" data-month="${addMonths(mk, -1)}" data-param="cm" aria-label="Previous month">‹</button><span class="month-label">${monthLabel(mk)}</span><button class="icon-btn" data-month="${addMonths(mk, 1)}" data-param="cm" aria-label="Next month">›</button></div></header>
-    <p class="muted small">${money(totalIn, { cents: false })} scheduled in, ${money(-totalOut, { cents: false })} scheduled out.</p>
+    <p class="muted small">${money0(totalIn)} scheduled in, ${money0(-totalOut)} scheduled out.</p>
     <div class="cal-grid">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div class="cal-dow">${x}</div>`).join('')}${cells}</div>
   </section>`;
 }
@@ -7206,7 +7213,7 @@ VIEWS.review = p => {
   // Saved through pay (401(k), HSA… on pay stubs) never reaches the bank, so it's added to what was left over
   const K = keptWithPayroll(mk, { lens: false }), Kp = keptWithPayroll(prev, { lens: false }), avgPay = sum([1, 2, 3].map(i => keptWithPayroll(addMonths(mk, -i), { lens: false }).savedThroughPay)) / avgN;
   const pay = K.savedThroughPay > 0 || Kp.savedThroughPay > 0 || avgPay > 0;
-  const payCols = (saved, kept, cls = '') => (pay ? `<td class="num hide-sm ${cls}">${money(saved, { cents: false })}</td><td class="num ${cls}">${money(kept, { cents: false })}</td>` : '');
+  const payCols = (saved, kept, cls = '') => (pay ? `<td class="num hide-sm ${cls}">${money0(saved)}</td><td class="num ${cls}">${money0(kept)}</td>` : '');
   const acts = categoryActuals(txs);
   const exp = state.categories.filter(c => c.kind === 'expense');
   const monthly = exp.filter(c => c.period !== 'year' && c.budget > 0).map(c => { const v = budgetView(c, mk); return { c, a: v.actual, b: round2(v.budget + (v.carry || 0)), d: Math.abs(v.available), left: v.available }; });
@@ -7223,7 +7230,7 @@ VIEWS.review = p => {
     return { b, change: val(e) - val(s) };
   });
   const unc = txs.filter(t => !t.categoryId).length;
-  const stale = activeAccounts().filter(a => !holdingsFor(a.id).length && !ACCOUNT_TYPES[a.type]?.kept && (!a.balanceDate || a.balanceDate < `${mk}-${pad2(Math.min(25, +monthEnd(mk).slice(8)))}`)).length;
+  const stale = activeAccounts().filter(a => !holdingsFor(a.id).length && !ACCOUNT_TYPES[a.type]?.kept && (!a.balanceDate || a.balanceDate < `${mk}-${pad2(Math.min(25, daysInMonth(mk)))}`)).length;
   const marks = state.holdings.filter(h => h.private && daysBetween(h.priceDate || '2000-01-01', monthEnd(mk)) > 90).length;
   const unrec = activeAccounts().filter(a => a.ledger && txByAccount(a.id).some(t => t.date <= monthEnd(mk)) && (!a.reconciledThrough || a.reconciledThrough < monthEnd(mk))).length;
   const newRep = detectRepeating().filter(r => r.firstSeen.startsWith(mk) || (r.isNew && mk === lm));
@@ -7236,45 +7243,45 @@ VIEWS.review = p => {
   <section class="flows"><table class="ledger flows-table">
     <thead><tr><th></th><th class="num">Money in</th><th class="num">Money out</th><th class="num${pay ? ' hide-sm' : ''}">Left over</th>${pay ? '<th class="num hide-sm">Saved through pay</th><th class="num">Kept</th>' : ''}<th class="num">Savings rate</th></tr></thead>
     <tbody>
-      <tr><th scope="row">${MONTHS[+mk.slice(5) - 1]}</th><td class="num">${money(f.income, { cents: false })}</td><td class="num">${money(f.spending, { cents: false })}</td><td class="num ${signClass(f.net)}${pay ? ' hide-sm' : ''}">${money(f.net, { cents: false })}</td>${payCols(K.savedThroughPay, K.kept)}<td class="num">${pct(pay ? K.rate : f.rate, 0)}</td></tr>
-      <tr><th scope="row">${MONTHS[+prev.slice(5) - 1]}</th><td class="num muted">${money(fp.income, { cents: false })}</td><td class="num muted">${money(fp.spending, { cents: false })}</td><td class="num muted${pay ? ' hide-sm' : ''}">${money(fp.net, { cents: false })}</td>${payCols(Kp.savedThroughPay, Kp.kept, 'muted')}<td class="num muted">${pct(pay ? Kp.rate : fp.rate, 0)}</td></tr>
-      <tr><th scope="row">${avgN < 3 ? (avgN === 1 ? 'The month before' : `Prior ${avgN}-month average`) : 'Prior 3-month average'}</th><td class="num muted">${money(avgIncome, { cents: false })}</td><td class="num muted">${money(avgSpend, { cents: false })}</td><td class="num muted${pay ? ' hide-sm' : ''}">${money(avgIncome - avgSpend, { cents: false })}</td>${payCols(avgPay, avgIncome - avgSpend + avgPay, 'muted')}<td class="num muted">${avgIncome + avgPay ? pct((avgIncome - avgSpend + avgPay) / (avgIncome + avgPay), 0) : '—'}</td></tr>
+      <tr><th scope="row">${MONTHS[+mk.slice(5) - 1]}</th><td class="num">${money0(f.income)}</td><td class="num">${money0(f.spending)}</td><td class="num ${signClass(f.net)}${pay ? ' hide-sm' : ''}">${money0(f.net)}</td>${payCols(K.savedThroughPay, K.kept)}<td class="num">${pct(pay ? K.rate : f.rate, 0)}</td></tr>
+      <tr><th scope="row">${MONTHS[+prev.slice(5) - 1]}</th><td class="num muted">${money0(fp.income)}</td><td class="num muted">${money0(fp.spending)}</td><td class="num muted${pay ? ' hide-sm' : ''}">${money0(fp.net)}</td>${payCols(Kp.savedThroughPay, Kp.kept, 'muted')}<td class="num muted">${pct(pay ? Kp.rate : fp.rate, 0)}</td></tr>
+      <tr><th scope="row">${avgN < 3 ? (avgN === 1 ? 'The month before' : `Prior ${avgN}-month average`) : 'Prior 3-month average'}</th><td class="num muted">${money0(avgIncome)}</td><td class="num muted">${money0(avgSpend)}</td><td class="num muted${pay ? ' hide-sm' : ''}">${money0(avgIncome - avgSpend)}</td>${payCols(avgPay, avgIncome - avgSpend + avgPay, 'muted')}<td class="num muted">${avgIncome + avgPay ? pct((avgIncome - avgSpend + avgPay) / (avgIncome + avgPay), 0) : '—'}</td></tr>
     </tbody></table>
-    ${K.savedThroughPay > 0 ? `<p class="muted small pay-saved">Kept counts the ${money(K.savedThroughPay, { cents: false })} saved through pay in ${MONTHS[+mk.slice(5) - 1]} (${esc(payrollKindsText(K.byKind))}): it never reached the bank, so it isn’t in Money in.${K.employer ? ` Your employer put in ${money(K.employer, { cents: false })} more.` : ''}</p>` : ''}</section>
+    ${K.savedThroughPay > 0 ? `<p class="muted small pay-saved">Kept counts the ${money0(K.savedThroughPay)} saved through pay in ${MONTHS[+mk.slice(5) - 1]} (${esc(payrollKindsText(K.byKind))}): it never reached the bank, so it isn’t in Money in.${K.employer ? ` Your employer put in ${money0(K.employer)} more.` : ''}</p>` : ''}</section>
 
   <div class="flow-cols">
     <section class="panel">
       <header class="panel-head"><h2>Net worth</h2></header>
       ${endNW != null && startNW != null ? `<table class="ledger compact"><tbody>
-        <tr><th scope="row">End of ${MONTHS[+prev.slice(5) - 1]}</th><td class="num">${money(startNW, { cents: false })}</td></tr>
+        <tr><th scope="row">End of ${MONTHS[+prev.slice(5) - 1]}</th><td class="num">${money0(startNW)}</td></tr>
         ${bucketChange.filter(x => Math.abs(x.change) >= 1).map(x => `<tr><td class="indent">${esc(x.b.label)}</td><td class="num ${signClass(x.change)}">${money(x.change, { cents: false, sign: true })}</td></tr>`).join('')}
-        <tr><th scope="row">${mk === thisMonth() ? 'Today' : `End of ${MONTHS[+mk.slice(5) - 1]}`}</th><td class="num total double">${money(endNW, { cents: false })}</td></tr></tbody></table>
-        <p class="muted small">Each line is its effect on net worth. Of the ${money(endNW - startNW, { cents: false, sign: true })} change, ${money(f.net, { cents: false, sign: true })} came from income left over after spending${K.savedThroughPay + K.employer > 0 ? ` and ${money(K.savedThroughPay + K.employer, { cents: false, sign: true })} from saving through pay (${money(K.savedThroughPay, { cents: false })} from your pay${K.employer ? `, ${money(K.employer, { cents: false })} from your employer` : ''})` : ''}; the rest is market moves, loan paydown and revaluations.</p>`
+        <tr><th scope="row">${mk === thisMonth() ? 'Today' : `End of ${MONTHS[+mk.slice(5) - 1]}`}</th><td class="num total double">${money0(endNW)}</td></tr></tbody></table>
+        <p class="muted small">Each line is its effect on net worth. Of the ${money(endNW - startNW, { cents: false, sign: true })} change, ${money(f.net, { cents: false, sign: true })} came from income left over after spending${K.savedThroughPay + K.employer > 0 ? ` and ${money(K.savedThroughPay + K.employer, { cents: false, sign: true })} from saving through pay (${money0(K.savedThroughPay)} from your pay${K.employer ? `, ${money0(K.employer)} from your employer` : ''})` : ''}; the rest is market moves, loan paydown and revaluations.</p>`
         : '<p class="muted">Net worth history starts once two months of balances exist. You can add past balances from each account’s History.</p>'}
     </section>
     <section class="panel">
       <header class="panel-head"><h2>Over budget</h2></header>
-      ${over.length ? `<table class="ledger compact"><tbody>${over.map(x => `<tr><th scope="row">${esc(x.c.name)}</th><td class="num muted">${money(x.a, { cents: false })} of ${money(x.b, { cents: false })}</td><td class="num neg">${money(x.d, { cents: false })} over</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Every monthly category stayed within budget.</p>'}
-      ${under.length ? `<h3>Most room left</h3><table class="ledger compact"><tbody>${under.map(x => `<tr><th scope="row">${esc(x.c.name)}</th><td class="num muted">${money(x.a, { cents: false })} of ${money(x.b, { cents: false })}</td><td class="num pos">${money(x.d, { cents: false })} under</td></tr>`).join('')}</tbody></table>` : ''}
-      ${yearly.length ? `<h3>Yearly budgets</h3><table class="ledger compact"><tbody>${yearly.map(({ c, v }) => `<tr><th scope="row">${esc(c.name)}</th><td class="num muted">${money(v.actual, { cents: false })} of ${money(v.budget, { cents: false })}</td><td class="meter-cell">${bar(v.actual, v.budget, { pace: v.monthShare })}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${over.length ? `<table class="ledger compact"><tbody>${over.map(x => `<tr><th scope="row">${esc(x.c.name)}</th><td class="num muted">${money0(x.a)} of ${money0(x.b)}</td><td class="num neg">${money0(x.d)} over</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Every monthly category stayed within budget.</p>'}
+      ${under.length ? `<h3>Most room left</h3><table class="ledger compact"><tbody>${under.map(x => `<tr><th scope="row">${esc(x.c.name)}</th><td class="num muted">${money0(x.a)} of ${money0(x.b)}</td><td class="num pos">${money0(x.d)} under</td></tr>`).join('')}</tbody></table>` : ''}
+      ${yearly.length ? `<h3>Yearly budgets</h3><table class="ledger compact"><tbody>${yearly.map(({ c, v }) => `<tr><th scope="row">${esc(c.name)}</th><td class="num muted">${money0(v.actual)} of ${money0(v.budget)}</td><td class="meter-cell">${bar(v.actual, v.budget, { pace: v.monthShare })}</td></tr>`).join('')}</tbody></table>` : ''}
     </section>
     <section class="panel">
       <header class="panel-head"><h2>Unusual spending</h2></header>
-      ${unusual.length ? `<table class="ledger compact"><tbody>${unusual.map(x => `<tr><th scope="row"><a href="#/transactions?m=${mk}&cat=${x.c.id}">${esc(x.c.name)}</a></th><td class="num">${money(x.a, { cents: false })}</td><td class="num muted">usually ${money(x.avg, { cents: false })}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No category ran more than 30% above its recent average.</p>'}
+      ${unusual.length ? `<table class="ledger compact"><tbody>${unusual.map(x => `<tr><th scope="row"><a href="#/transactions?m=${mk}&cat=${x.c.id}">${esc(x.c.name)}</a></th><td class="num">${money0(x.a)}</td><td class="num muted">usually ${money0(x.avg)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No category ran more than 30% above its recent average.</p>'}
       ${newRep.length ? `<h3>New repeating charges</h3><ul class="plain">${newRep.map(r => `<li>${esc(r.payee)}, ${money(r.monthly)} a month</li>`).join('')}</ul>` : ''}
     </section>
     <section class="panel">
       <header class="panel-head"><h2>Largest purchases</h2></header>
-      ${largest.length ? `<table class="ledger compact"><tbody>${largest.map(t => `<tr><td class="nowrap muted">${dateLabel(t.date)}</td><td>${esc(t.payee)}<div class="muted small">${esc(catName(t.categoryId))}</div></td><td class="num neg">${money(t.amount, { cents: false })}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No spending this month.</p>'}
+      ${largest.length ? `<table class="ledger compact"><tbody>${largest.map(t => `<tr><td class="nowrap muted">${dateLabel(t.date)}</td><td>${esc(t.payee)}<div class="muted small">${esc(catName(t.categoryId))}</div></td><td class="num neg">${money0(t.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No spending this month.</p>'}
     </section>
   </div>
 
   ${people().length > 1 ? (() => { const per = people().map(m => ({ m, f: flowSummary(txs.filter(t => personOf(t) === m.id)) })).filter(x => x.f.spending > 0); const tot = sum(per.map(x => x.f.spending)) || 1; return per.length ? `<section class="panel"><header class="panel-head"><h2>Who spent what</h2><a href="#/reports?r=people&p=custom&from=${mk}-01&to=${monthEnd(mk)}">Details</a></header>
     <div class="stack tall">${shareStrip(per.map(x => ({ share: x.f.spending / tot, color: memberColor(x.m.id) })))}</div>
-    <p class="legend">${per.map(x => `<span><i style="background:${memberColor(x.m.id)}"></i>${esc(x.m.name)} ${money(x.f.spending, { cents: false })} (${pct(x.f.spending / tot, 0)})</span>`).join('')}</p></section>` : ''; })() : ''}
+    ${legend(per.map(x => [memberColor(x.m.id), `${esc(x.m.name)} ${money0(x.f.spending)} (${pct(x.f.spending / tot, 0)})`]))}</section>` : ''; })() : ''}
   ${state.goals.length ? `<section class="panel"><header class="panel-head"><h2>Goals</h2></header><div class="goal-strip">${state.goals.map(goalTile).join('')}</div></section>` : ''}
   ${rentals.length ? `<section class="panel"><header class="panel-head"><h2>Rental property</h2></header><table class="ledger compact"><thead><tr><th></th><th class="num">Rent</th><th class="num">Operating costs</th><th class="num">NOI</th><th class="num">Cash flow</th></tr></thead><tbody>
-    ${rentals.map(a => { const r = rentalPnL(a.rentalGroup || 'Rental property', `${mk}-01`, monthEnd(mk)); return `<tr><th scope="row">${esc(a.name)}</th><td class="num">${money(r.income, { cents: false })}</td><td class="num">${money(r.opex, { cents: false })}</td><td class="num">${money(r.noi, { cents: false })}</td><td class="num ${signClass(r.cashFlow)}">${money(r.cashFlow, { cents: false })}</td></tr>`; }).join('')}
+    ${rentals.map(a => { const r = rentalPnL(a.rentalGroup || 'Rental property', `${mk}-01`, monthEnd(mk)); return `<tr><th scope="row">${esc(a.name)}</th><td class="num">${money0(r.income)}</td><td class="num">${money0(r.opex)}</td><td class="num">${money0(r.noi)}</td><td class="num ${signClass(r.cashFlow)}">${money0(r.cashFlow)}</td></tr>`; }).join('')}
   </tbody></table></section>` : ''}
 
   <section class="panel checklist">
@@ -7304,8 +7311,8 @@ function cryptoPricesPanel() {
       <td class="num hide-sm">${amountFmt(c.amount, true)}</td>
       <td class="num coin-price-cell" data-v="${c.price}"><span class="cur">$</span><input class="coin-price" data-coin="${esc(c.symbol)}" data-was="${c.price}" inputmode="decimal" value="${c.price}" aria-label="Price of ${esc(c.name)}" autocomplete="off"></td>
       <td class="hide-sm" data-v="${esc(c.priceDate || '')}">${staleTag(c.priceDate, CRYPTO_STALE_DAYS)}</td>
-      <td class="num">${money(c.value, { cents: false })}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><th scope="row">Total</th><td class="hide-sm"></td><td></td><td class="hide-sm"></td><td class="num total">${money(sum(held.map(c => c.value)), { cents: false })}</td></tr></tfoot></table>
+      <td class="num">${money0(c.value)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><th scope="row">Total</th><td class="hide-sm"></td><td></td><td class="hide-sm"></td><td class="num total">${money0(sum(held.map(c => c.value)))}</td></tr></tfoot></table>
     <div class="actions"><button class="btn primary" type="submit">Save prices</button><span class="muted small">Type today’s prices from your exchange or wallet app. Ọrọ̀ doesn’t look prices up online. You can also say “bitcoin is 62,000” to Talk.</span></div>
     </form></section>`;
 }
@@ -7363,20 +7370,20 @@ function holdingsAll() {   // Collapse all / Expand all (ACTIONS['holdings-all']
 function feesPanel(fa) {
   if (!fa.invested && !fa.cashValue) return `<section class="panel" id="fees"><header class="panel-head"><h2>What you pay in fees</h2></header><p class="muted">Add holdings to see the fees inside your funds.</p></section>`;
   const notes = [];
-  if (fa.stockValue) notes.push(`individual stocks and bonds (${money(fa.stockValue, { cents: false })}) have no fund fee`);
-  if (fa.coinValue) notes.push(`neither does crypto (${money(fa.coinValue, { cents: false })})`);
-  if (fa.cashValue) notes.push(`money market funds (${money(fa.cashValue, { cents: false })}) are left out: their yield is already after their fee`);
+  if (fa.stockValue) notes.push(`individual stocks and bonds (${money0(fa.stockValue)}) have no fund fee`);
+  if (fa.coinValue) notes.push(`neither does crypto (${money0(fa.coinValue)})`);
+  if (fa.cashValue) notes.push(`money market funds (${money0(fa.cashValue)}) are left out: their yield is already after their fee`);
   return `<section class="panel fees-panel" id="fees">
     <header class="panel-head"><h2>What you pay in fees</h2><span class="muted small">${fa.missing.length ? `Expense ratios known for ${pct(fa.coverage, 0)} of your funds` : fa.value ? 'Every fund has an expense ratio' : ''}</span></header>
     <dl class="kpis three">
-      <div><dt>Fund fees a year</dt><dd class="num">${money(fa.fees, { cents: false })}</dd><span class="muted small">${fa.value ? `${fa.weighted.toFixed(2)}% on your funds` : 'No funds with a known fee'}</span></div>
-      ${fa.advisory ? `<div><dt>Advisory fees a year</dt><dd class="num">${money(fa.advisory, { cents: false })}</dd><span class="muted small">On ${fa.advisoryAccts} account${fa.advisoryAccts === 1 ? '' : 's'}</span></div>`
+      <div><dt>Fund fees a year</dt><dd class="num">${money0(fa.fees)}</dd><span class="muted small">${fa.value ? `${fa.weighted.toFixed(2)}% on your funds` : 'No funds with a known fee'}</span></div>
+      ${fa.advisory ? `<div><dt>Advisory fees a year</dt><dd class="num">${money0(fa.advisory)}</dd><span class="muted small">On ${fa.advisoryAccts} account${fa.advisoryAccts === 1 ? '' : 's'}</span></div>`
         : `<div><dt>All in</dt><dd class="num">${fa.allIn.toFixed(2)}%</dd><span class="muted small">Of what you have invested. <button class="linklike" data-act="advisory-help">Advisory fee?</button></span></div>`}
-      <div><dt>Over 20 years</dt><dd class="num">${money(fa.drag, { cents: false })}</dd><span class="muted small">Growth lost at 6% a year${fa.advisory ? `, ${fa.allIn.toFixed(2)}% all in` : ''}</span></div>
+      <div><dt>Over 20 years</dt><dd class="num">${money0(fa.drag)}</dd><span class="muted small">Growth lost at 6% a year${fa.advisory ? `, ${fa.allIn.toFixed(2)}% all in` : ''}</span></div>
     </dl>
     ${fa.top.length ? (() => {
       const typed = x => x.h.er != null && x.h.er !== '';
-      const row = x => `<tr><th scope="row"><button class="linklike" data-edit-holding="${x.h.id}" title="Change this fund’s fee">${esc(x.h.symbol)}</button> <span class="muted small">${esc(x.h.name || '')}</span></th><td class="num ${x.er >= 0.5 ? 'neg' : ''}">${x.er.toFixed(Math.abs(x.er * 100 - Math.round(x.er * 100)) < 1e-9 ? 2 : 3)}% <span class="fee-src ${typed(x) ? 'typed' : ''}">${typed(x) ? 'typed' : 'list'}</span></td><td class="num">${money(x.fee, { cents: false })}</td></tr>`;
+      const row = x => `<tr><th scope="row"><button class="linklike" data-edit-holding="${x.h.id}" title="Change this fund’s fee">${esc(x.h.symbol)}</button> <span class="muted small">${esc(x.h.name || '')}</span></th><td class="num ${x.er >= 0.5 ? 'neg' : ''}">${x.er.toFixed(Math.abs(x.er * 100 - Math.round(x.er * 100)) < 1e-9 ? 2 : 3)}% <span class="fee-src ${typed(x) ? 'typed' : ''}">${typed(x) ? 'typed' : 'list'}</span></td><td class="num">${money0(x.fee)}</td></tr>`;
       const head = '<thead><tr><th>Fund</th><th class="num">Expense ratio</th><th class="num">Per year</th></tr></thead>';
       return `<table class="ledger compact" data-sort-id="fees">${head}<tbody>${fa.top.slice(0, 5).map(row).join('')}</tbody></table>
         ${fa.top.length > 5 ? `<details class="fee-more"><summary>All ${fa.top.length} funds</summary><table class="ledger compact">${head}<tbody>${fa.top.slice(5).map(row).join('')}</tbody></table></details>` : ''}
@@ -7386,7 +7393,7 @@ function feesPanel(fa) {
     ${fa.missing.length ? `<form class="fee-form" data-fee-form>
       <h3 class="fee-head">${fa.missing.length === 1 ? 'One fund needs' : `${fa.missing.length} funds need`} an expense ratio</h3>
       <p class="muted small">From the fund’s page or your brokerage. Biggest first; one entry covers that fund in every account. If one isn’t a fund (a stock, bond or CD), say so.</p>
-      <table class="ledger compact"><tbody>${fa.missing.slice(0, 8).map(m => `<tr><th scope="row"><strong>${esc(m.symbol)}</strong> <span class="muted small">${esc(m.name || '')}</span></th><td class="num hide-sm">${money(m.value, { cents: false })}</td>
+      <table class="ledger compact"><tbody>${fa.missing.slice(0, 8).map(m => `<tr><th scope="row"><strong>${esc(m.symbol)}</strong> <span class="muted small">${esc(m.name || '')}</span></th><td class="num hide-sm">${money0(m.value)}</td>
         <td class="num fee-er-cell"><input class="fee-er" data-sym="${esc(m.symbol)}" inputmode="decimal" placeholder="0.00" aria-label="Expense ratio for ${esc(m.symbol)}" autocomplete="off"><span class="cur">%</span></td>
         <td class="acts"><button type="button" class="btn small ghost" data-notfund="${esc(m.symbol)}">Not a fund</button></td></tr>`).join('')}</tbody></table>
       ${fa.missing.length > 8 ? `<p class="muted small">…and ${fa.missing.length - 8} smaller one${fa.missing.length - 8 === 1 ? '' : 's'}; they’ll move up as you fill these in.</p>` : ''}
@@ -7443,7 +7450,7 @@ function setYearlyPath(path, el) {
 }
 
 function yearByYearPanel() {
-  const now = today(), cur = yearOfISO(now), Y = state.yearly, S = state.shares, R = yearByYear(now), m0 = n => money(n, { cents: false });
+  const now = today(), cur = yearOf(now), Y = state.yearly, S = state.shares, R = yearByYear(now);
   const owner = inLens(S.owner), ownerName = memberName(S.owner), rate = shareTaxRate(S, R.ahead[0]?.year ?? cur);
   const cols = [...R.past.map(p => ({ year: p.year, past: p })), ...R.ahead.map(a => ({ year: a.year, ahead: a }))];
   const head = c => `${c.year}${c.past?.partial ? `<div class="muted small">${c.year === cur ? 'so far' : 'part of the year'}</div>` : c.ahead?.actual ? '<div class="muted small">so far, then the rest</div>' : ''}`;
@@ -7459,14 +7466,14 @@ function yearByYearPanel() {
     { name: 'Money out', values: cols.map(c => -(c.past ? c.past.spending : c.ahead.moneyOut)), color: YEARLY_COLORS.out },
   ].filter(x => x.values.some(v => v));
   const recs = state.recurring.filter(r => Number(r.amount) > 0 && recurringInLens(r));
-  const base = spendingBase(now), infl = shareNum(state.plan?.inflation) ?? 0;
+  const base = spendingBase(now), infl = numOrNull(state.plan?.inflation) ?? 0;
   const sw = (k, label) => `<label class="check"><input type="checkbox" data-yearly="layers.${k}" ${Y.layers[k] !== false ? 'checked' : ''}> ${label}</label>`;
   const box = (path, label, v, ph, help = '') => `<label class="field"><span>${label}</span><input data-yearly="${path}" inputmode="decimal" value="${v == null ? '' : esc(String(v))}" placeholder="${esc(String(ph ?? ''))}" autocomplete="off">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
   return `<section class="panel yearly-panel">
     <header class="panel-head"><h2>Year by year</h2><span class="muted small">Past years as they happened, then ${R.ahead.length > 3 ? 'the rest of this year and the next three' : 'the next three'}, built up in layers</span></header>
     ${chartHost({ type: 'bars', stacked: true, h: 230, label: 'Money in and out, year by year', labels: cols.map(c => String(c.year)), series, zero: true,
-      tip: i => { const c = cols[i], inn = c.past ? c.past.income : c.ahead.moneyIn, out = c.past ? c.past.spending : c.ahead.moneyOut; return `<strong>${c.year}</strong><br>In ${m0(inn)}<br>Out ${m0(out)}<br>Left over <span class="${signClass(inn - out)}">${m0(inn - out)}</span>`; } })}
-    <p class="legend">${series.map(x => `<span>${legendKey(x)}${esc(x.name)}</span>`).join('')}</p>
+      tip: i => { const c = cols[i], inn = c.past ? c.past.income : c.ahead.moneyIn, out = c.past ? c.past.spending : c.ahead.moneyOut; return `<strong>${c.year}</strong><br>In ${money0(inn)}<br>Out ${money0(out)}<br>Left over <span class="${signClass(inn - out)}">${money0(inn - out)}</span>`; } })}
+    ${seriesLegend(series)}
     ${R.past.length ? '<p class="muted small sm-note">Past years are in the chart above.</p>' : ''}
     <div class="scroll-table"><table class="ledger compact yearly-table"><thead><tr><th></th>${cols.map(c => `<th class="num${c.past ? ' hide-sm' : ''}">${head(c)}</th>`).join('')}</tr></thead><tbody>
       ${row('Money in', c => c.past ? c.past.income : c.ahead.moneyIn, 'total')}
@@ -7480,7 +7487,7 @@ function yearByYearPanel() {
       ${row('If awards continue, after tax', c => c.ahead ? c.ahead.layers.hoped : null, 'sub')}
       ${row('Spending (projected)', c => c.ahead ? c.ahead.layers.spending : null, 'sub')}
     </tbody></table></div>
-    ${R.drops.map(d => `<p class="share-gap"><strong>${d.year}:</strong> ${m0(-d.change)} less left over than ${d.year - 1}.</p>`).join('')}
+    ${R.drops.map(d => `<p class="share-gap"><strong>${d.year}:</strong> ${money0(-d.change)} less left over than ${d.year - 1}.</p>`).join('')}
     ${!owner ? `<p class="muted small">The bonus and share payments are ${esc(ownerName)}’s, so this whose-money choice leaves them out.</p>` : `<p class="muted small">${esc(SHARE_NOT_GUARANTEED)}</p>`}
     <div class="yearly-switches"><span class="muted small">Count</span>${sw('income', 'Pay')}${sw('bonus', 'Bonus')}${sw('held', 'Shares you hold')}${sw('hoped', 'If awards continue')}${sw('spending', 'Spending')}</div>
     <div class="yearly-settings"><h3 class="yearly-settings-head">What goes into the years ahead</h3>
@@ -7496,7 +7503,7 @@ function yearByYearPanel() {
       </div>
       <p class="muted small">Counted for ${esc(ownerName)}, with ${pct(rate, 1)} tax taken off (the rate on Shares).</p>
       <h4>Spending</h4>
-      <div class="form-grid four">${box('spending', 'Money out each year', Y.spending, Math.round(base), `Blank uses the last 12 months (${m0(base)}), up ${infl}% a year`)}</div>
+      <div class="form-grid four">${box('spending', 'Money out each year', Y.spending, Math.round(base), `Blank uses the last 12 months (${money0(base)}), up ${infl}% a year`)}</div>
     </div>
   </section>`;
 }
@@ -7539,9 +7546,9 @@ function bsOwners(list, extra = []) {   // extra: owners with nothing but life i
 function bsTable(list, owners, { simple, totalLabel, life = {} }) {
   const cols = owners.map(m => m.id), n = cols.length + 2;
   const val = a => accountValue(a);
-  const cell = v => `<td class="num">${v ? money(v, { cents: false }) : '<span class="muted">—</span>'}</td>`;
+  const cell = v => `<td class="num">${v ? money0(v) : '<span class="muted">—</span>'}</td>`;
   const sums = accts => { const by = Object.fromEntries(cols.map(c => [c, 0])); for (const a of accts) by[a.owner || 'joint'] += val(a); return by; };
-  const rowCells = by => cols.map(c => cell(by[c])).join('') + `<td class="num bs-tot">${money(sum(Object.values(by)), { cents: false })}</td>`;
+  const rowCells = by => cols.map(c => cell(by[c])).join('') + `<td class="num bs-tot">${money0(sum(Object.values(by)))}</td>`;
   let html = '';
   const section = (title, groups) => {
     const all = [];
@@ -7563,9 +7570,9 @@ function bsTable(list, owners, { simple, totalLabel, life = {} }) {
   const L = list.some(isLiability) ? section('Liabilities', BS_LIABILITIES) : null;
   if (L) html += `<tr class="bs-total"><th scope="row">Total liabilities</th>${rowCells(L)}</tr>`;
   const NW = Object.fromEntries(cols.map(c => [c, A[c] - (L ? L[c] : 0)]));
-  html += `<tr class="bs-nw"><th scope="row">${totalLabel}</th>${cols.map(c => `<td class="num">${money(NW[c], { cents: false })}</td>`).join('')}<td class="num bs-tot">${money(sum(Object.values(NW)), { cents: false })}</td></tr>`;
+  html += `<tr class="bs-nw"><th scope="row">${totalLabel}</th>${cols.map(c => `<td class="num">${money0(NW[c])}</td>`).join('')}<td class="num bs-tot">${money0(sum(Object.values(NW)))}</td></tr>`;
   // what life insurance would pay, by owner: shown under the total, never added to it (24-insurance.js)
-  if (Object.values(life).some(v => v > 0)) html += `<tr class="bs-life"><th scope="row"><a href="#/insurance">Life insurance would pay</a><span class="muted small bs-life-note">Not counted in ${totalLabel === 'Net worth' ? 'net worth' : 'the total'}</span></th>${cols.map(c => cell(life[c] || 0)).join('')}<td class="num bs-tot">${money(sum(Object.values(life)), { cents: false })}</td></tr>`;
+  if (Object.values(life).some(v => v > 0)) html += `<tr class="bs-life"><th scope="row"><a href="#/insurance">Life insurance would pay</a><span class="muted small bs-life-note">Not counted in ${totalLabel === 'Net worth' ? 'net worth' : 'the total'}</span></th>${cols.map(c => cell(life[c] || 0)).join('')}<td class="num bs-tot">${money0(sum(Object.values(life)))}</td></tr>`;
   return `${owners.length > 1 ? '<p class="muted small only-sm bs-swipe">Swipe the statement sideways to see each owner.</p>' : ''}<div class="scroll-table bs-wrap"><table class="ledger bs-table">
     <thead><tr><th scope="col"></th>${owners.map(m => `<th scope="col" class="num"><span class="person-dot" style="background:${memberColor(m.id)}"></span>${esc(m.name)}${roleOf(m.id) !== 'adult' && m.id !== 'joint' ? `<span class="muted small bs-role">${esc(OWNER_ROLES[roleOf(m.id)])}</span>` : ''}</th>`).join('')}<th scope="col" class="num">Total</th></tr></thead>
     <tbody>${html}</tbody></table></div>`;
@@ -7582,16 +7589,16 @@ VIEWS.balance = p => {
   if (tab === 'in') {
     if (!inA.length) return head + emptyState('No accounts in your estate', 'Every account belongs to a child, trust or someone else. Check each account’s owner, and who’s who in Settings › Household.', '<a class="btn" href="#/data">Settings</a>');
     return head + `
-    <dl class="kpis bs-kpis"><div><dt>Total assets</dt><dd class="num">${money(t.assets, { cents: false })}</dd></div><div><dt>Total liabilities</dt><dd class="num">${money(t.liabilities, { cents: false })}</dd></div><div><dt>Net worth</dt><dd class="num">${money(t.netWorth, { cents: false })}</dd></div>
-      ${outA.length ? `<div><dt><a href="#/balance?t=out">Out of estate</a></dt><dd class="num muted">${money(outTotal, { cents: false })}</dd><span class="muted small">Not counted</span></div>` : ''}</dl>
+    <dl class="kpis bs-kpis"><div><dt>Total assets</dt><dd class="num">${money0(t.assets)}</dd></div><div><dt>Total liabilities</dt><dd class="num">${money0(t.liabilities)}</dd></div><div><dt>Net worth</dt><dd class="num">${money0(t.netWorth)}</dd></div>
+      ${outA.length ? `<div><dt><a href="#/balance?t=out">Out of estate</a></dt><dd class="num muted">${money0(outTotal)}</dd><span class="muted small">Not counted</span></div>` : ''}</dl>
     ${bsTable(inA, owners, { simple, totalLabel: 'Net worth', life: lifeIn })}
     <p class="muted small bs-note">Each account sits in its owner’s column; change an owner in the account. ${simple ? 'Switch to Detailed to see every account.' : 'Switch to Simple for section totals only.'} ${people().length > 1 ? '' : 'Add your spouse and others in Settings › Household to split this by owner.'}</p>`;
   }
   const lifeOutTotal = round2(sum(Object.values(lifeOut)));
-  if (!outA.length && lifeOutTotal > 0) return head + `<p class="bs-note">No accounts are owned outside your estate. Life insurance owned outside it would pay <strong class="num">${money(lifeOutTotal, { cents: false })}</strong>, not counted here: see <a href="#/insurance">Insurance</a>.</p>`;
+  if (!outA.length && lifeOutTotal > 0) return head + `<p class="bs-note">No accounts are owned outside your estate. Life insurance owned outside it would pay <strong class="num">${money0(lifeOutTotal)}</strong>, not counted here: see <a href="#/insurance">Insurance</a>.</p>`;
   if (!outA.length) return head + emptyState('Nothing out of your estate yet', 'Accounts owned by your children, an irrevocable trust, a charity or donor-advised fund, or someone else show here. Mark who’s who in Settings › Household, then set each account’s owner.', '<a class="btn" href="#/data">Settings › Household</a>');
   return head + `
-  <dl class="kpis bs-kpis"><div><dt>Out of estate</dt><dd class="num">${money(outTotal, { cents: false })}</dd></div><div><dt>Your net worth</dt><dd class="num">${money(t.netWorth, { cents: false })}</dd></div><div><dt>Everything tracked</dt><dd class="num">${money(t.netWorth + outTotal, { cents: false })}</dd></div></dl>
+  <dl class="kpis bs-kpis"><div><dt>Out of estate</dt><dd class="num">${money0(outTotal)}</dd></div><div><dt>Your net worth</dt><dd class="num">${money0(t.netWorth)}</dd></div><div><dt>Everything tracked</dt><dd class="num">${money0(t.netWorth + outTotal)}</dd></div></dl>
   ${bsTable(outA, owners, { simple, totalLabel: 'Total out of estate', life: lifeOut })}
   <p class="muted small bs-note">Owners outside your estate: children, irrevocable trusts, charities and donor-advised funds, and anyone else. Change who’s who in <a href="#/data">Settings › Household</a>.</p>`;
 };
@@ -7599,7 +7606,6 @@ VIEWS.balance = p => {
 /* ================= Insurance: the household's coverage =================
    What each policy would pay and costs, whose estate it's in, and a whole or universal policy's cash value. The numbers
    come from 24-insurance.js. Premiums are already counted as spending; the death benefit is never in net worth. */
-const insM0 = n => money(n, { cents: false });
 const INS_ORDER = Object.keys(INS_KINDS);
 
 VIEWS.insurance = () => {
@@ -7608,12 +7614,12 @@ VIEWS.insurance = () => {
   const head = pageHead('Insurance', 'What your coverage costs, what it would pay, and whose estate it’s in.', add);
   if (!list.length) return head + emptyState('No policies yet', 'Add each policy: life insurance (term, through work, whole or universal), disability or long-term care. Ọrọ̀ adds up what it would pay, what it costs and what’s in your estate.', add);
   const T = insuranceTotals(now);
-  const kpi = (k, label, v, sub = '') => `<div data-k="${k}"><dt>${label}</dt><dd class="num">${insM0(v)}</dd>${sub ? `<span class="muted small">${sub}</span>` : ''}</div>`;
+  const kpi = (k, label, v, sub = '') => `<div data-k="${k}"><dt>${label}</dt><dd class="num">${money0(v)}</dd>${sub ? `<span class="muted small">${sub}</span>` : ''}</div>`;
   return head + `<dl class="kpis ins-kpis">
       ${kpi('pays', 'Life insurance would pay', T.pays)}
       ${kpi('in', 'In your estate', T.inEstate)}
       ${kpi('out', 'Out of your estate', T.outEstate)}
-      ${kpi('cash', 'Cash value', T.cash, T.cash ? `${insM0(T.cashIn)} counted in net worth` : '')}
+      ${kpi('cash', 'Cash value', T.cash, T.cash ? `${money0(T.cashIn)} counted in net worth` : '')}
       ${kpi('cost', 'Costs a year', T.cost)}
     </dl>` + insPeoplePanel(T) + insYearsPanel(now) + insListPanel(now) + insNotes();
 };
@@ -7625,9 +7631,9 @@ function insPeoplePanel(T) {
   const cards = ids.map(id => {
     const w = T.people[id], name = members().find(m => m.id === id)?.name || 'Someone';
     return `<article class="ins-person" data-person="${esc(id)}"><h3><span class="person-dot" style="background:${memberColor(id)}"></span>${esc(name)}</h3><dl>
-      ${row('Life insurance', insM0(w.life))}${w.work ? row('Through work', insM0(w.work)) : ''}
-      ${w.dis ? row('Disability', `${insM0(w.dis)} a month`) : ''}${w.ltc ? row('Long-term care', `${insM0(w.ltc)} a month`) : ''}
-      ${row('Costs a year', insM0(w.cost))}</dl></article>`;
+      ${row('Life insurance', money0(w.life))}${w.work ? row('Through work', money0(w.work)) : ''}
+      ${w.dis ? row('Disability', `${money0(w.dis)} a month`) : ''}${w.ltc ? row('Long-term care', `${money0(w.ltc)} a month`) : ''}
+      ${row('Costs a year', money0(w.cost))}</dl></article>`;
   }).join('');
   return cards ? `<section class="panel ins-people"><header class="panel-head"><h2>Who’s covered</h2></header><div class="ins-people-grid">${cards}</div></section>` : '';
 }
@@ -7642,26 +7648,26 @@ function insYearsPanel(now) {
   return `<section class="panel ins-years">
     <header class="panel-head"><h2>Life insurance by year</h2></header>
     ${chartHost({ type: 'bars', stacked: true, h: 200, label: 'Life insurance by year', labels: Y.map(r => String(r.year)), series,
-      tip: i => `<strong>${Y[i].year}</strong><br>${insM0(Y[i].own + Y[i].work)}${Y[i].work ? `<br><span class="muted">Through work ${insM0(Y[i].work)}</span>` : ''}` })}
-    <p class="legend">${series.map(s => `<span>${legendKey(s)}${esc(s.name)}</span>`).join('')}</p>
+      tip: i => `<strong>${Y[i].year}</strong><br>${money0(Y[i].own + Y[i].work)}${Y[i].work ? `<br><span class="muted">Through work ${money0(Y[i].work)}</span>` : ''}` })}
+    ${seriesLegend(series)}
     ${work ? '<p class="muted small">Through work is striped: it usually stops if you leave the job, though some plans let you keep it.</p>' : ''}
-    ${D.map(d => `<p class="ins-drop"><strong>${d.year}</strong>: ${insM0(d.less)} less. ${esc(ends(d.ends))}</p>`).join('')}
+    ${D.map(d => `<p class="ins-drop"><strong>${d.year}</strong>: ${money0(d.less)} less. ${esc(ends(d.ends))}</p>`).join('')}
   </section>`;
 }
 
 /* Every policy, one row each; a row opens its window. */
 function insListPanel(now) {
-  const year = yearOfISO(now), order = id => members().findIndex(m => m.id === id);
+  const year = yearOf(now), order = id => members().findIndex(m => m.id === id);
   const rows = policies().slice().sort((a, b) => order(a.insured) - order(b.insured) || INS_ORDER.indexOf(a.kind) - INS_ORDER.indexOf(b.kind)).map(p => {
-    const life = isLifePolicy(p), act = policyActive(p, year), end = insNum(p.endYear), cash = policyCash(p), who = members().find(m => m.id === p.insured)?.name || 'someone';
-    const needsPay = p.kind === 'group' && insNum(p.timesPay) > 0 && !basePay(p.insured, year);
-    const pays = !act ? `Ended ${end}` : needsPay ? `${p.timesPay} times pay: add ${who}’s pay` : life ? `Would pay ${insM0(policyPays(p, year))}` : `Pays ${insM0(policyPays(p, year))} a month`;
+    const life = isLifePolicy(p), act = policyActive(p, year), end = numOrNull(p.endYear), cash = policyCash(p), who = members().find(m => m.id === p.insured)?.name || 'someone';
+    const needsPay = p.kind === 'group' && numOrNull(p.timesPay) > 0 && !basePay(p.insured, year);
+    const pays = !act ? `Ended ${end}` : needsPay ? `${p.timesPay} times pay: add ${who}’s pay` : life ? `Would pay ${money0(policyPays(p, year))}` : `Pays ${money0(policyPays(p, year))} a month`;
     const lasts = p.kind === 'group' ? 'While you have the job' : end && act ? `Ends ${end}` : p.kind === 'whole' ? 'For life' : '';
     const kind = INS_KINDS[p.kind] || 'Policy', sub = [policyName(p).startsWith(kind) ? '' : kind, String(p.company || '').trim()].filter(Boolean).join(', ');   // the kind only when the name doesn't already say it
     const whose = life ? `Owned by ${esc(memberName(policyOwner(p)))}, ${policyInEstate(p) ? 'in your estate' : 'out of your estate'}` : `Covers ${esc(who)}`;
     return `<button type="button" class="ins-row${act ? '' : ' ended'}" data-policy="${esc(p.id)}">
       <span class="ins-row-main"><strong>${esc(policyName(p))}</strong>${sub ? `<span class="muted small">${esc(sub)}</span>` : ''}<span class="small${life && !policyInEstate(p) ? ' ins-out' : ''}">${whose}</span></span>
-      <span class="ins-row-figs"><span class="num">${pays}</span>${cash != null ? `<span class="muted small">Cash value ${insM0(cash)}</span>` : ''}<span class="muted small">${insM0(policyYearCost(p))} a year</span>${lasts ? `<span class="muted small">${lasts}</span>` : ''}</span>
+      <span class="ins-row-figs"><span class="num">${pays}</span>${cash != null ? `<span class="muted small">Cash value ${money0(cash)}</span>` : ''}<span class="muted small">${money0(policyYearCost(p))} a year</span>${lasts ? `<span class="muted small">${lasts}</span>` : ''}</span>
     </button>`;
   }).join('');
   return `<section class="panel ins-list"><header class="panel-head"><h2>Policies</h2></header><div class="ins-rows">${rows}</div></section>`;
@@ -7678,11 +7684,11 @@ function insNotes() {
 /* ---------- the policy window ---------- */
 function policyModal(id) {
   const a = id ? policies().find(p => p.id === id) : null;
-  const year = yearOfISO(today()), first = insurablePeople()[0]?.id || 'joint';
+  const year = yearOf(today()), first = insurablePeople()[0]?.id || 'joint';
   const v = a || { kind: 'term', insured: first, owner: first, freq: 'monthly', paidFrom: 'bank', cashDate: today() };
   const val = x => (x == null ? '' : esc(String(x)));
   const opts = (list, cur) => Object.entries(list).map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
-  const how = v.kind === 'group' && insNum(v.timesPay) > 0 ? 'times' : 'amount';
+  const how = v.kind === 'group' && numOrNull(v.timesPay) > 0 ? 'times' : 'amount';
   const LIFE = 'term group whole universal';
   openModal({
     title: a ? policyName(a) : 'Add a policy',
@@ -7706,14 +7712,14 @@ function policyModal(id) {
       <label class="field wide"><span>Name</span><input name="name" value="${val(v.name)}" autocomplete="off"></label>
       <label class="field wide"><span>Note</span><input name="note" value="${val(v.note)}" placeholder="Optional" autocomplete="off"></label>
     </form>`,
-    actions: `${a ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${a ? 'Save' : 'Add policy'}</button>`,
+    actions: saveRow(a, 'Add policy'),
   });
   const f = $('#f'), F = f.elements;
   let ownerTouched = !!a && policyOwner(a) !== a.insured;
   const payHint = () => {
     const info = basePayInfo(F.insured.value, year), who = memberName(F.insured.value), t = parseAmount(String(F.timesPay.value || '').trim());
     $('#pay-hint', f).textContent = !info ? `No pay found for ${who}: add a pay stub on Taxes, or type the amount.`
-      : `${who}’s pay: ${insM0(info.pay)} a year (${info.from === 'stubs' ? 'from pay stubs' : 'typed on Taxes'}).${t > 0 ? ` ${t} times pay is ${insM0(round2(t * info.pay))}.` : ''}`;
+      : `${who}’s pay: ${money0(info.pay)} a year (${info.from === 'stubs' ? 'from pay stubs' : 'typed on Taxes'}).${t > 0 ? ` ${t} times pay is ${money0(round2(t * info.pay))}.` : ''}`;
   };
   const sync = () => {
     const k = F.kind.value, times = k === 'group' && F.how.value === 'times';
@@ -7831,18 +7837,18 @@ VIEWS.shares = p => {
 };
 
 function shareAheadBody(S, now, span) {
-  const win = shareWindow(S, now), rate = shareTaxRate(S, yearOfISO(now)), hoped = S.guess.hoped !== false;
+  const win = shareWindow(S, now), rate = shareTaxRate(S, yearOf(now)), hoped = S.guess.hoped !== false;
   const years = Array.from({ length: span }, (_, i) => win[0] + i);
   const Y = Object.fromEntries([win[0] - 1, ...years].map(y => [y, shareYear(y, S, now, rate)]));
-  const drops = shareDrops(S, now, rate), gaps = shareGaps(S, now), m0 = n => money(n, { cents: false });
+  const drops = shareDrops(S, now, rate), gaps = shareGaps(S, now);
   const card = y => {
     const c = Y[y], change = round2(c.net - Y[y - 1].net), drop = drops.find(d => d.year === y);
     return `<article class="kpi share-year${drop ? ' dip' : ''}">
       <span class="kpi-label">${y}</span>
-      <span class="kpi-value num">${m0(c.net)}</span>
-      <span class="share-sub muted">after tax, ${m0(c.total)} before</span>
-      <dl class="share-split"><div><dt>From awards you hold</dt><dd class="num">${m0(c.heldNet)}</dd></div>${hoped ? `<div><dt>If awards continue</dt><dd class="num">${m0(c.hopedNet)}</dd></div>` : ''}</dl>
-      <p class="share-change">${Math.abs(change) < 0.5 ? `Same as ${y - 1}` : `${m0(Math.abs(change))} ${change < 0 ? 'less' : 'more'} than ${y - 1}`}</p>
+      <span class="kpi-value num">${money0(c.net)}</span>
+      <span class="share-sub muted">after tax, ${money0(c.total)} before</span>
+      <dl class="share-split"><div><dt>From awards you hold</dt><dd class="num">${money0(c.heldNet)}</dd></div>${hoped ? `<div><dt>If awards continue</dt><dd class="num">${money0(c.hopedNet)}</dd></div>` : ''}</dl>
+      <p class="share-change">${Math.abs(change) < 0.5 ? `Same as ${y - 1}` : `${money0(Math.abs(change))} ${change < 0 ? 'less' : 'more'} than ${y - 1}`}</p>
       ${drop ? shareGapWords(drop.causes, gaps).map(w => `<p class="share-gap">${esc(w)}</p>`).join('') : ''}
     </article>`;
   };
@@ -7855,8 +7861,8 @@ function shareAheadBody(S, now, span) {
   <section class="panel">
     <header class="panel-head"><h2>Year by year, before tax</h2>${tabs('y', span === 6 ? '6' : '3', [['3', 'Three years'], ['6', 'Six years']])}</header>
     ${series.length ? chartHost({ type: 'bars', stacked: true, h: 210, label: 'Share payments by year, before tax', labels: years.map(String), series,
-      tip: i => { const c = Y[years[i]]; return `<strong>${years[i]}</strong><br>Before tax ${m0(c.total)}<br>After tax ${m0(c.net)}${hoped && c.hoped ? `<br><span class="muted">If awards continue ${m0(c.hoped)}</span>` : ''}`; } }) : ''}
-    <p class="legend">${series.map(s => `<span>${legendKey(s)}${esc(s.name)}</span>`).join('')}</p>
+      tip: i => { const c = Y[years[i]]; return `<strong>${years[i]}</strong><br>Before tax ${money0(c.total)}<br>After tax ${money0(c.net)}${hoped && c.hoped ? `<br><span class="muted">If awards continue ${money0(c.hoped)}</span>` : ''}`; } }) : ''}
+    ${seriesLegend(series)}
     <div class="scroll-table"><table class="ledger compact share-table"><thead><tr><th></th>${years.map(y => `<th class="num">${y}</th>`).join('')}</tr></thead><tbody>
       ${row('March', c => c.march)}${row('June', c => c.june)}${row('Before tax', c => c.total, 'total')}${row(`Tax (${pct(rate, 1)})`, c => -c.tax)}${row('After tax', c => c.net, 'total')}
     </tbody></table></div>
@@ -7864,7 +7870,7 @@ function shareAheadBody(S, now, span) {
 }
 
 function shareGuessesPanel(S, now) {
-  const g = S.guess, win = shareWindow(S, now), from = hopedFrom(S, now), rateTaxes = (() => { const t = g.taxRate; g.taxRate = null; const r = shareTaxRate(S, yearOfISO(now)); g.taxRate = t; return r; })();
+  const g = S.guess, win = shareWindow(S, now), from = hopedFrom(S, now), rateTaxes = (() => { const t = g.taxRate; g.taxRate = null; const r = shareTaxRate(S, yearOf(now)); g.taxRate = t; return r; })();
   const val = v => (v === null || v === undefined ? '' : esc(String(v)));
   const box = (path, label, v, ph, help = '', mode = 'decimal') => `<label class="field"><span>${label}</span><input data-share="${path}" inputmode="${mode}" value="${val(v)}" placeholder="${esc(String(ph ?? ''))}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
   const eps = y => { const e = shareEPS(y, S); return e.quarters && !e.whole ? `${money(e.earned)} earned so far, the rest your guess` : ''; };
@@ -7916,7 +7922,7 @@ const shareCount = n => Number(n || 0).toLocaleString('en-US', { maximumFraction
 const shareSharesText = a => (a.kind === 'thirds' && Array.isArray(a.thirds) && a.thirds.length === 3 ? a.thirds.map(shareCount).join(' · ') : shareCount(a.shares));
 /* The years an award is paid on (what each share earns in them), and which of those have ended with nothing typed. */
 const shareAwardYears = a => { const Y = Math.round(Number(a.start)); return a.kind === 'atEnd' ? [Y, Y + 1] : [Y, Y + 1, Y + 2]; };
-const shareMissingYears = (a, S, now) => shareAwardYears(a).filter(y => y < yearOfISO(now) && S.earnings?.[y] === undefined);
+const shareMissingYears = (a, S, now) => shareAwardYears(a).filter(y => y < yearOf(now) && S.earnings?.[y] === undefined);
 
 function shareTabBody(tab, S, now) {
   if (tab === 'awards') return shareAwardsTab(S, now);
@@ -7925,7 +7931,7 @@ function shareTabBody(tab, S, now) {
 }
 
 function shareAwardsTab(S, now) {
-  const gaps = shareGaps(S, now), m0 = n => money(n, { cents: false });
+  const gaps = shareGaps(S, now);
   const gapLines = known => SHARE_KINDS.map(k => [k, gaps.filter(g => g.known === known && g.kind === k).map(g => g.year)]).filter(([, ys]) => ys.length);
   const knownGaps = gapLines(true), hopedGaps = gapLines(false);
   const names = `<div class="form-grid three share-names">${SHARE_KINDS.map(k => `<label class="field"><span>Name for “${esc(SHARE_DEFAULT_LABELS[k])}”</span><input data-share="labels.${k}" value="${esc(S.labels?.[k] || '')}" placeholder="${esc(SHARE_DEFAULT_LABELS[k])}" maxlength="40" autocomplete="off"></label>`).join('')}</div>
@@ -7940,7 +7946,7 @@ function shareAwardsTab(S, now) {
       const pays = awardPayments(a, S), done = pays.filter(x => x.date <= now), left = pays.filter(x => x.date > now), missing = shareMissingYears(a, S, now);
       return `<tr class="share-award"><th scope="row"><button class="linklike" data-share-award="${esc(a.id)}">${esc(shareLabel(a.kind))}</button><div class="muted small">${a.start == null ? 'Start year missing' : `Starts ${esc(String(a.start))}`}${a.note ? `, ${esc(a.note)}` : ''}</div>
         ${missing.map(y => `<button class="linklike small share-missing" data-share-eps="${y}">Add what each share earned in ${y}</button>`).join('')}</th>
-        <td class="num">${shareSharesText(a)}</td><td class="num">${m0(sum(done.map(x => x.amount)))}</td><td class="num">${m0(sum(left.map(x => x.amount)))}</td></tr>`;
+        <td class="num">${shareSharesText(a)}</td><td class="num">${money0(sum(done.map(x => x.amount)))}</td><td class="num">${money0(sum(left.map(x => x.amount)))}</td></tr>`;
     }).join('')}</tbody></table></div>`
     : emptyState('No awards yet', 'Add each award you hold: its kind, the year it starts and how many shares.', '<button class="btn primary" data-act="add-share-award">Add an award</button>');
   return `<section class="panel"><header class="panel-head"><h2>Awards you hold</h2><span class="muted small">Worked out from what each share earns</span></header>${gapBox}${list}</section>
@@ -7951,29 +7957,29 @@ function sharePastTab(S) {
   const pays = [...S.payments].filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x.date))).sort((a, b) => b.date.localeCompare(a.date));
   const head = '<div class="actions share-past-acts"><button class="btn" data-act="add-share-payment">Add a payment</button></div>';
   if (!pays.length) return head + emptyState('No past payments yet', 'Add the share payments you’ve had, from your pay stubs or statements, to see them year by year.', '<button class="btn primary" data-act="add-share-payment">Add a payment</button>');
-  const years = [...new Set(pays.map(x => yearOfISO(x.date)))].sort((a, b) => b - a), asc = [...years].reverse();
-  const tot = (y, k) => round2(sum(pays.filter(x => yearOfISO(x.date) === y && (!k || x.kind === k)).map(x => Number(x.amount) || 0)));
+  const years = [...new Set(pays.map(x => yearOf(x.date)))].sort((a, b) => b - a), asc = [...years].reverse();
+  const tot = (y, k) => round2(sum(pays.filter(x => yearOf(x.date) === y && (!k || x.kind === k)).map(x => Number(x.amount) || 0)));
   const series = SHARE_KINDS.map(k => ({ name: shareLabel(k), values: asc.map(y => tot(y, k)), color: SHARE_COLORS[k] })).filter(x => x.values.some(v => v > 0));
   return head + `<section class="panel">
     <header class="panel-head"><h2>Paid each year</h2><span class="muted small share-alltime">All time ${money(sum(pays.map(x => Number(x.amount) || 0)))}</span></header>
-    ${chartHost({ type: 'bars', stacked: true, h: 190, label: 'Share payments by year', labels: asc.map(String), series, tip: i => `<strong>${asc[i]}</strong><br>${money(tot(asc[i]), { cents: false })}` })}
-    <p class="legend">${series.map(x => `<span><i style="background:${x.color}"></i>${esc(x.name)}</span>`).join('')}</p>
+    ${chartHost({ type: 'bars', stacked: true, h: 190, label: 'Share payments by year', labels: asc.map(String), series, tip: i => `<strong>${asc[i]}</strong><br>${money0(tot(asc[i]))}` })}
+    ${legend(series.map(x => [x.color, esc(x.name)]))}
   </section>
   ${years.map(y => `<section class="panel share-past-year"><header class="panel-head"><h2>${y}</h2><span class="num">${money(tot(y))}</span></header>
     <div class="scroll-table"><table class="ledger compact"><thead><tr><th>Date</th><th>Kind</th><th class="num">Amount</th></tr></thead><tbody>
-    ${pays.filter(x => yearOfISO(x.date) === y).map(x => `<tr><td class="nowrap"><button class="linklike" data-share-pay="${esc(x.id)}">${dateLabel(x.date)}</button></td><td>${esc(shareLabel(x.kind))}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td class="num">${money(x.amount)}</td></tr>`).join('')}
+    ${pays.filter(x => yearOf(x.date) === y).map(x => `<tr><td class="nowrap"><button class="linklike" data-share-pay="${esc(x.id)}">${dateLabel(x.date)}</button></td><td>${esc(shareLabel(x.kind))}${x.note ? `<div class="muted small">${esc(x.note)}</div>` : ''}</td><td class="num">${money(x.amount)}</td></tr>`).join('')}
     </tbody><tfoot><tr><th scope="row" colspan="2">Total for ${y}</th><td class="num total">${money(tot(y))}</td></tr></tfoot></table></div></section>`).join('')}`;
 }
 
 function shareEarningsTab(S, now) {
-  const win = shareWindow(S, now), starts = [...S.awards.map(a => shareNum(a.start)), ...Object.keys(S.earnings || {}).map(Number)].filter(v => v != null && Number.isFinite(v) && v >= 2000);
+  const win = shareWindow(S, now), starts = [...S.awards.map(a => numOrNull(a.start)), ...Object.keys(S.earnings || {}).map(Number)].filter(v => v != null && Number.isFinite(v) && v >= 2000);
   const first = starts.length ? Math.min(...starts) : win[0] - 1, years = [];
   for (let y = win[2]; y >= first; y--) years.push(y);
   const row = y => {
     const e = S.earnings?.[y], r = shareEPS(y, S), q = Array.isArray(e) ? e : [];
-    const qText = i => (shareNum(q[i]) != null ? money(q[i]) : '–');
-    const cells = plainObj(e) ? '<td class="num muted hide-sm" colspan="4">The whole year</td>' : [0, 1, 2, 3].map(i => `<td class="num hide-sm">${shareNum(q[i]) != null ? money(q[i]) : '<span class="muted">–</span>'}</td>`).join('');
-    const small = plainObj(e) ? 'The whole year' : q.some(x => shareNum(x) != null) ? [0, 1, 2, 3].map(qText).join(', ') : '';
+    const qText = i => (numOrNull(q[i]) != null ? money(q[i]) : '–');
+    const cells = plainObj(e) ? '<td class="num muted hide-sm" colspan="4">The whole year</td>' : [0, 1, 2, 3].map(i => `<td class="num hide-sm">${numOrNull(q[i]) != null ? money(q[i]) : '<span class="muted">–</span>'}</td>`).join('');
+    const small = plainObj(e) ? 'The whole year' : q.some(x => numOrNull(x) != null) ? [0, 1, 2, 3].map(qText).join(', ') : '';
     const note = r.whole ? '' : r.quarters ? `${money(r.earned)} earned so far, ${money(r.estimated)} estimate` : 'Your guess';
     return `<tr class="share-eps-row"><th scope="row"><button class="linklike" data-share-eps="${y}">${y}</button>${small ? `<div class="muted small sm-only">${small}</div>` : ''}</th>${cells}<td class="num"><strong>${money(r.value)}</strong>${note ? `<div class="muted small">${note}</div>` : ''}</td></tr>`;
   };
@@ -8006,7 +8012,7 @@ function shareAwardModal(id) {
         ${[0, 1, 2].map(i => `<label><input name="third${i}" inputmode="numeric" value="${esc(String(t[i] ?? ''))}" aria-label="Part ${i + 1}"></label>`).join('')}</div></fieldset>
       <label class="field wide"><span>Note</span><input name="note" value="${esc(v.note || '')}" placeholder="Optional" autocomplete="off"></label>
     </form>`,
-    actions: `${a ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${a ? 'Save' : 'Add award'}</button>`,
+    actions: saveRow(a, 'Add award'),
   });
   const f = $('#f'), kind = f.elements.kind, parts = [0, 1, 2].map(i => f.elements[`third${i}`]);
   const showParts = () => { $('.share-thirds', f).hidden = kind.value !== 'thirds'; };
@@ -8042,7 +8048,7 @@ function sharePaymentModal(id) {
       <label class="field"><span>Amount before tax</span><input name="amount" inputmode="decimal" value="${esc(v.amount)}" autocomplete="off"></label>
       <label class="field"><span>Note</span><input name="note" value="${esc(v.note || '')}" placeholder="Optional" autocomplete="off"></label>
     </form>`,
-    actions: `${x ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${x ? 'Save' : 'Add payment'}</button>`,
+    actions: saveRow(x, 'Add payment'),
   });
   $('#save').onclick = () => {
     const d = formData($('#f')), amt = parseAmount(d.amount);
@@ -8058,7 +8064,7 @@ function sharePaymentModal(id) {
 function shareEarningsModal(year) {
   year = Math.round(Number(year));
   const e = state.shares.earnings?.[year], whole = plainObj(e), q = Array.isArray(e) ? e : [];
-  const val = n => (shareNum(n) == null ? '' : esc(String(n)));
+  const val = n => (numOrNull(n) == null ? '' : esc(String(n)));
   openModal({
     title: `What each share earned in ${year}`,
     body: `<form id="f" class="form-grid">
@@ -8122,13 +8128,13 @@ VIEWS.reports = p => {
     const K = keptWithPayrollRange(R.from, R.to), S = K.savedThroughPay;
     if (S > 0) {
       const at = sk.left.findIndex(n => n.drawn), saved = sk.right.find(n => n.saved);
-      sk.left = [...sk.left]; sk.left.splice(at < 0 ? sk.left.length : at, 0, { name: 'Saved through pay', value: S, title: `Saved through pay, before it reached the bank: ${money(S, { cents: false })}` });
+      sk.left = [...sk.left]; sk.left.splice(at < 0 ? sk.left.length : at, 0, { name: 'Saved through pay', value: S, title: `Saved through pay, before it reached the bank: ${money0(S)}` });
       sk.right = saved ? sk.right.map(n => (n.saved ? { ...n, value: n.value + S } : n)) : [...sk.right, { name: 'Saved', value: S, saved: true }];
     }
     return head + `
     <section class="flows"><table class="ledger flows-table"><thead><tr><th></th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Left over</th><th class="num">Savings rate</th></tr></thead>
-      <tbody><tr><th scope="row">${esc(R.label)}</th><td class="num">${money(f.income, { cents: false })}</td><td class="num">${money(f.spending, { cents: false })}</td><td class="num ${signClass(f.net)}">${money(f.net, { cents: false })}</td><td class="num">${pct(f.rate, 0)}</td></tr></tbody></table>
-      ${S > 0 ? `<p class="muted small pay-saved">Counting ${money(S, { cents: false })} saved through pay (${esc(payrollKindsText(K.byKind))}), which never reached the bank, you kept <strong class="num">${money(K.kept, { cents: false })}</strong>: ${pct(K.rate, 0)} of what came in.</p>` : ''}</section>
+      <tbody><tr><th scope="row">${esc(R.label)}</th><td class="num">${money0(f.income)}</td><td class="num">${money0(f.spending)}</td><td class="num ${signClass(f.net)}">${money0(f.net)}</td><td class="num">${pct(f.rate, 0)}</td></tr></tbody></table>
+      ${S > 0 ? `<p class="muted small pay-saved">Counting ${money0(S)} saved through pay (${esc(payrollKindsText(K.byKind))}), which never reached the bank, you kept <strong class="num">${money0(K.kept)}</strong>: ${pct(K.rate, 0)} of what came in.</p>` : ''}</section>
     <section class="panel"><header class="panel-head"><h2>Where the money came from and went</h2><span class="muted small">${isTouch() ? 'Tap' : 'Hover over'} a band for the amount</span></header>
       ${chartHost({ type: 'sankey', label: 'Where the money came from and went', left: sk.left, right: sk.right, total: Math.max(sk.income, sk.spending) + S, empty: 'No income or spending in this period.',
         pick: R.from.slice(0, 7) === R.to.slice(0, 7) ? (n, side) => { const m = R.from.slice(0, 7); if (n.name === 'Saved through pay') go('#/taxes'); else if (n.saved) drillKept(m); else if (side === 'r') drillGroup(n.name, m); else drillFlow('in', m); } : null })}</section>`;
@@ -8149,17 +8155,17 @@ VIEWS.reports = p => {
     const topGroups = groups.slice(0, 7);
     return head + `
     <div class="cols wide-left">
-      <section class="panel"><header class="panel-head"><h2>Spending map</h2><span class="muted small">${money(total, { cents: false })} across ${rows.length} categories</span></header>
+      <section class="panel"><header class="panel-head"><h2>Spending map</h2><span class="muted small">${money0(total)} across ${rows.length} categories</span></header>
         ${chartHost({ type: 'treemap', h: 340, items: rows.map(r => ({ label: r.name, value: r.value, color: `var(--c${(groupIdx[r.group] % 8) + 1})`, href: `#/transactions?m=${months.length === 1 ? months[0] : 'all'}&cat=${r.id}` })) })}
-        <p class="legend">${groups.map(g => `<span><i style="background:var(--c${(groupIdx[g] % 8) + 1})"></i>${esc(g)}</span>`).join('')}</p></section>
+        ${legend(groups.map(g => [`var(--c${(groupIdx[g] % 8) + 1})`, esc(g)]))}</section>
       <section class="panel"><header class="panel-head"><h2>By month</h2></header>
         ${chartHost({ type: 'stack', h: 300, labels: stackMonths.map(m => MON[+m.slice(5) - 1]), series: topGroups.map(g => ({ name: g, color: `var(--c${(groupIdx[g] % 8) + 1})`, values: stackMonths.map(m => sum(Object.entries(categoryActuals(lensed(txInMonth(m)))).filter(([id, v]) => v > 0 && (catById(id)?.group || 'Uncategorized') === g && (id === '_none' || catById(id)?.kind === 'expense')).map(([, v]) => v))) })),
-          tip: i => `<strong>${monthLabel(stackMonths[i])}</strong>${topGroups.map(g => { const v = sum(Object.entries(categoryActuals(lensed(txInMonth(stackMonths[i])))).filter(([id, v]) => v > 0 && (catById(id)?.group || 'Uncategorized') === g && (id === '_none' || catById(id)?.kind === 'expense')).map(([, v]) => v)); return v ? `<br>${esc(g)} ${money(v, { cents: false })}` : ''; }).join('')}` })}
-        <p class="legend">${topGroups.map(g => `<span><i style="background:var(--c${(groupIdx[g] % 8) + 1})"></i>${esc(g)}</span>`).join('')}</p></section>
+          tip: i => `<strong>${monthLabel(stackMonths[i])}</strong>${topGroups.map(g => { const v = sum(Object.entries(categoryActuals(lensed(txInMonth(stackMonths[i])))).filter(([id, v]) => v > 0 && (catById(id)?.group || 'Uncategorized') === g && (id === '_none' || catById(id)?.kind === 'expense')).map(([, v]) => v)); return v ? `<br>${esc(g)} ${money0(v)}` : ''; }).join('')}` })}
+        ${legend(topGroups.map(g => [`var(--c${(groupIdx[g] % 8) + 1})`, esc(g)]))}</section>
     </div>
     <div class="table-card"><table class="ledger" data-sort-id="rep-spending"><thead><tr><th>Category</th><th class="hide-sm">Group</th><th class="num">Total</th><th class="num hide-sm">Per month</th><th class="num">Share</th><th class="spark-cell hide-sm" data-nosort>12 months</th></tr></thead>
-      <tbody>${rows.map(r => `<tr><th scope="row"><a href="#/transactions?m=all&cat=${r.id}">${esc(r.name)}</a></th><td class="hide-sm muted">${esc(r.group)}</td><td class="num">${money(r.value, { cents: false })}</td><td class="num hide-sm">${money(r.value / nM, { cents: false })}</td><td class="num">${pct(r.value / total, 1)}</td><td class="spark-cell hide-sm">${sparkline(trendMonths.map(m => categoryActuals(lensed(txInMonth(m)))[r.id] || 0), { w: 90, h: 22, color: `var(--c${(groupIdx[r.group] % 8) + 1})` })}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><th scope="row">Total</th><td class="hide-sm"></td><td class="num total">${money(total, { cents: false })}</td><td class="num hide-sm">${money(total / nM, { cents: false })}</td><td></td><td class="hide-sm"></td></tr></tfoot></table></div>`;
+      <tbody>${rows.map(r => `<tr><th scope="row"><a href="#/transactions?m=all&cat=${r.id}">${esc(r.name)}</a></th><td class="hide-sm muted">${esc(r.group)}</td><td class="num">${money0(r.value)}</td><td class="num hide-sm">${money0(r.value / nM)}</td><td class="num">${pct(r.value / total, 1)}</td><td class="spark-cell hide-sm">${sparkline(trendMonths.map(m => categoryActuals(lensed(txInMonth(m)))[r.id] || 0), { w: 90, h: 22, color: `var(--c${(groupIdx[r.group] % 8) + 1})` })}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Total</th><td class="hide-sm"></td><td class="num total">${money0(total)}</td><td class="num hide-sm">${money0(total / nM)}</td><td></td><td class="hide-sm"></td></tr></tfoot></table></div>`;
   }
 
   if (tab === 'statement') {
@@ -8169,7 +8175,7 @@ VIEWS.reports = p => {
     const inc = cats.filter(c => c.kind === 'income'), exp = groupBy(cats.filter(c => c.kind === 'expense'), c => c.group);
     // Uncategorized money in counts as income and uncategorized purchases as spending, as on Overview and Cash flow
     const uncIn = per.map(a => a._in || 0), uncOut = per.map(a => a._none || 0);
-    const row = (label, vals, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th>${vals.map(v => `<td class="num">${v ? money(v, { cents: false }) : '<span class="muted">—</span>'}</td>`).join('')}<td class="num total-col">${money(sum(vals), { cents: false })}</td></tr>`;
+    const row = (label, vals, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th>${vals.map(v => `<td class="num">${v ? money0(v) : '<span class="muted">—</span>'}</td>`).join('')}<td class="num total-col">${money0(sum(vals))}</td></tr>`;
     const incT = ms.map((_, i) => sum(inc.map(c => per[i][c.id] || 0)) + uncIn[i]);
     const expT = ms.map((_, i) => sum(cats.filter(c => c.kind === 'expense').map(c => per[i][c.id] || 0)) + uncOut[i]);
     const payT = ms.map(m => payrollSaving(`${m}-01`, monthEnd(m)).total), anyPay = payT.some(Boolean);   // on pay stubs: saved before it reached the bank
@@ -8199,10 +8205,10 @@ VIEWS.reports = p => {
     const f0 = flowSummary(lensed(txInRange(lyFrom, lyTo))), f1 = flowSummary(txs);
     return head + `
     <section class="flows"><table class="ledger flows-table"><thead><tr><th></th><th class="num">Money in</th><th class="num">Money out</th><th class="num">Left over</th></tr></thead><tbody>
-      <tr><th scope="row">${dateLabel(R.from, true)} to ${dateLabel(R.to, true)}</th><td class="num">${money(f1.income, { cents: false })}</td><td class="num">${money(f1.spending, { cents: false })}</td><td class="num">${money(f1.net, { cents: false })}</td></tr>
-      <tr><th scope="row">Same period a year earlier</th><td class="num muted">${money(f0.income, { cents: false })}</td><td class="num muted">${money(f0.spending, { cents: false })}</td><td class="num muted">${money(f0.net, { cents: false })}</td></tr></tbody></table></section>
+      <tr><th scope="row">${dateLabel(R.from, true)} to ${dateLabel(R.to, true)}</th><td class="num">${money0(f1.income)}</td><td class="num">${money0(f1.spending)}</td><td class="num">${money0(f1.net)}</td></tr>
+      <tr><th scope="row">Same period a year earlier</th><td class="num muted">${money0(f0.income)}</td><td class="num muted">${money0(f0.spending)}</td><td class="num muted">${money0(f0.net)}</td></tr></tbody></table></section>
     ${rows.length ? `<div class="table-card"><table class="ledger yoy" data-sort-id="rep-yoy"><thead><tr><th>Category</th><th class="num">A year earlier</th><th class="num">Now</th><th class="num">Change</th><th class="diverge-cell hide-sm"></th></tr></thead><tbody>
-      ${rows.map(r => { const d = r.now - r.then, same = Math.round(d) === 0, bad = !same && (r.c.kind === 'income' ? d < 0 : d > 0); return `<tr><th scope="row">${esc(r.c.name)} <span class="muted small">${esc(r.c.group)}</span></th><td class="num muted">${money(r.then, { cents: false })}</td><td class="num">${money(r.now, { cents: false })}</td><td class="num ${same ? 'muted' : bad ? 'neg' : 'pos'}">${money(d, { cents: false, sign: true })}${r.then ? `<div class="small">${pct(d / r.then, 0)}</div>` : ''}</td><td class="diverge-cell hide-sm"><div class="diverge"><span class="${bad ? 'bad' : 'good'}" style="${d >= 0 ? 'left:50%' : `right:50%`};width:${Math.abs(d) / maxAbs * 50}%"></span></div></td></tr>`; }).join('')}
+      ${rows.map(r => { const d = r.now - r.then, same = Math.round(d) === 0, bad = !same && (r.c.kind === 'income' ? d < 0 : d > 0); return `<tr><th scope="row">${esc(r.c.name)} <span class="muted small">${esc(r.c.group)}</span></th><td class="num muted">${money0(r.then)}</td><td class="num">${money0(r.now)}</td><td class="num ${same ? 'muted' : bad ? 'neg' : 'pos'}">${money(d, { cents: false, sign: true })}${r.then ? `<div class="small">${pct(d / r.then, 0)}</div>` : ''}</td><td class="diverge-cell hide-sm"><div class="diverge"><span class="${bad ? 'bad' : 'good'}" style="${d >= 0 ? 'left:50%' : `right:50%`};width:${Math.abs(d) / maxAbs * 50}%"></span></div></td></tr>`; }).join('')}
     </tbody></table></div>` : emptyState('No history to compare yet', 'Year-over-year needs transactions from the same period last year.')}`;
   }
 
@@ -8213,14 +8219,14 @@ VIEWS.reports = p => {
     const tot = sum(per.map(x => x.f.spending)) || 1;
     const cats = state.categories.filter(c => c.kind === 'expense' && per.some(x => (x.acts[c.id] || 0) > 0)).sort((a, b) => sum(per.map(x => x.acts[b.id] || 0)) - sum(per.map(x => x.acts[a.id] || 0)));
     return head + `
-    <div class="people-cards">${per.map(x => `<div class="person-card" style="--pc:${memberColor(x.m.id)}"><span class="person-name">${esc(x.m.name)}</span><span class="s-value num">${money(x.f.spending, { cents: false })}</span><span class="muted">${pct(x.f.spending / tot, 0)} of household spending</span>
-      <ul>${Object.entries(x.acts).filter(([id, v]) => v > 0 && catById(id)?.kind === 'expense').sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v]) => `<li><span>${esc(catName(id))}</span><span class="num">${money(v, { cents: false })}</span></li>`).join('')}</ul></div>`).join('')}</div>
+    <div class="people-cards">${per.map(x => `<div class="person-card" style="--pc:${memberColor(x.m.id)}"><span class="person-name">${esc(x.m.name)}</span><span class="s-value num">${money0(x.f.spending)}</span><span class="muted">${pct(x.f.spending / tot, 0)} of household spending</span>
+      <ul>${Object.entries(x.acts).filter(([id, v]) => v > 0 && catById(id)?.kind === 'expense').sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, v]) => `<li><span>${esc(catName(id))}</span><span class="num">${money0(v)}</span></li>`).join('')}</ul></div>`).join('')}</div>
     <section class="panel"><header class="panel-head"><h2>Spending by person, by month</h2></header>
       ${chartHost({ type: 'stack', h: 240, labels: ms.map(m => MON[+m.slice(5) - 1]), series: people().map(m => ({ name: m.name, color: memberColor(m.id), values: ms.map(mm => flowSummary(txInMonth(mm).filter(t => personOf(t) === m.id)).spending) })),
-        tip: i => `<strong>${monthLabel(ms[i])}</strong>${people().map(m => `<br>${esc(m.name)} ${money(flowSummary(txInMonth(ms[i]).filter(t => personOf(t) === m.id)).spending, { cents: false })}`).join('')}` })}
-      <p class="legend">${people().map(m => `<span><i style="background:${memberColor(m.id)}"></i>${esc(m.name)}</span>`).join('')}</p></section>
+        tip: i => `<strong>${monthLabel(ms[i])}</strong>${people().map(m => `<br>${esc(m.name)} ${money0(flowSummary(txInMonth(ms[i]).filter(t => personOf(t) === m.id)).spending)}`).join('')}` })}
+      ${legend(people().map(m => [memberColor(m.id), esc(m.name)]))}</section>
     <div class="table-card"><table class="ledger" data-sort-id="rep-person"><thead><tr><th>Category</th>${per.map(x => `<th class="num">${esc(x.m.name)}</th>`).join('')}<th class="num">Household</th></tr></thead><tbody>
-      ${cats.map(c => `<tr><th scope="row">${esc(c.name)}</th>${per.map(x => `<td class="num">${x.acts[c.id] > 0 ? money(x.acts[c.id], { cents: false }) : '<span class="muted">—</span>'}</td>`).join('')}<td class="num">${money(sum(per.map(x => Math.max(0, x.acts[c.id] || 0))), { cents: false })}</td></tr>`).join('')}
+      ${cats.map(c => `<tr><th scope="row">${esc(c.name)}</th>${per.map(x => `<td class="num">${x.acts[c.id] > 0 ? money0(x.acts[c.id]) : '<span class="muted">—</span>'}</td>`).join('')}<td class="num">${money0(sum(per.map(x => Math.max(0, x.acts[c.id] || 0))))}</td></tr>`).join('')}
     </tbody></table></div>
     <p class="muted small">A transaction belongs to its account’s owner unless you set a person on it. Set owners in each account and people in Settings.</p>`;
   }
@@ -8234,11 +8240,11 @@ VIEWS.reports = p => {
   return head + `
   <section class="panel"><header class="panel-head"><h2>Net worth over time</h2><span class="muted small">Areas show what you own by type; debt sits below zero. The line is net worth.</span></header>
     ${chartHost({ type: 'stack', h: 300, labels: ms.map(m => monthLabel(m, true)), series: [['cash', 'Cash', 'var(--c2)'], ['invest', 'Investments', 'var(--c1)'], ['illiquid', 'Property and private', 'var(--c4)'], ['debt', 'Debt', 'var(--neg)']].map(([b, name, color]) => ({ name, color, values: bucketVals(b) })), line: { values: nw, color: 'var(--ink)' }, pick: i => drillNetWorth(ms[i]), pickLabel: 'See what changed',
-      tip: i => `<strong>${monthLabel(ms[i])}</strong><br>Net worth ${money(nw[i], { cents: false })}` })}
-    <p class="legend"><span><i style="background:var(--c2)"></i>Cash</span><span><i style="background:var(--c1)"></i>Investments</span><span><i style="background:var(--c4)"></i>Property and private</span><span><i style="background:var(--neg)"></i>Debt</span><span><i style="background:var(--ink);height:2px"></i>Net worth</span></p></section>
+      tip: i => `<strong>${monthLabel(ms[i])}</strong><br>Net worth ${money0(nw[i])}` })}
+    ${legend([['var(--c2)', 'Cash'], ['var(--c1)', 'Investments'], ['var(--c4)', 'Property and private'], ['var(--neg)', 'Debt'], ['var(--ink);height:2px', 'Net worth']])}</section>
   <div class="table-card"><table class="ledger" data-sort-id="rep-nw"><thead><tr><th>Account</th><th class="num">${ago ? monthLabel(ago, true) : ''}</th><th class="num">Now</th><th class="num">Change</th><th class="spark-cell hide-sm" data-nosort>Trend</th></tr></thead><tbody>
-    ${lensAccounts().filter(a => nwIncludes(a, true)).map(a => { const then = ago ? state.snapshots[ago][a.id] : null, now = signedValue(a); return `<tr><th scope="row">${esc(a.name)}</th><td class="num muted">${then == null ? '—' : money(then, { cents: false })}</td><td class="num">${money(now, { cents: false })}</td><td class="num ${then == null ? '' : signClass(now - then)}">${then == null ? '' : money(now - then, { cents: false, sign: true })}</td><td class="spark-cell hide-sm">${sparkline(ms.slice(-13).map(m => state.snapshots[m][a.id] || 0), { w: 90, h: 22, color: isLiability(a) ? 'var(--neg)' : 'var(--ink-accent)' })}</td></tr>`; }).join('')}
-  </tbody><tfoot><tr><th scope="row">${esc(nwLabel())}</th><td class="num total">${ago ? money(snapshotNW(ago, true), { cents: false }) : ''}</td><td class="num total">${money(totals(true).netWorth, { cents: false })}</td><td class="num total ${ago ? signClass(totals(true).netWorth - snapshotNW(ago, true)) : ''}">${ago ? money(totals(true).netWorth - snapshotNW(ago, true), { cents: false, sign: true }) : ''}</td><td class="hide-sm"></td></tr></tfoot></table></div>`;
+    ${lensAccounts().filter(a => nwIncludes(a, true)).map(a => { const then = ago ? state.snapshots[ago][a.id] : null, now = signedValue(a); return `<tr><th scope="row">${esc(a.name)}</th><td class="num muted">${then == null ? '—' : money0(then)}</td><td class="num">${money0(now)}</td><td class="num ${then == null ? '' : signClass(now - then)}">${then == null ? '' : money(now - then, { cents: false, sign: true })}</td><td class="spark-cell hide-sm">${sparkline(ms.slice(-13).map(m => state.snapshots[m][a.id] || 0), { w: 90, h: 22, color: isLiability(a) ? 'var(--neg)' : 'var(--ink-accent)' })}</td></tr>`; }).join('')}
+  </tbody><tfoot><tr><th scope="row">${esc(nwLabel())}</th><td class="num total">${ago ? money0(snapshotNW(ago, true)) : ''}</td><td class="num total">${money0(totals(true).netWorth)}</td><td class="num total ${ago ? signClass(totals(true).netWorth - snapshotNW(ago, true)) : ''}">${ago ? money(totals(true).netWorth - snapshotNW(ago, true), { cents: false, sign: true }) : ''}</td><td class="hide-sm"></td></tr></tfoot></table></div>`;
 };
 
 /* ================= Planning ================= */
@@ -8253,11 +8259,11 @@ VIEWS.planning = p => {
       return `<article class="goal-card ${pr.status}">
         ${ring(pr.share, { size: 108, width: 11, label: pct(pr.share, 0), color: pr.status === 'behind' ? 'var(--warn)' : pr.status === 'done' ? 'var(--pos)' : 'var(--ink-accent)' })}
         <div><h3><button class="linklike" data-edit-goal="${g.id}">${esc(g.name)}</button></h3>
-        <p class="s-value num">${money(pr.current, { cents: false })} <span class="muted">of ${money(pr.target, { cents: false })}</span></p>
+        <p class="s-value num">${money0(pr.current)} <span class="muted">of ${money0(pr.target)}</span></p>
         <dl class="goal-facts">
           ${g.targetDate ? `<div><dt>Target date</dt><dd>${dateLabel(g.targetDate, true)}</dd></div>` : ''}
-          ${pr.needed != null && pr.status !== 'done' ? `<div><dt>Needed each month</dt><dd class="num">${money(pr.needed, { cents: false })}</dd></div>` : ''}
-          ${g.monthly ? `<div><dt>Planned each month</dt><dd class="num">${money(g.monthly, { cents: false })}</dd></div>` : ''}
+          ${pr.needed != null && pr.status !== 'done' ? `<div><dt>Needed each month</dt><dd class="num">${money0(pr.needed)}</dd></div>` : ''}
+          ${g.monthly ? `<div><dt>Planned each month</dt><dd class="num">${money0(g.monthly)}</dd></div>` : ''}
           <div><dt>Tracks</dt><dd>${esc(pr.source)}</dd></div></dl>
         <span class="goal-status ${pr.status}">${pr.status === 'done' ? 'Funded' : pr.status === 'behind' ? 'Behind pace' : 'On track'}</span></div></article>`;
     }).join('')}</div>`;
@@ -8276,15 +8282,15 @@ VIEWS.planning = p => {
       <label class="check"><input type="checkbox" data-plan="includeMortgages" ${P.includeMortgages ? 'checked' : ''}> Include mortgages</label>
     </div>
     <section class="flows"><table class="ledger flows-table"><thead><tr><th></th><th class="num">Debt-free</th><th class="num">Months</th><th class="num">Interest paid</th></tr></thead><tbody>
-      <tr><th scope="row">Your plan (${P.debtMethod})</th><td class="num">${plan.capped ? 'Over 50 years' : dateAt(plan.months)}</td><td class="num">${plan.months}</td><td class="num">${money(plan.interest, { cents: false })}</td></tr>
-      <tr><th scope="row">${P.debtMethod === 'avalanche' ? 'Snowball instead' : 'Avalanche instead'}</th><td class="num muted">${dateAt(other.months)}</td><td class="num muted">${other.months}</td><td class="num muted">${money(other.interest, { cents: false })}</td></tr>
-      <tr><th scope="row">Minimums only</th><td class="num muted">${min.capped ? 'Over 50 years' : dateAt(min.months)}</td><td class="num muted">${min.months}</td><td class="num muted">${money(min.interest, { cents: false })}</td></tr></tbody></table>
-      <p class="callout">${P.debtExtra > 0 ? `Paying ${money(P.debtExtra, { cents: false })} extra a month saves <strong>${money(min.interest - plan.interest, { cents: false })}</strong> in interest and finishes <strong>${min.months - plan.months} months</strong> sooner.` : 'Add an extra monthly amount to see what it saves.'}</p></section>
+      <tr><th scope="row">Your plan (${P.debtMethod})</th><td class="num">${plan.capped ? 'Over 50 years' : dateAt(plan.months)}</td><td class="num">${plan.months}</td><td class="num">${money0(plan.interest)}</td></tr>
+      <tr><th scope="row">${P.debtMethod === 'avalanche' ? 'Snowball instead' : 'Avalanche instead'}</th><td class="num muted">${dateAt(other.months)}</td><td class="num muted">${other.months}</td><td class="num muted">${money0(other.interest)}</td></tr>
+      <tr><th scope="row">Minimums only</th><td class="num muted">${min.capped ? 'Over 50 years' : dateAt(min.months)}</td><td class="num muted">${min.months}</td><td class="num muted">${money0(min.interest)}</td></tr></tbody></table>
+      <p class="callout">${P.debtExtra > 0 ? `Paying ${money0(P.debtExtra)} extra a month saves <strong>${money0(min.interest - plan.interest)}</strong> in interest and finishes <strong>${min.months - plan.months} months</strong> sooner.` : 'Add an extra monthly amount to see what it saves.'}</p></section>
     <section class="panel"><header class="panel-head"><h2>Balance remaining</h2></header>
-      ${chartHost({ h: 230, label: 'Debt balance over time', series: [{ points: pad(min.series), color: 'var(--muted-2)', dash: true, nodots: true }, { points: pad(plan.series), color: 'var(--ink-accent)', area: true, nodots: true }], xFmt: i => monthLabel(addMonths(thisMonth(), i), true), tip: i => `<strong>${dateAt(i)}</strong><br>Your plan ${money(plan.series[i]?.y || 0, { cents: false })}<br><span class="muted">Minimums ${money(min.series[i]?.y || 0, { cents: false })}</span>` })}
-      <p class="legend"><span><i style="background:var(--ink-accent)"></i>Your plan</span><span><i style="background:var(--muted-2)"></i>Minimums only</span></p></section>
+      ${chartHost({ h: 230, label: 'Debt balance over time', series: [{ points: pad(min.series), color: 'var(--muted-2)', dash: true, nodots: true }, { points: pad(plan.series), color: 'var(--ink-accent)', area: true, nodots: true }], xFmt: i => monthLabel(addMonths(thisMonth(), i), true), tip: i => `<strong>${dateAt(i)}</strong><br>Your plan ${money0(plan.series[i]?.y || 0)}<br><span class="muted">Minimums ${money0(min.series[i]?.y || 0)}</span>` })}
+      ${legend([['var(--ink-accent)', 'Your plan'], ['var(--muted-2)', 'Minimums only']])}</section>
     <div class="table-card"><table class="ledger debt-table" data-sort-id="debts"><thead><tr><th>Debt</th><th class="num">Balance</th><th class="num">Rate</th><th class="num">Minimum</th><th class="num" data-sort-first="asc">Paid off</th></tr></thead><tbody>
-      ${plan.debts.sort((a, b) => (a.paidMonth || 999) - (b.paidMonth || 999)).map(d => `<tr><th scope="row"><button class="linklike" data-edit-acct="${d.id}">${esc(d.name)}</button></th><td class="num">${money(d.balance, { cents: false })}</td><td class="num" data-v="${d.rate || ''}">${d.rate ? d.rate + '%' : '<span class="muted">add rate</span>'}</td><td class="num">${money(d.min, { cents: false })}</td><td class="num" data-v="${d.paidMonth || ''}">${d.paidMonth ? dateAt(d.paidMonth) : '—'}</td></tr>`).join('')}
+      ${plan.debts.sort((a, b) => (a.paidMonth || 999) - (b.paidMonth || 999)).map(d => `<tr><th scope="row"><button class="linklike" data-edit-acct="${d.id}">${esc(d.name)}</button></th><td class="num">${money0(d.balance)}</td><td class="num" data-v="${d.rate || ''}">${d.rate ? d.rate + '%' : '<span class="muted">add rate</span>'}</td><td class="num">${money0(d.min)}</td><td class="num" data-v="${d.paidMonth || ''}">${d.paidMonth ? dateAt(d.paidMonth) : '—'}</td></tr>`).join('')}
     </tbody></table></div><p class="muted small">Rates and minimum payments come from each account. Missing minimums assume 2% of the balance.</p>`;
   }
   // retirement
@@ -8315,17 +8321,17 @@ VIEWS.planning = p => {
       <section class="panel result-hero">
         ${ring(res.success, { size: 132, width: 13, label: pct(res.success, 0), color: tone })}
         <div><h2>Chance your money lasts to ${inp.endAge}</h2>
-          <p>Retiring at <strong>${inp.retireAge}</strong> and spending <strong>${money(inp.spending, { cents: false })}</strong> a year, the plan works in ${pct(res.success, 0)} of ${(+P.sims || 2000).toLocaleString()} simulated markets.${res.depletedMedianAge ? ` When it doesn’t, money typically runs out around ${Math.round(res.depletedMedianAge)}.` : ''}</p>
-          <dl class="kpis three"><div><dt>Spend up to</dt><dd class="num">${money(safe, { cents: false })}</dd><span class="muted small">a year at ${pct(target, 0)} confidence</span></div>
+          <p>Retiring at <strong>${inp.retireAge}</strong> and spending <strong>${money0(inp.spending)}</strong> a year, the plan works in ${pct(res.success, 0)} of ${(+P.sims || 2000).toLocaleString()} simulated markets.${res.depletedMedianAge ? ` When it doesn’t, money typically runs out around ${Math.round(res.depletedMedianAge)}.` : ''}</p>
+          <dl class="kpis three"><div><dt>Spend up to</dt><dd class="num">${money0(safe)}</dd><span class="muted small">a year at ${pct(target, 0)} confidence</span></div>
           <div><dt>Earliest retirement</dt><dd>${early ? `Age ${early}` : 'After 80'}</dd><span class="muted small">at today’s spending</span></div>
-          <div><dt>Median at ${inp.retireAge}</dt><dd class="num">${money(res.bands[Math.min(ri, res.bands.length - 1)][2], { cents: false })}</dd><span class="muted small">in today’s dollars</span></div></dl></div>
+          <div><dt>Median at ${inp.retireAge}</dt><dd class="num">${money0(res.bands[Math.min(ri, res.bands.length - 1)][2])}</dd><span class="muted small">in today’s dollars</span></div></dl></div>
       </section>
       <section class="panel"><header class="panel-head"><h2>Range of outcomes</h2><span class="muted small">Today’s dollars</span></header>
         ${chartHost({ h: 280, label: 'Projected portfolio range', series: [{ points: res.bands.map((b, i) => ({ x: xs[i], y: b[2] })), color: 'var(--ink-accent)', nodots: true }],
           bands: [{ lo: res.bands.map(b => b[0]), hi: res.bands.map(b => b[4]), color: 'var(--ink-accent)', opacity: 0.12 }, { lo: res.bands.map(b => b[1]), hi: res.bands.map(b => b[3]), color: 'var(--ink-accent)', opacity: 0.2 }],
           vlines: ri > 0 && ri < xs.length ? [{ i: ri, label: 'Retire' }] : [], xFmt: x => `${x}`,
-          tip: i => `<strong>Age ${xs[i]}</strong><br>Strong markets ${money(res.bands[i][4], { cents: false })}<br>Median ${money(res.bands[i][2], { cents: false })}<br>Weak markets ${money(res.bands[i][0], { cents: false })}` })}
-        <p class="legend"><span><i style="background:var(--ink-accent)"></i>Median</span><span><i style="background:var(--ink-accent);opacity:.35"></i>Middle half of outcomes</span><span><i style="background:var(--ink-accent);opacity:.15"></i>80% of outcomes</span></p></section>
+          tip: i => `<strong>Age ${xs[i]}</strong><br>Strong markets ${money0(res.bands[i][4])}<br>Median ${money0(res.bands[i][2])}<br>Weak markets ${money0(res.bands[i][0])}` })}
+        ${legend([['var(--ink-accent)', 'Median'], ['var(--ink-accent);opacity:.35', 'Middle half of outcomes'], ['var(--ink-accent);opacity:.15', '80% of outcomes']])}</section>
     </div>
     <section class="panel plan-inputs">
       <h2>Assumptions</h2>
@@ -8334,10 +8340,10 @@ VIEWS.planning = p => {
         ${field('endAge', 'Plan through age', P.endAge)}${field('inflation', 'Inflation (%)', P.inflation)}
       </div>
       <div class="form-grid">
-        ${field('start', 'Invested today', P.start, money(D.start, { cents: false }), 'Cash, investments' + (P.includePrivate ? ' and private' : ''))}
-        ${field('savings', 'Saved per year from cash flow', P.savings, money(D.savings, { cents: false }), 'Last 12 months, after spending')}
-        ${field('payrollSavings', '401(k) and payroll savings per year', payTyped || !paySave.total ? P.payrollSavings : '', paySave.total ? money(paySave.total, { cents: false }) : '0', paySave.total ? `Taken out before your paycheck. From your pay stubs this year: ${money(paySave.mine, { cents: false })}${paySave.employer ? ` plus ${money(paySave.employer, { cents: false })} your employer puts in` : ''}` : 'Taken out before your paycheck')}
-        ${field('spending', 'Spending in retirement per year', P.spending, money(D.spending, { cents: false }), 'Today’s dollars; defaults to the last 12 months')}
+        ${field('start', 'Invested today', P.start, money0(D.start), 'Cash, investments' + (P.includePrivate ? ' and private' : ''))}
+        ${field('savings', 'Saved per year from cash flow', P.savings, money0(D.savings), 'Last 12 months, after spending')}
+        ${field('payrollSavings', '401(k) and payroll savings per year', payTyped || !paySave.total ? P.payrollSavings : '', paySave.total ? money0(paySave.total) : '0', paySave.total ? `Taken out before your paycheck. From your pay stubs this year: ${money0(paySave.mine)}${paySave.employer ? ` plus ${money0(paySave.employer)} your employer puts in` : ''}` : 'Taken out before your paycheck')}
+        ${field('spending', 'Spending in retirement per year', P.spending, money0(D.spending), 'Today’s dollars; defaults to the last 12 months')}
         ${field('otherIncome', 'Social Security or pension per year', P.otherIncome, '0', 'Today’s dollars')}
         ${field('otherIncomeAge', 'Starting at age', P.otherIncomeAge)}
       </div>
@@ -8348,7 +8354,7 @@ VIEWS.planning = p => {
         ${field('sims', 'Simulations', P.sims)}
       </div>
       <label class="check"><input type="checkbox" data-plan="includePrivate" ${P.includePrivate ? 'checked' : ''}> Count private investments</label>
-      <label class="check"><input type="checkbox" data-plan="includeRental" ${P.includeRental ? 'checked' : ''}> Keep rental cash flow in retirement (${money(D.rentalNet, { cents: false })} a year)</label>
+      <label class="check"><input type="checkbox" data-plan="includeRental" ${P.includeRental ? 'checked' : ''}> Keep rental cash flow in retirement (${money0(D.rentalNet)} a year)</label>
       <p class="muted small">Leave a field blank to use the value Ọrọ̀ works out from your data. Returns are drawn from a lognormal distribution each year; everything is in today’s dollars.</p>
     </section>
   </div>`;
@@ -8357,20 +8363,20 @@ VIEWS.planning = p => {
 /* ================= Taxes ================= */
 /* Where a mortgage interest figure came from, in a line under its box. */
 function interestFromLine(from, est, loan) {
-  const sm = n => money(n, { cents: false }), plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const how = est && est.total > 0 ? [est.followedN ? `${plural(est.followedN, 'payment')} Ọrọ̀ followed` : '', est.estimatedN ? `${plural(est.estimatedN, 'month')} estimated from the balance, rate and payment` : ''].filter(Boolean).join(' and ') : '';
-  if (from === '1098') return est && est.total > 0 ? `Using your 1098 figure. The payment schedule comes to ${sm(est.total)}.` : 'Using your 1098 figure.';
-  if (from === 'schedule') return `Using the payment schedule until you type the 1098 figure: ${sm(est.total)} from ${how}.`;
+  if (from === '1098') return est && est.total > 0 ? `Using your 1098 figure. The payment schedule comes to ${money0(est.total)}.` : 'Using your 1098 figure.';
+  if (from === 'schedule') return `Using the payment schedule until you type the 1098 figure: ${money0(est.total)} from ${how}.`;
   if (loan && est && !est.canEstimate) return `Add the mortgage’s rate, monthly payment and balance date (<button class="linklike" data-edit-acct="${loan.id}">edit ${esc(loan.name)}</button>) and Ọrọ̀ will estimate it from the payment schedule.`;
   return '';
 }
 
 /* What you keep after tax: the estimate (or your actual taxes), the average and top rates, and your numbers. */
 function afterTaxPanel(X) {
-  const { year, H } = X, sm = n => money(n, { cents: false }), rate = n => pct(n, 1), cur = year === new Date().getFullYear();
+  const { year, H } = X, rate = n => pct(n, 1), cur = year === new Date().getFullYear();
   const box = (attr, v, ph = '0') => `<input ${attr} data-year="${year}" inputmode="decimal" value="${v ?? ''}" placeholder="${ph}">`;
   const typed = (id, f) => (H.typed ? H.typed[id]?.[f] : H.people[id]?.[f]), fromStub = (id, f) => !!H.stubs?.[id]?.[f];   // a blank box uses the year projected from pay stubs
-  const pbox = (id, f, help) => `${box(`data-taxp="${id}:${f}"`, typed(id, f), fromStub(id, f) ? sm(H.people[id][f]) : '0')}<small class="muted">${fromStub(id, f) ? `${sm(H.people[id][f])} from your pay stubs. ` : ''}${help}</small>`;
+  const pbox = (id, f, help) => `${box(`data-taxp="${id}:${f}"`, typed(id, f), fromStub(id, f) ? money0(H.people[id][f]) : '0')}<small class="muted">${fromStub(id, f) ? `${money0(H.people[id][f])} from your pay stubs. ` : ''}${help}</small>`;
   const est = { federal: X.fedEst, state: X.ilEst, fica: X.ficaEst }, anyActual = Object.values(X.actual).some(v => v != null);
   const tag = k => `<span class="tag soft">${X.actual[k] != null ? 'actual' : 'estimate'}</span>`;
   const interestIn = round2(sum(txInRange(`${year}-01-01`, `${year}-12-31`).flatMap(t => txLines(t)).filter(l => /interest|dividend/i.test(catById(l.categoryId)?.name || '') && catById(l.categoryId)?.kind === 'income').map(l => l.amount)));
@@ -8386,16 +8392,16 @@ function afterTaxPanel(X) {
       <label class="field"><span>Health through pay</span>${pbox(e.id, 'health', 'HSA, FSA and health premiums')}</label>
     </div></fieldset>`).join('') : '<p class="muted">Add the adults in your household in Settings › Household to enter their pay.</p>'}
     <div class="form-grid three">
-      <label class="field"><span>Other income</span>${box('data-taxh="other"', H.other)}<small class="muted">Interest, dividends, rental profit.${interestIn > 0 ? ` Interest and dividends in your transactions: ${sm(interestIn)}.` : ''}${rentNet ? ` Rentals (Schedule E): ${money(rentNet, { cents: false, paren: true })}.` : ''}</small></label>
+      <label class="field"><span>Other income</span>${box('data-taxh="other"', H.other)}<small class="muted">Interest, dividends, rental profit.${interestIn > 0 ? ` Interest and dividends in your transactions: ${money0(interestIn)}.` : ''}${rentNet ? ` Rentals (Schedule E): ${money(rentNet, { cents: false, paren: true })}.` : ''}</small></label>
       <label class="field"><span>Dependents you claim</span>${box('data-taxh="deps"', H.deps)}<small class="muted">For Illinois’s exemptions</small></label>
       <label class="field"><span>Children under 17</span>${box('data-taxh="kids"', H.kids)}<small class="muted">At the end of ${year}, for the child tax credit</small></label>
     </div>
     <h3>Actual taxes</h3>
     <p class="muted small">Once you have your W-2s or your return. Leave a box blank to use Ọrọ̀’s estimate.</p>
     <div class="form-grid three">
-      <label class="field"><span>Federal income tax</span>${box('data-taxa="federal"', X.actual.federal, sm(est.federal))}</label>
-      <label class="field"><span>Illinois income tax</span>${box('data-taxa="state"', X.actual.state, sm(est.state))}</label>
-      <label class="field"><span>Social Security and Medicare</span>${box('data-taxa="fica"', X.actual.fica, sm(est.fica))}</label>
+      <label class="field"><span>Federal income tax</span>${box('data-taxa="federal"', X.actual.federal, money0(est.federal))}</label>
+      <label class="field"><span>Illinois income tax</span>${box('data-taxa="state"', X.actual.state, money0(est.state))}</label>
+      <label class="field"><span>Social Security and Medicare</span>${box('data-taxa="fica"', X.actual.fica, money0(est.fica))}</label>
     </div>`;
   const head = `<header class="panel-head"><h2>What you keep after tax</h2><span class="muted small">${year} · ${anyActual ? 'with your actual taxes' : 'Ọrọ̀’s estimate'} · ${FILING[X.status]}</span></header>`;
   if (!X.H.entered) return `<section class="panel aftertax" id="tax-kept">${head}
@@ -8411,17 +8417,17 @@ function afterTaxPanel(X) {
     <p>These figures come from your pay stubs. Type each person’s pay before tax, or any box here, to plan with your own numbers. A blank box keeps using your pay stubs.</p>${inputs}</section>` : `${inputs}</section>`;
   return `${open}
     <dl class="kpis">
-      <div><dt>Kept after tax</dt><dd class="num">${sm(X.kept)}</dd><span class="muted small">of ${sm(X.income)}${X.other ? ' pay and other income' : ' pay'}${X.pretax ? `, after ${sm(X.pretax)} saved before tax` : ''}</span></div>
+      <div><dt>Kept after tax</dt><dd class="num">${money0(X.kept)}</dd><span class="muted small">of ${money0(X.income)}${X.other ? ' pay and other income' : ' pay'}${X.pretax ? `, after ${money0(X.pretax)} saved before tax` : ''}</span></div>
       <div><dt>Average rate</dt><dd class="num">${rate(X.average)}</dd><span class="muted small">All taxes ÷ all income (your effective rate)</span></div>
       <div><dt>Top rate</dt><dd class="num">${rate(X.top.all)}</dd><span class="muted small">On another dollar of ${esc(X.top.who)}’s pay (your marginal rate)</span></div>
-      <div><dt>Saved in tax</dt><dd class="num">${sm(saved)}</dd><span class="muted small">${X.pretax ? `By putting ${sm(X.pretax)} away before tax` : 'Nothing saved before tax yet'}</span></div>
+      <div><dt>Saved in tax</dt><dd class="num">${money0(saved)}</dd><span class="muted small">${X.pretax ? `By putting ${money0(X.pretax)} away before tax` : 'Nothing saved before tax yet'}</span></div>
     </dl>
     <div class="rate-compare">${meter('Average rate', X.average, 'avg')}${meter('Top rate', X.top.all, 'top')}</div>
-    <p>Only your last dollars are taxed at the top rate of ${rate(X.top.all)} (${topParts || 'nothing yet'}). Across everything, you pay ${rate(X.average)}: ${sm(Math.max(0, atTop))} less than if every dollar were taxed at the top rate.${saved > 0 ? ` Saving ${sm(X.pretax)} before tax kept ${sm(saved)} out of taxes this year, about ${rate(saved / X.pretax)} of it.` : ''}</p>
+    <p>Only your last dollars are taxed at the top rate of ${rate(X.top.all)} (${topParts || 'nothing yet'}). Across everything, you pay ${rate(X.average)}: ${money0(Math.max(0, atTop))} less than if every dollar were taxed at the top rate.${saved > 0 ? ` Saving ${money0(X.pretax)} before tax kept ${money0(saved)} out of taxes this year, about ${rate(saved / X.pretax)} of it.` : ''}</p>
     <table class="ledger compact sched aftertax-table"><tbody>
       <tr class="income-line"><th scope="row">Pay before tax</th><td class="num">${money(X.gross)}</td></tr>
       ${X.other ? `<tr class="income-line"><th scope="row">Other income</th><td class="num">${money(X.other)}</td></tr>` : ''}
-      ${X.pretax ? `<tr><th scope="row">Saved before tax <span class="muted small">${[X.retire && `${sm(X.retire)} retirement`, X.health && `${sm(X.health)} health`].filter(Boolean).join(', ')}</span></th><td class="num">${money(-X.pretax)}</td></tr>` : ''}
+      ${X.pretax ? `<tr><th scope="row">Saved before tax <span class="muted small">${[X.retire && `${money0(X.retire)} retirement`, X.health && `${money0(X.health)} health`].filter(Boolean).join(', ')}</span></th><td class="num">${money(-X.pretax)}</td></tr>` : ''}
       <tr><th scope="row">Federal income tax ${tag('federal')}</th><td class="num">${money(-X.federal)}</td></tr>
       <tr><th scope="row">Illinois income tax ${tag('state')}</th><td class="num">${money(-X.state)}</td></tr>
       <tr><th scope="row">Social Security and Medicare ${tag('fica')}</th><td class="num">${money(-X.fica)}</td></tr>
@@ -8434,38 +8440,38 @@ function afterTaxPanel(X) {
         <tr><th scope="row">${X.itemize ? 'Itemized deductions (below)' : `Standard deduction, ${FILING[X.status].toLowerCase()}`}</th><td class="num">${money(-X.deduction)}</td></tr>
         ${X.charityStd ? `<tr><th scope="row">Gifts to charity, without itemizing</th><td class="num">${money(-X.charityStd)}</td></tr>` : ''}
         <tr class="subtotal"><th scope="row">Taxable income</th><td class="num">${money(X.taxable)}</td></tr>
-        ${X.brackets.map(b => `<tr><th scope="row">${rate(b.rate).replace('.0%', '%')} on ${sm(b.amount)}</th><td class="num">${money(b.tax)}</td></tr>`).join('')}
+        ${X.brackets.map(b => `<tr><th scope="row">${rate(b.rate).replace('.0%', '%')} on ${money0(b.amount)}</th><td class="num">${money(b.tax)}</td></tr>`).join('')}
         ${X.ctc ? `<tr><th scope="row">Child tax credit</th><td class="num">${money(-X.ctc)}</td></tr>` : ''}
         <tr class="net"><th scope="row">Federal income tax (estimate)</th><td class="num total">${money(X.fedEst)}</td></tr>
       </tbody></table>
-      <p class="small">Top rate: ${topParts || 'none yet'}${X.top.ctcPhase ? '; it includes 5% while the child tax credit phases out' : ''}${X.top.saltPhase ? '; it includes the state and local tax deduction shrinking at your income' : ''}. Social Security stops at ${sm(taxTables(year).T.ssBase)} of each person’s pay.</p>
+      <p class="small">Top rate: ${topParts || 'none yet'}${X.top.ctcPhase ? '; it includes 5% while the child tax credit phases out' : ''}${X.top.saltPhase ? '; it includes the state and local tax deduction shrinking at your income' : ''}. Social Security stops at ${money0(taxTables(year).T.ssBase)} of each person’s pay.</p>
       <p class="muted small">${X.tableYear !== year ? `Ọrọ̀ has the tax tables for 2025 and 2026; ${year} uses ${X.tableYear}’s. ` : ''}Not counted: capital gains and dividend rates, self-employment tax, the 65-and-older deductions, tips and overtime, other credits. Organized for your CPA; not tax advice.</p>
     </details>
-    ${paid > 0 ? `<p class="muted small">Paychecks that came into your accounts in ${year}${cur ? ' so far' : ''}: ${sm(paid)}.</p>` : ''}
+    ${paid > 0 ? `<p class="muted small">Paychecks that came into your accounts in ${year}${cur ? ' so far' : ''}: ${money0(paid)}.</p>` : ''}
     ${close}`;
 }
 
 /* Itemized or standard: Schedule A beside the standard deduction, with the home mortgage interest. */
 function scheduleAPanel(X) {
-  const { year, A } = X, sm = n => money(n, { cents: false }), key = (k, l, v, note = '') => `<tr><td class="lineno">${k}</td><th scope="row">${l}${note ? `<br><span class="muted small">${note}</span>` : ''}</th><td class="num">${money(v)}</td></tr>`;
-  const loans = A.loans.map(x => `<label class="field"><span>${esc(x.prop?.name || x.loan.name)}: mortgage interest from Form 1098, ${year}</span><input data-taxint="${x.key}" data-year="${year}" inputmode="decimal" value="${state.tax?.[x.key]?.[year]?.interest ?? ''}" placeholder="${x.est?.total ? sm(x.est.total) : '0.00'}"><small class="muted interest-from">${interestFromLine(x.from, x.est, x.loan)}</small>${Math.abs(Number(x.loan.balance) || 0) > 750000 ? '<small class="muted">Interest on more than $750,000 of mortgage is limited; ask your CPA.</small>' : ''}</label>`).join('');
+  const { year, A } = X, key = (k, l, v, note = '') => `<tr><td class="lineno">${k}</td><th scope="row">${l}${note ? `<br><span class="muted small">${note}</span>` : ''}</th><td class="num">${money(v)}</td></tr>`;
+  const loans = A.loans.map(x => `<label class="field"><span>${esc(x.prop?.name || x.loan.name)}: mortgage interest from Form 1098, ${year}</span><input data-taxint="${x.key}" data-year="${year}" inputmode="decimal" value="${state.tax?.[x.key]?.[year]?.interest ?? ''}" placeholder="${x.est?.total ? money0(x.est.total) : '0.00'}"><small class="muted interest-from">${interestFromLine(x.from, x.est, x.loan)}</small>${Math.abs(Number(x.loan.balance) || 0) > 750000 ? '<small class="muted">Interest on more than $750,000 of mortgage is limited; ask your CPA.</small>' : ''}</label>`).join('');
   const diff = round2(A.total - X.std);
   return `<section class="panel" id="tax-itemize"><header class="panel-head"><h2>Itemized or standard deduction</h2><span class="muted small">Schedule A, ${year}</span></header>
     <div class="cols tight">
       <table class="ledger compact sched"><tbody>
-        ${key('4', 'Medical and dental over 7.5% of income', A.medical, A.medicalPaid ? `${sm(A.medicalPaid)} paid` : '')}
-        ${key('5e', `State and local taxes, up to ${sm(A.saltCap)}`, A.salt, `Illinois income tax ${sm(X.state)} + property tax ${sm(A.propertyTax)}`)}
+        ${key('4', 'Medical and dental over 7.5% of income', A.medical, A.medicalPaid ? `${money0(A.medicalPaid)} paid` : '')}
+        ${key('5e', `State and local taxes, up to ${money0(A.saltCap)}`, A.salt, `Illinois income tax ${money0(X.state)} + property tax ${money0(A.propertyTax)}`)}
         ${key('8a', 'Home mortgage interest', A.interest)}
-        ${key('14', 'Gifts to charity', A.charity, A.charityPaid && A.charityPaid !== A.charity ? `${sm(A.charityPaid)} given, less 0.5% of income` : '')}
+        ${key('14', 'Gifts to charity', A.charity, A.charityPaid && A.charityPaid !== A.charity ? `${money0(A.charityPaid)} given, less 0.5% of income` : '')}
         <tr class="subtotal"><td class="lineno">17</td><th scope="row">Itemized deductions</th><td class="num total">${money(A.total)}</td></tr>
         <tr><td class="lineno"></td><th scope="row">Standard deduction, ${FILING[X.status].toLowerCase()}</th><td class="num">${money(X.std)}</td></tr>
       </tbody></table>
       <div class="tax-side">
-        <p class="callout">${diff > 0 ? `Itemizing is worth ${sm(diff)} more than the standard deduction, so the estimate above itemizes.` : `The standard deduction is ${sm(-diff)} more than itemizing, so the estimate above uses it.`}</p>
+        <p class="callout">${diff > 0 ? `Itemizing is worth ${money0(diff)} more than the standard deduction, so the estimate above itemizes.` : `The standard deduction is ${money0(-diff)} more than itemizing, so the estimate above uses it.`}</p>
         ${loans || '<p class="muted small">No home mortgage in Ọrọ̀. A mortgage on a rental goes on its Schedule E below.</p>'}
-        <label class="field"><span>Property tax paid on your home, ${year}</span><input data-taxh="propertyTax" data-year="${year}" inputmode="decimal" value="${X.H.propertyTax ?? ''}" placeholder="${sm(round2(deductionSummary(year).by['State and local taxes'] || 0))}"><small class="muted">Including any paid through your mortgage’s escrow (Form 1098, box 10). Blank uses your categories tagged for state and local taxes.</small></label>
-        <label class="field"><span>Gifts to charity, ${year}</span><input data-taxh="charity" data-year="${year}" inputmode="decimal" value="${X.H.charity ?? ''}" placeholder="${sm(round2(deductionSummary(year).by['Charitable'] || 0))}"><small class="muted">Blank uses your categories tagged for gifts to charity.</small></label>
-        ${X.H.interest != null || !A.loans.length ? `<label class="field"><span>Home mortgage interest, ${year}${A.loans.length ? ', all home loans' : ''}</span><input data-taxh="interest" data-year="${year}" inputmode="decimal" value="${X.H.interest ?? ''}" placeholder="${A.loans.length ? sm(round2(sum(A.loans.map(x => x.amount)))) : '0'}"><small class="muted">${A.loans.length ? 'Used instead of the figures above. Blank goes back to them.' : 'From Form 1098, if your mortgage isn’t in Ọrọ̀.'}</small></label>` : ''}
+        <label class="field"><span>Property tax paid on your home, ${year}</span><input data-taxh="propertyTax" data-year="${year}" inputmode="decimal" value="${X.H.propertyTax ?? ''}" placeholder="${money0(round2(deductionSummary(year).by['State and local taxes'] || 0))}"><small class="muted">Including any paid through your mortgage’s escrow (Form 1098, box 10). Blank uses your categories tagged for state and local taxes.</small></label>
+        <label class="field"><span>Gifts to charity, ${year}</span><input data-taxh="charity" data-year="${year}" inputmode="decimal" value="${X.H.charity ?? ''}" placeholder="${money0(round2(deductionSummary(year).by['Charitable'] || 0))}"><small class="muted">Blank uses your categories tagged for gifts to charity.</small></label>
+        ${X.H.interest != null || !A.loans.length ? `<label class="field"><span>Home mortgage interest, ${year}${A.loans.length ? ', all home loans' : ''}</span><input data-taxh="interest" data-year="${year}" inputmode="decimal" value="${X.H.interest ?? ''}" placeholder="${A.loans.length ? money0(round2(sum(A.loans.map(x => x.amount)))) : '0'}"><small class="muted">${A.loans.length ? 'Used instead of the figures above. Blank goes back to them.' : 'From Form 1098, if your mortgage isn’t in Ọrọ̀.'}</small></label>` : ''}
       </div>
     </div></section>`;
 }
@@ -8492,8 +8498,8 @@ VIEWS.taxes = p => {
           <tr class="net"><td class="lineno">21</td><th scope="row">Income or (loss)</th><td class="num total double ${signClass(E.net)}">${money(E.net, { paren: true })}</td></tr>
         </tbody></table>
         <div class="tax-side">
-          <label class="field"><span>Mortgage interest from Form 1098, ${year}</span><input data-taxint="${a.id}" data-year="${year}" inputmode="decimal" value="${state.tax?.[a.id]?.[year]?.interest ?? ''}" placeholder="0.00"><small class="muted">Recorded mortgage payments this year: ${money(E.debtPaid, { cents: false })} (principal and interest). Only the interest goes on line 12.</small><small class="muted interest-from">${interestFromLine(E.interestFrom, E.interestEst, acctById(a.mortgageId))}</small></label>
-          <p class="small">${a.buildingBasis && a.placedInService ? `Depreciation: ${money(a.buildingBasis, { cents: false })} building basis over 27.5 years from ${dateLabel(a.placedInService, true)} (mid-month convention).` : `<button class="linklike" data-edit-acct="${a.id}">Add the building basis and in-service date</button> to calculate depreciation.`}</p>
+          <label class="field"><span>Mortgage interest from Form 1098, ${year}</span><input data-taxint="${a.id}" data-year="${year}" inputmode="decimal" value="${state.tax?.[a.id]?.[year]?.interest ?? ''}" placeholder="0.00"><small class="muted">Recorded mortgage payments this year: ${money0(E.debtPaid)} (principal and interest). Only the interest goes on line 12.</small><small class="muted interest-from">${interestFromLine(E.interestFrom, E.interestEst, acctById(a.mortgageId))}</small></label>
+          <p class="small">${a.buildingBasis && a.placedInService ? `Depreciation: ${money0(a.buildingBasis)} building basis over 27.5 years from ${dateLabel(a.placedInService, true)} (mid-month convention).` : `<button class="linklike" data-edit-acct="${a.id}">Add the building basis and in-service date</button> to calculate depreciation.`}</p>
           <details><summary>Which line each category goes on</summary>
             <table class="ledger compact"><tbody>${rentalCats.map(c => `<tr><th scope="row">${esc(c.name)}</th><td>${c.rental === 'debt' ? '<span class="muted">Debt service (use 1098 interest)</span>' : `<select data-schede="${c.id}">${Object.entries(SCHED_E).filter(([k]) => k !== '18' && k !== '12').map(([k, l]) => `<option value="${k}" ${(c.schedE || (c.rental === 'income' ? '3' : '19')) === k ? 'selected' : ''}>Line ${k}: ${l}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></details>
         </div>
@@ -8627,7 +8633,6 @@ function roleOptions(sel) {
 function loanModal(id) {
   const a = acctById(id); if (!a || !LOAN_TYPES.has(a.type)) return;
   const am = a.amort || {}, L = loanTrack(a), pi = L.pi;
-  const sm = n => money(n, { cents: false });
   const prop = state.accounts.find(x => x.type === 'realestate' && x.mortgageId === a.id);
   const cands = loanPaymentCandidates(a);
   const lastPay = L.applied.length ? L.last : (a.balanceDate || today());
@@ -8640,25 +8645,25 @@ function loanModal(id) {
   const my = mk => `${MON[+mk.slice(5, 7) - 1]} ${mk.slice(0, 4)}`;   // Sep 2045
 
   const status = !L.tracked
-    ? `Ọrọ̀ isn’t following payments for this loan yet, so it shows what you last entered: ${sm(L.anchor)} on ${dateLabel(L.from, true)}. Turn it on below and the balance comes down as payments show up in your bank imports.`
-    : n ? `Starting from your statement balance of <strong>${sm(L.anchor)}</strong> on ${dateLabel(L.from, true)}, ${n} payment${n === 1 ? '' : 's'} since paid <strong>${money(prinSince)}</strong> of principal and ${money(intSince)} of interest.`
-    : `Following payments that match “${esc(am.match)}”. None has come in since your statement balance of ${sm(L.anchor)} on ${dateLabel(L.from, true)}.`;
+    ? `Ọrọ̀ isn’t following payments for this loan yet, so it shows what you last entered: ${money0(L.anchor)} on ${dateLabel(L.from, true)}. Turn it on below and the balance comes down as payments show up in your bank imports.`
+    : n ? `Starting from your statement balance of <strong>${money0(L.anchor)}</strong> on ${dateLabel(L.from, true)}, ${n} payment${n === 1 ? '' : 's'} since paid <strong>${money(prinSince)}</strong> of principal and ${money(intSince)} of interest.`
+    : `Following payments that match “${esc(am.match)}”. None has come in since your statement balance of ${money0(L.anchor)} on ${dateLabel(L.from, true)}.`;
 
   const kpis = `<dl class="kpis loan-kpis">
-      <div><dt>Owed now</dt><dd>${sm(L.balance)}</dd><span class="muted small">${L.tracked && n ? 'Estimated from payments' : `As of ${dateLabel(L.from, true)}`}</span></div>
-      <div><dt>Monthly payment</dt><dd>${pi ? sm(pi + L.escrow) : '—'}</dd><span class="muted small">${pi ? `${money(pi)} principal and interest${L.escrow ? ` + ${money(L.escrow)} escrow` : ''}` : 'Add it below'}</span></div>
+      <div><dt>Owed now</dt><dd>${money0(L.balance)}</dd><span class="muted small">${L.tracked && n ? 'Estimated from payments' : `As of ${dateLabel(L.from, true)}`}</span></div>
+      <div><dt>Monthly payment</dt><dd>${pi ? money0(pi + L.escrow) : '—'}</dd><span class="muted small">${pi ? `${money(pi)} principal and interest${L.escrow ? ` + ${money(L.escrow)} escrow` : ''}` : 'Add it below'}</span></div>
       <div><dt>Paid off</dt><dd>${proj && !proj.never ? my(proj.payoff) : '—'}</dd><span class="muted small">${proj && !proj.never ? `${yrsLeft(proj.months)} left` : proj?.never ? 'Payment doesn’t cover interest' : 'Needs rate and payment'}</span></div>
-      <div><dt>Interest left</dt><dd>${proj && !proj.never ? sm(proj.interest) : '—'}</dd><span class="muted small">${a.rate ? `At ${a.rate}%` : 'Add the rate below'}</span></div>
+      <div><dt>Interest left</dt><dd>${proj && !proj.never ? money0(proj.interest) : '—'}</dd><span class="muted small">${a.rate ? `At ${a.rate}%` : 'Add the rate below'}</span></div>
     </dl>`;
 
   const origLine = orig ? (() => {
     const diff = round2(orig.owed - L.balance);
-    return `<p class="small">On the original schedule (${orig.paymentsMade} payments so far, paid off ${monthLabel(orig.payoff)}), you’d owe ${sm(orig.owed)} now. ${Math.abs(diff) < 50 ? 'You’re right on schedule.' : diff > 0 ? `You’re <strong>${sm(diff)} ahead</strong>.` : `You’re ${sm(-diff)} behind it.`}</p>`;
+    return `<p class="small">On the original schedule (${orig.paymentsMade} payments so far, paid off ${monthLabel(orig.payoff)}), you’d owe ${money0(orig.owed)} now. ${Math.abs(diff) < 50 ? 'You’re right on schedule.' : diff > 0 ? `You’re <strong>${money0(diff)} ahead</strong>.` : `You’re ${money0(-diff)} behind it.`}</p>`;
   })() : '';
 
   const paysTable = n ? `<h3>Payments since your statement</h3>
     <div class="scroll-table"><table class="ledger compact loan-pays"><thead><tr><th>Date</th><th class="num">Paid</th><th class="num">Interest</th><th class="num hide-sm">Escrow</th><th class="num">Principal</th><th class="num">Owed after</th></tr></thead><tbody>
-    ${L.applied.slice().reverse().slice(0, 36).map(p => `<tr><td class="nowrap">${dateLabel(p.date)}</td><td class="num">${money(p.amount)}</td><td class="num">${money(p.interest)}</td><td class="num hide-sm">${p.escrow ? money(p.escrow) : '—'}</td><td class="num">${money(p.principal)}${p.extra > 0.5 ? `<br><span class="muted small">${money(p.extra)} extra</span>` : ''}</td><td class="num">${sm(p.balance)}</td></tr>`).join('')}
+    ${L.applied.slice().reverse().slice(0, 36).map(p => `<tr><td class="nowrap">${dateLabel(p.date)}</td><td class="num">${money(p.amount)}</td><td class="num">${money(p.interest)}</td><td class="num hide-sm">${p.escrow ? money(p.escrow) : '—'}</td><td class="num">${money(p.principal)}${p.extra > 0.5 ? `<br><span class="muted small">${money(p.extra)} extra</span>` : ''}</td><td class="num">${money0(p.balance)}</td></tr>`).join('')}
     </tbody></table></div>` : '';
 
   let sched = '';
@@ -8672,14 +8677,14 @@ function loanModal(id) {
     const pts = proj.rows.filter((r, i) => i === proj.rows.length - 1 || r.m.endsWith('-12')).map(r => ({ x: r.m, y: r.balance }));
     pts.unshift({ x: addMonths(startM, -1), y: L.balance });
     sched = `<h3>The road to payoff</h3>
-      ${chartHost({ h: 170, label: 'Loan balance by year', series: [{ points: pts, color: 'var(--ink-accent)', area: true }], xFmt: x => x.slice(0, 4), tip: i => `<strong>${monthLabel(pts[i].x)}</strong><br>${sm(pts[i].y)} owed` })}
+      ${chartHost({ h: 170, label: 'Loan balance by year', series: [{ points: pts, color: 'var(--ink-accent)', area: true }], xFmt: x => x.slice(0, 4), tip: i => `<strong>${monthLabel(pts[i].x)}</strong><br>${money0(pts[i].y)} owed` })}
       <details class="loan-next"><summary>Next 12 payments</summary>
         <div class="scroll-table"><table class="ledger compact"><thead><tr><th>Month</th><th class="num">Interest</th><th class="num">Principal</th><th class="num">Owed after</th></tr></thead><tbody>
-        ${proj.rows.slice(0, 12).map(r => `<tr><td>${my(r.m)}</td><td class="num">${money(r.interest)}</td><td class="num">${money(r.principal)}</td><td class="num">${sm(r.balance)}</td></tr>`).join('')}
+        ${proj.rows.slice(0, 12).map(r => `<tr><td>${my(r.m)}</td><td class="num">${money(r.interest)}</td><td class="num">${money(r.principal)}</td><td class="num">${money0(r.balance)}</td></tr>`).join('')}
         </tbody></table></div></details>
       <details class="loan-years"><summary>Every year until it’s paid off</summary>
         <div class="scroll-table"><table class="ledger compact"><thead><tr><th>Year</th><th class="num hide-sm">Payments</th><th class="num">Interest</th><th class="num">Principal</th><th class="num">Owed at year end</th></tr></thead><tbody>
-        ${years.map(g => `<tr><td>${g.y}</td><td class="num hide-sm">${g.n}</td><td class="num">${sm(g.interest)}</td><td class="num">${sm(g.principal)}</td><td class="num">${sm(g.balance)}</td></tr>`).join('')}
+        ${years.map(g => `<tr><td>${g.y}</td><td class="num hide-sm">${g.n}</td><td class="num">${money0(g.interest)}</td><td class="num">${money0(g.principal)}</td><td class="num">${money0(g.balance)}</td></tr>`).join('')}
         </tbody></table></div></details>
       <div class="loan-whatif"><label class="field inline"><span>Pay extra each month</span><input id="loan-extra" inputmode="decimal" placeholder="e.g. 250"></label><p class="small" id="loan-whatif-out"></p></div>`;
   }
@@ -8691,7 +8696,7 @@ function loanModal(id) {
     <form id="loan-f" class="form-grid">
       <label class="check wide"><input type="checkbox" name="loan-track" data-key="track" ${am.track ? 'checked' : ''}> Lower the balance as payments come in from my bank</label>
       <label class="field wide"><span>Payments look like</span><input name="loan-match" data-key="match" id="loan-match" value="${esc(am.match || '')}" placeholder="Text in the payee, e.g. Lakeshore Mtg" autocomplete="off"><small class="muted" id="loan-count"></small></label>
-      ${cands.length ? `<div class="wide loan-cands">${cands.map(c => `<button type="button" class="btn small ghost" data-fill="${esc(c.payee)}">${esc(c.payee)} · ${money(c.amount, { cents: false })} · ${c.n}×</button>`).join('')}</div>` : ''}
+      ${cands.length ? `<div class="wide loan-cands">${cands.map(c => `<button type="button" class="btn small ghost" data-fill="${esc(c.payee)}">${esc(c.payee)} · ${money0(c.amount)} · ${c.n}×</button>`).join('')}</div>` : ''}
       <label class="field"><span>Interest rate (%)</span><input name="loan-rate" data-key="rate" inputmode="decimal" value="${a.rate ?? ''}"></label>
       <label class="field"><span>Principal and interest per month</span><input name="loan-pi" data-key="pi" inputmode="decimal" value="${a.minPayment ?? ''}" placeholder="${loanPI({ ...a, minPayment: null }) || ''}"></label>
       <label class="field"><span>Escrow per month (taxes, insurance)</span><input name="loan-escrow" data-key="escrow" inputmode="decimal" value="${am.escrow ?? ''}" placeholder="0">${escrowHint}</label>
@@ -8728,7 +8733,7 @@ function loanModal(id) {
     const q = loanProjection(a, L.balance, startM, x);
     if (!q || q.never) { out.textContent = ''; return; }
     const sooner = proj.months - q.months;
-    out.innerHTML = `Paid off ${monthLabel(q.payoff)}, <strong>${yrsLeft(sooner)} sooner</strong>, saving <strong>${sm(proj.interest - q.interest)}</strong> in interest.`;
+    out.innerHTML = `Paid off ${monthLabel(q.payoff)}, <strong>${yrsLeft(sooner)} sooner</strong>, saving <strong>${money0(proj.interest - q.interest)}</strong> in interest.`;
   };
 
   $('#loan-stmt').onclick = () => acctModal(a.id);
@@ -8973,7 +8978,7 @@ function acctModal(id, presetType) {
       <label class="field when-invest"><span>Treat as (when no holdings)</span><select name="assetClass">${ASSET_CLASSES.map(c => `<option ${c === (v.assetClass || 'US stocks') ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
       <label class="field when-debt"><span>Interest rate (%)</span><input name="rate" inputmode="decimal" value="${v.rate ?? ''}"></label>
       <label class="field when-debt"><span id="minpay-label">${LOAN_TYPES.has(v.type) ? 'Principal and interest per month' : 'Minimum payment'}</span><input name="minPayment" inputmode="decimal" value="${v.minPayment ?? ''}"></label>
-      ${a && LOAN_TYPES.has(a.type) ? `<div class="wide when-debt loan-link"><button type="button" class="btn small" id="open-loan">Payments and schedule…</button><small class="muted">${tracked ? `Owed now: ${money(accountValue(a), { cents: false })}, estimated from payments since the statement balance above. To correct it, enter a newer statement’s balance and date.` : 'Have Ọrọ̀ lower the balance as payments come in, and see the amortization schedule.'}</small></div>` : ''}
+      ${a && LOAN_TYPES.has(a.type) ? `<div class="wide when-debt loan-link"><button type="button" class="btn small" id="open-loan">Payments and schedule…</button><small class="muted">${tracked ? `Owed now: ${money0(accountValue(a))}, estimated from payments since the statement balance above. To correct it, enter a newer statement’s balance and date.` : 'Have Ọrọ̀ lower the balance as payments come in, and see the amortization schedule.'}</small></div>` : ''}
       <div class="when-property wide form-grid">
         <label class="field"><span>Mortgage</span><select name="mortgageId" id="mort-pick"><option value="">None</option>${loans.map(l => `<option value="${l.id}" ${l.id === v.mortgageId ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}<option value="__new">Add a mortgage…</option></select></label>
         <div class="new-mort wide form-grid" id="new-mort" hidden>
@@ -9142,7 +9147,7 @@ function holdingModal(id, presetAcct) {
       <label class="check wide not-crypto"><input type="checkbox" name="private" ${v.private ? 'checked' : ''}> Private or illiquid (valued by your own marks)</label>
       <p class="muted small wide only-crypto">A coin has one price: a new price here is used in every crypto account that holds this coin. Ọrọ̀ doesn’t look prices up online.</p>
     </form>`,
-    actions: `${h ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${h ? 'Save' : crypto0 ? 'Add coin' : 'Add holding'}</button>`,
+    actions: saveRow(h, crypto0 ? 'Add coin' : 'Add holding'),
   });
   const f = $('#f'), sym = $('#h-sym'), isCrypto = () => isCryptoAcct(acctById($('#h-acct').value));
   const paint = () => {
@@ -9196,7 +9201,7 @@ function recModal(id, preset) {
       <label class="field"><span>Category</span><select name="categoryId">${catOptions(v.categoryId)}</select></label>
       <label class="field"><span>Paid from or into</span><select name="accountId"><option value="">Household (no particular account)</option>${forecastAccounts().map(a => `<option value="${a.id}" ${a.id === v.accountId ? 'selected' : ''}>${esc(a.name)}${people().length > 1 ? ` (${esc(memberName(a.owner || 'joint'))})` : ''}</option>`).join('')}</select><small class="muted">Lets Cash flow show it when the menu at the top picks one person</small></label>
     </form>`,
-    actions: `${r ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${r ? 'Save' : 'Add'}</button>`,
+    actions: saveRow(r, 'Add'),
   });
   $('#save').onclick = () => {
     const d = formData($('#f')), amount = parseAmount(d.amount);
@@ -9225,7 +9230,7 @@ function goalModal(id) {
       <label class="field g-src g-category"><span>Category</span><select name="categoryId">${catOptions(v.categoryId, false, c => c.kind === 'expense')}</select><small class="muted">Ọrọ̀ turns on rollover for it</small></label>
       <label class="field"><span>Planning to put in each month</span><input name="monthly" inputmode="decimal" value="${v.monthly ?? ''}" placeholder="Optional"></label>
     </form>`,
-    actions: `${g ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${g ? 'Save' : 'Add goal'}</button>`,
+    actions: saveRow(g, 'Add goal'),
   });
   const sync = () => { const s = $('#g-src').value; $$('.g-src').forEach(el => el.hidden = !el.classList.contains('g-' + s)); };
   $('#g-src').onchange = sync; sync();
@@ -9262,7 +9267,7 @@ function catModal(id) {
       <label class="field"><span>Rental role</span><select name="rental"><option value="">Not a rental category</option>${Object.entries(RENTAL_ROLES).map(([k, l]) => `<option value="${k}" ${v.rental === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${c ? `<p class="muted small wide">Used by ${used} transaction${used === 1 ? '' : 's'}.</p>` : ''}
     </form>`,
-    actions: `${c ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${c ? 'Save' : 'Add category'}</button>`,
+    actions: saveRow(c, 'Add category'),
   });
   const pick = $('#grp-pick');
   pick.onchange = () => {
@@ -9319,7 +9324,7 @@ function ruleModal(id, preset = {}) {
       <label class="field"><span>And rename the payee to</span><input name="rename" value="${esc(v.rename || '')}" placeholder="Optional"></label>
       <div class="wide rule-preview" id="rule-preview"></div>
     </form>`,
-    actions: `${r ? '<button class="btn ghost danger-text left" id="del">Delete</button>' : ''}<button class="btn ghost" data-close>Cancel</button><button class="btn primary" id="save">${r ? 'Save' : 'Add rule'}</button>`,
+    actions: saveRow(r, 'Add rule'),
   });
   let applyUnc = true, applyOther = false;
   const ruleFrom = d => {
@@ -9371,6 +9376,71 @@ function ruleModal(id, preset = {}) {
     toast(`Rule ${target ? 'updated' : 'saved'}.${targets.length ? ` ${targets.length} transaction${targets.length === 1 ? '' : 's'} categorized as ${catName(rec.categoryId)}.` : ''}`, { label: 'Undo', fn: undo });
   };
   if (r) $('#del').onclick = () => { state.rules = state.rules.filter(x => x.id !== r.id); closeModal(); commit(); };
+}
+
+/* ================= the lock =================
+   After a while with nothing happening (lockNow), and at startup when the data is encrypted (lockScreen). */
+/* The card both locks show: the name, what it means, why it's locked, and the passphrase box. The boxes' ids start with `id`. */
+const lockCard = (id, why, extra = '') => `<form class="lock-card" id="${id === 'lock' ? 'lock-form' : id}"><div class="brand big">${BRAND_MARK}</div><p class="brand-tag">${ORO_MEANING}<br>${ORO_TAGLINE}</p><p>${why}</p>
+    <label class="field"><span>Passphrase</span><input type="password" id="${id}-pass" autocomplete="current-password" autofocus></label>
+    <p class="notice bad small" id="${id}-err" hidden>That passphrase didn’t work.</p><button class="btn primary" type="submit">Unlock</button>${extra}</form>`;
+
+/* ---------- after a while ---------- */
+let _idleTimer = null;
+function armAutoLock() {
+  clearTimeout(_idleTimer);
+  const mins = +state.settings.autoLock || 0;
+  if (!Store.key || !mins || $('.lock-screen')) return;
+  _idleTimer = setTimeout(lockNow, mins * 60000);
+}
+['mousemove', 'keydown', 'mousedown', 'touchstart', 'wheel'].forEach(ev => document.addEventListener(ev, debounce(armAutoLock, 1000), { passive: true }));
+function lockNow() {
+  if (!Store.key || $('.lock-screen')) return;
+  UI.sticky = {}; UI.sorts = {}; UI.txSel = null;   // filters, column sorts and ticked rows start fresh after a lock
+  ciReset();        // and so does a check-in
+  closeTalk(); Object.assign(TALK, { draft: null, heard: '', last: null, ai: null, queue: [], aiThread: null }); UI.talkCtx = null; aiCancel(); aiThreadForget(); BANKS.key = null;
+  if ($('#present')) { $('#present').remove(); document.body.classList.remove('presenting'); }
+  closeModal(true);
+  const wrap = document.createElement('div');
+  wrap.className = 'lock-screen';
+  wrap.innerHTML = lockCard('relock', 'Ọrọ̀ locked after a period of inactivity.');
+  document.body.appendChild(wrap);
+  document.body.classList.add('locked');
+  setTimeout(() => $('#relock-pass')?.focus(), 30);
+  $('#relock').onsubmit = e => {
+    e.preventDefault();
+    if ($('#relock-pass').value === Store.pass) { wrap.remove(); document.body.classList.remove('locked'); armAutoLock(); }
+    else $('#relock-err').hidden = false;
+  };
+}
+
+/* ---------- at startup ---------- */
+function lockScreen(payload) {
+  return new Promise(resolve => {
+    const wrap = document.createElement('div');
+    wrap.className = 'lock-screen';
+    wrap.innerHTML = lockCard('lock', 'Your data is encrypted. Enter your passphrase to open it.', `<details><summary>Forgot it?</summary><p class="muted small">There’s no way to recover a forgotten passphrase. If you have an unencrypted backup you can open it after starting over.</p><button class="btn ghost danger-text" type="button" id="lock-reset">Erase this browser’s copy and start over</button></details>`);
+    document.body.appendChild(wrap);
+    document.body.classList.add('locked');
+    setTimeout(() => $('#lock-pass')?.focus(), 30);
+    $('#lock-form').onsubmit = async e => {
+      e.preventDefault();
+      const pass = $('#lock-pass').value;
+      const btn = wrap.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Unlocking…';
+      try {
+        const o = await Vault.open(payload, pass);
+        Store.key = o.key; Store.salt = o.salt; Store.pass = pass;
+        state = migrate(unwrap(o.data));
+        wrap.remove(); document.body.classList.remove('locked'); resolve();
+      } catch (err) { $('#lock-err').hidden = false; btn.disabled = false; btn.textContent = 'Unlock'; }
+    };
+    $('#lock-reset').onclick = async () => {
+      if (!confirm('Erase the encrypted copy in this browser? Your Ọrọ̀ folder (if any) is not touched.')) return;
+      try { await IDB.del('state'); await IDB.del('sync'); } catch (e) { /* ignore */ }
+      try { localStorage.removeItem('keel.state'); } catch (e) { /* ignore */ }
+      state = defaultState(); wrap.remove(); document.body.classList.remove('locked'); resolve();
+    };
+  });
 }
 
 /* ================= Money date's drawings: the cloth behind it, and the month's seal =================
@@ -9515,7 +9585,6 @@ function mdRefresh() {
   if (y) el.querySelector('.slide').scrollTop = y;
 }
 /* ---------- pieces the month and the year share ---------- */
-const mdSm = n => money(n, { cents: false });
 const mdAdults = () => people().filter(m => roleOf(m.id) === 'adult').map(m => m.name);
 /* The first page: the day, the name of the month or year, the proverb, and one button to begin */
 function mdCover({ title, about, start, foot }) {
@@ -9539,7 +9608,7 @@ function mdDollar(K) {
 }
 const mdFig = (label, value, tone, drill = '', cls = '') => (drill ? `<button class="md-fig ${tone}" data-drill="${drill}">` : `<div class="md-fig still ${tone}">`) + `<span>${label}</span><strong class="num ${cls}">${value}</strong>` + (drill ? '</button>' : '</div>');
 function buildSlides(mk) {
-  const prev = addMonths(mk, -1), cur = mk === thisMonth(), sm = mdSm;
+  const prev = addMonths(mk, -1), cur = mk === thisMonth(), sm = money0;
   const txs = txInMonth(mk), f = flowSummary(txs);
   const K = keptWithPayroll(mk, { lens: false }), pay = K.savedThroughPay > 0;   // what was saved through pay counts as kept
   const avg = [1, 2, 3].map(i => flowSummary(txInMonth(addMonths(mk, -i))));
@@ -9580,7 +9649,7 @@ function buildSlides(mk) {
       <div><div class="io-bars"><button class="io-row" data-drill="in|${mk}"><span>Came in</span><div class="io-track"><span style="width:${f.income / mx * 100}%;background:var(--md-in)"></span></div><strong class="num">${sm(f.income)}</strong></button>
         <button class="io-row" data-drill="out|${mk}"><span>Went out</span><div class="io-track"><span style="width:${f.spending / mx * 100}%;background:var(--md-out)"></span></div><strong class="num">${sm(f.spending)}</strong></button></div>
         ${avgSpend ? `<p class="slide-lede">Spending was ${sm(Math.abs(f.spending - avgSpend))} ${f.spending > avgSpend ? 'more' : 'less'} than our usual month.</p>` : ''}</div>
-      <div><h3>Kept, the last six months</h3>${chartHost({ type: 'bars', h: 270, label: 'Kept by month', labels: ms.map(m => MON[+m.slice(5) - 1]), series: [{ name: 'Kept', values: kept, color: 'var(--c1)' }], pick: i => drillMonth(ms[i]), pickLabel: 'Open the month', tip: i => `<strong>${monthLabel(ms[i])}</strong><br>Kept ${money(kept[i], { cents: false })}` })}</div></div>`;
+      <div><h3>Kept, the last six months</h3>${chartHost({ type: 'bars', h: 270, label: 'Kept by month', labels: ms.map(m => MON[+m.slice(5) - 1]), series: [{ name: 'Kept', values: kept, color: 'var(--c1)' }], pick: i => drillMonth(ms[i]), pickLabel: 'Open the month', tip: i => `<strong>${monthLabel(ms[i])}</strong><br>Kept ${money0(kept[i])}` })}</div></div>`;
   } });
   if (items.length) slides.push({ title: 'Where it went', kind: 'where', html: () => `<h2 class="slide-h2">Where it went</h2><div class="slide-split">
       <div>${chartHost({ type: 'donut', h: 330, label: 'Where the money went', items, center: { value: sm(spendTotal), label: 'spent' }, pick: it => drillGroup(it.label, mk) })}</div>
@@ -9643,7 +9712,7 @@ function yearMonths(year) {
   return out.filter(m => txInMonth(m).length);
 }
 function buildYearSlides(year) {
-  const ms = yearMonths(year), sm = mdSm, curYear = year === new Date().getFullYear();
+  const ms = yearMonths(year), sm = money0, curYear = year === new Date().getFullYear();
   const from = `${year}-01-01`, to = curYear ? today() : `${year}-12-31`, lastMk = ms[ms.length - 1] || `${year}-12`;
   const per = ms.map(m => ({ m, K: keptWithPayroll(m, { lens: false }) }));
   const T = { in: round2(sum(per.map(x => x.K.moneyIn))), out: round2(sum(per.map(x => x.K.spent))), pay: round2(sum(per.map(x => x.K.savedThroughPay))), kept: round2(sum(per.map(x => x.K.kept))) };
@@ -9736,7 +9805,7 @@ function mdYearBars(per, { best, open }) {
   const up = Math.max(0, ...per.map(x => x.K.kept)), down = Math.max(0, ...per.map(x => -x.K.kept)), span = up + down || 1, zero = down / span * 100;
   return `<div class="ym-bars" role="group" aria-label="Kept, month by month" style="--zero:${zero}">${per.map((x, i) => {
     const k = x.K.kept, M = MONTHS[+x.m.slice(5) - 1], h = Math.max(Math.abs(k) / span * 100, 0.6), cls = `${x.m === best ? ' best' : ''}${x.m === open ? ' open' : ''}${k < 0 ? ' under' : ''}`;
-    return `<button type="button" class="ym-col${cls}" data-md="ym:${x.m}" aria-pressed="${MD.pick === x.m}" aria-label="${M}: ${k >= 0 ? `${mdSm(k)} kept` : `${mdSm(-k)} more went out than came in`}"><span class="ym-track"><i style="${k >= 0 ? `bottom:${zero}%` : `top:${100 - zero}%`};height:${h}%;animation-delay:${120 + i * 55}ms"></i></span><span class="ym-mon"><b>${M[0]}</b><i>${M.slice(1, 3)}</i></span></button>`;
+    return `<button type="button" class="ym-col${cls}" data-md="ym:${x.m}" aria-pressed="${MD.pick === x.m}" aria-label="${M}: ${k >= 0 ? `${money0(k)} kept` : `${money0(-k)} more went out than came in`}"><span class="ym-track"><i style="${k >= 0 ? `bottom:${zero}%` : `top:${100 - zero}%`};height:${h}%;animation-delay:${120 + i * 55}ms"></i></span><span class="ym-mon"><b>${M[0]}</b><i>${M.slice(1, 3)}</i></span></button>`;
   }).join('')}</div>`;
 }
 /* Tap a month's bar to read it beside the bars; tap it again, or "The whole year", to go back. Nothing is redrawn. */
@@ -9760,7 +9829,7 @@ function mdAction(a) {
   if (a === 'done') { (state.reviews[MD.mk] = state.reviews[MD.mk] || {}).completedAt = today(); commit({ silent: true }); MD.pressed = MD.mk; MD.dir = 0; return paintSlide(); }
 }
 
-/* ================= command palette ================= */
+/* ================= search or jump to (Command K), and the keyboard shortcuts ================= */
 const PAL = { items: [], sel: 0 };
 function paletteItems(q) {
   q = q.trim().toLowerCase();
@@ -9771,7 +9840,7 @@ function paletteItems(q) {
     ['Undo', undo], ['Redo', redo], ['Download a backup', () => ACTIONS.backup()], ['Update balances', () => go('#/accounts?update=1')], ['Monthly review', () => go('#/review')]];
   if (Store.key) acts.push(['Lock Ọrọ̀ now', () => lockNow()]);
   for (const [label, run] of acts) out.push({ group: 'Actions', label, run });
-  for (const a of activeAccounts()) out.push({ group: 'Accounts', label: a.name, hint: money(accountValue(a), { cents: false }), run: () => acctModal(a.id) });
+  for (const a of activeAccounts()) out.push({ group: 'Accounts', label: a.name, hint: money0(accountValue(a)), run: () => acctModal(a.id) });
   for (const c of state.categories) out.push({ group: 'Categories', label: c.name, hint: c.group, run: () => go(`#/transactions?m=all&cat=${c.id}`) });
   let list = q ? out.filter(i => (i.label + ' ' + (i.hint || '') + ' ' + i.group).toLowerCase().includes(q)) : out.filter(i => i.group !== 'Categories').slice(0, 14);
   if (q.length >= 2) {
@@ -9808,38 +9877,6 @@ function openPalette() {
 function showShortcuts() {
   openModal({ title: 'Keyboard shortcuts', body: `<dl class="shortcuts">${[['⌘K', 'Search or jump anywhere'], ['T', 'Talk: change things by saying them'], ['N', 'New transaction'], ['I', 'Import'], ['/', 'Search transactions'], ['G, O', 'Overview'], ['G, T', 'Transactions'], ['G, B', 'Budget'], ['G, C', 'Cash flow'], ['G, A', 'Accounts'], ['G, I', 'Investments'], ['G, P', 'Property'], ['G, R', 'Reports'], ['G, L', 'Planning'], ['G, H', 'Shares'], ['G, X', 'Taxes'], ['G, M', 'Monthly review'], ['G, S', 'Settings'], ['⇧P', 'Hide or show amounts'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['← →', 'Move through a Money date']].map(([k, l]) => `<div><dt><kbd>${k}</kbd></dt><dd>${l}</dd></div>`).join('')}</dl>` });
 }
-function setMode(m) { UI.mode = m; try { localStorage.setItem('keel.mode', m); } catch (e) { /* ignore */ } render(); }
-
-/* ================= auto-lock ================= */
-let _idleTimer = null;
-function armAutoLock() {
-  clearTimeout(_idleTimer);
-  const mins = +state.settings.autoLock || 0;
-  if (!Store.key || !mins || $('.lock-screen')) return;
-  _idleTimer = setTimeout(lockNow, mins * 60000);
-}
-['mousemove', 'keydown', 'mousedown', 'touchstart', 'wheel'].forEach(ev => document.addEventListener(ev, debounce(armAutoLock, 1000), { passive: true }));
-function lockNow() {
-  if (!Store.key || $('.lock-screen')) return;
-  UI.sticky = {}; UI.sorts = {}; UI.txSel = null;   // filters, column sorts and ticked rows start fresh after a lock
-  ciReset();        // and so does a check-in
-  closeTalk(); Object.assign(TALK, { draft: null, heard: '', last: null, ai: null, queue: [], aiThread: null }); UI.talkCtx = null; aiCancel(); aiThreadForget(); BANKS.key = null;
-  if ($('#present')) { $('#present').remove(); document.body.classList.remove('presenting'); }
-  closeModal(true);
-  const wrap = document.createElement('div');
-  wrap.className = 'lock-screen';
-  wrap.innerHTML = `<form class="lock-card" id="relock"><div class="brand big">${BRAND_MARK}</div><p class="brand-tag">${ORO_MEANING}<br>${ORO_TAGLINE}</p><p>Ọrọ̀ locked after a period of inactivity.</p>
-    <label class="field"><span>Passphrase</span><input type="password" id="relock-pass" autocomplete="current-password" autofocus></label>
-    <p class="notice bad small" id="relock-err" hidden>That passphrase didn’t work.</p><button class="btn primary" type="submit">Unlock</button></form>`;
-  document.body.appendChild(wrap);
-  document.body.classList.add('locked');
-  setTimeout(() => $('#relock-pass')?.focus(), 30);
-  $('#relock').onsubmit = e => {
-    e.preventDefault();
-    if ($('#relock-pass').value === Store.pass) { wrap.remove(); document.body.classList.remove('locked'); armAutoLock(); }
-    else $('#relock-err').hidden = false;
-  };
-}
 
 /* ================= actions + events + boot ================= */
 function replaceState(next, msg) {
@@ -9870,7 +9907,7 @@ const ACTIONS = {
   'advisory-help': () => toast('If an account pays an advisory or wrap fee, add it in that account (Edit account › Advisory fee) and it’s counted here.'),
   'tx-clear': () => {   // everything: all months, no account/category/person/flag/tag filter, no search, everyone's spending
     UI.txFilters = undefined;
-    if (UI.lens) { UI.lens = ''; try { sessionStorage.setItem('keel.lens', ''); } catch (e2) { /* ignore */ } }
+    if (UI.lens) setLens('');
     const sort = route().params.sort;   // the sort order isn't a filter, so it stays
     go(`#/transactions?m=all${sort ? `&sort=${encodeURIComponent(sort)}` : ''}`);
   },
@@ -10010,47 +10047,45 @@ const ACTIONS = {
   },
   'backup': async () => { downloadFile(`oro-backup-${today()}.json`, JSON.stringify(await serialize())); toast(Store.key ? 'Encrypted backup downloaded.' : 'Backup downloaded. It isn’t encrypted; add a passphrase if you’ll store it somewhere shared.'); },
   'export-csv': () => {
-    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [['Date', 'Account', 'Payee', 'Category', 'Group', 'Amount', 'Person', 'Tags', 'Memo'].join(',')];
-    for (const t of state.transactions) for (const l of txLines(t)) { const c = catById(l.categoryId); lines.push([t.date, q(acctById(t.accountId)?.name), q(t.payee), q(c?.name || 'Uncategorized'), q(c?.group || ''), l.amount.toFixed(2), q(memberName(personOf(t))), q((t.tags || []).join(' ')), q(t.memo)].join(',')); }
+    for (const t of state.transactions) for (const l of txLines(t)) { const c = catById(l.categoryId); lines.push([t.date, csvCell(acctById(t.accountId)?.name), csvCell(t.payee), csvCell(c?.name || 'Uncategorized'), csvCell(c?.group || ''), l.amount.toFixed(2), csvCell(memberName(personOf(t))), csvCell((t.tags || []).join(' ')), csvCell(t.memo)].join(',')); }
     saveExport(`oro-transactions-${today()}.csv`, lines.join('\n'));
   },
   'export-statement': el => {
     const ms = monthsIn(el.dataset.from, el.dataset.to).slice(-12);
     const per = ms.map(m => categoryActuals(lensed(txInMonth(m))));
-    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [['Group', 'Category', ...ms, 'Total'].join(',')];
-    for (const c of state.categories.filter(c => c.kind !== 'transfer')) { const vals = per.map(a => a[c.id] || 0); if (vals.some(Boolean)) lines.push([q(c.group), q(c.name), ...vals.map(v => v.toFixed(2)), sum(vals).toFixed(2)].join(',')); }
+    for (const c of state.categories.filter(c => c.kind !== 'transfer')) { const vals = per.map(a => a[c.id] || 0); if (vals.some(Boolean)) lines.push([csvCell(c.group), csvCell(c.name), ...vals.map(v => v.toFixed(2)), sum(vals).toFixed(2)].join(',')); }
     const uncIn = per.map(a => a._in || 0), uncOut = per.map(a => a._none || 0);
-    if (uncIn.some(Boolean)) lines.push([q('Income'), q('Uncategorized'), ...uncIn.map(v => v.toFixed(2)), sum(uncIn).toFixed(2)].join(','));
-    if (uncOut.some(Boolean)) lines.push([q('Uncategorized'), q('Uncategorized'), ...uncOut.map(v => v.toFixed(2)), sum(uncOut).toFixed(2)].join(','));
+    if (uncIn.some(Boolean)) lines.push([csvCell('Income'), csvCell('Uncategorized'), ...uncIn.map(v => v.toFixed(2)), sum(uncIn).toFixed(2)].join(','));
+    if (uncOut.some(Boolean)) lines.push([csvCell('Uncategorized'), csvCell('Uncategorized'), ...uncOut.map(v => v.toFixed(2)), sum(uncOut).toFixed(2)].join(','));
     saveExport(`oro-income-statement-${ms[0]}-to-${ms[ms.length - 1]}.csv`, lines.join('\n'));
   },
   'export-tax': el => {
-    const year = +el.dataset.year, q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const year = +el.dataset.year;
     const lines = [`Ọrọ̀ tax summary for ${year}`, ''];
     const X = taxEstimate(year), src = k => (X.actual[k] != null ? 'actual' : 'estimate'), from = f => (f === '1098' ? 'Form 1098' : f === 'schedule' ? 'payment schedule' : '');
     if (X.H.entered) {
       lines.push('What you keep after tax,Amount,Source', `Pay before tax,${X.gross.toFixed(2)},`, `Other income,${X.other.toFixed(2)},`, `Saved before tax,${(-X.pretax).toFixed(2)},`,
         `Federal income tax,${(-X.federal).toFixed(2)},${src('federal')}`, `Illinois income tax,${(-X.state).toFixed(2)},${src('state')}`, `Social Security and Medicare,${(-X.fica).toFixed(2)},${src('fica')}`,
-        `Kept after tax,${X.kept.toFixed(2)},`, `Average rate (effective),${(X.average * 100).toFixed(1)}%,`, `Top rate (marginal),${(X.top.all * 100).toFixed(1)}%,`, `Filing,${q(FILING[X.status])},`, '');
+        `Kept after tax,${X.kept.toFixed(2)},`, `Average rate (effective),${(X.average * 100).toFixed(1)}%,`, `Top rate (marginal),${(X.top.all * 100).toFixed(1)}%,`, `Filing,${csvCell(FILING[X.status])},`, '');
     }
     lines.push(...payStubExportLines(year));   // pay stubs, saved through pay, the likely bill or refund (61-paystubs.js)
     lines.push('Schedule A (Ọrọ̀ estimate),Amount,Source', `4,Medical and dental over 7.5% of income,${X.A.medical.toFixed(2)},`, `5e,State and local taxes,${X.A.salt.toFixed(2)},`);
-    for (const x of X.A.loans) lines.push(`8a,${q(`Home mortgage interest: ${x.prop?.name || x.loan.name}`)},${x.amount.toFixed(2)},${from(x.from)}`);
+    for (const x of X.A.loans) lines.push(`8a,${csvCell(`Home mortgage interest: ${x.prop?.name || x.loan.name}`)},${x.amount.toFixed(2)},${from(x.from)}`);
     lines.push(`14,Gifts to charity,${X.A.charity.toFixed(2)},`, `17,Itemized deductions,${X.A.total.toFixed(2)},`, `,Standard deduction,${X.std.toFixed(2)},`, '');
     for (const a of activeAccounts().filter(x => x.type === 'realestate' && x.rental)) {
       const E = scheduleE(a, year);
-      lines.push(`Schedule E,${q(a.name)}`, 'Line,Description,Amount');
-      for (const k of Object.keys(SCHED_E)) if (E.lines[k]) lines.push(`${k},${q(SCHED_E[k])},${E.lines[k].toFixed(2)}${k === '12' && E.interestFrom ? `,${from(E.interestFrom)}` : ''}`);
+      lines.push(`Schedule E,${csvCell(a.name)}`, 'Line,Description,Amount');
+      for (const k of Object.keys(SCHED_E)) if (E.lines[k]) lines.push(`${k},${csvCell(SCHED_E[k])},${E.lines[k].toFixed(2)}${k === '12' && E.interestFrom ? `,${from(E.interestFrom)}` : ''}`);
       lines.push(`20,Total expenses,${E.expenses.toFixed(2)}`, `21,Income or (loss),${E.net.toFixed(2)}`, '');
     }
     const D = deductionSummary(year);
     lines.push('Possible deductions,Amount');
-    for (const [k, v] of Object.entries(D.by)) lines.push(`${q(k)},${v.toFixed(2)}`);
-    if (D.tagged.length) { lines.push('', 'Transactions tagged #tax', 'Date,Payee,Amount'); D.tagged.forEach(t => lines.push(`${t.date},${q(t.payee)},${t.amount.toFixed(2)}`)); }
+    for (const [k, v] of Object.entries(D.by)) lines.push(`${csvCell(k)},${v.toFixed(2)}`);
+    if (D.tagged.length) { lines.push('', 'Transactions tagged #tax', 'Date,Payee,Amount'); D.tagged.forEach(t => lines.push(`${t.date},${csvCell(t.payee)},${t.amount.toFixed(2)}`)); }
     lines.push('', 'Detail: every transaction in tax-tagged and rental categories', 'Date,Account,Payee,Category,Amount');
-    for (const t of txInRange(`${year}-01-01`, `${year}-12-31`)) for (const l of txLines(t)) { const c = catById(l.categoryId); if (c && (c.taxTag || c.rental)) lines.push(`${t.date},${q(acctById(t.accountId)?.name)},${q(t.payee)},${q(c.name)},${l.amount.toFixed(2)}`); }
+    for (const t of txInRange(`${year}-01-01`, `${year}-12-31`)) for (const l of txLines(t)) { const c = catById(l.categoryId); if (c && (c.taxTag || c.rental)) lines.push(`${t.date},${csvCell(acctById(t.accountId)?.name)},${csvCell(t.payee)},${csvCell(c.name)},${l.amount.toFixed(2)}`); }
     saveExport(`oro-tax-${year}.csv`, lines.join('\n'));
   },
   'set-pass': async () => { const p = await promptPass('Add a passphrase', 'Ọrọ̀ will encrypt your data, backups and receipts with this passphrase. You’ll need it every time you open Ọrọ̀.', { confirm: true, ok: 'Encrypt my data' }); if (p) { await setPassphrase(p); render(); armAutoLock(); toast('Your data is now encrypted.'); } },
@@ -10161,7 +10196,7 @@ function updateBulk() {
 }
 
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-close],[data-imp],[data-act],[data-md],[data-month],[data-nwrange],[data-mode],[data-tab],[data-by],[data-lens],[data-tagfilter],[data-edit-txn],[data-edit-acct],[data-policy],[data-history],[data-reconcile],[data-edit-holding],[data-edit-rec],[data-edit-cat],[data-edit-rule],[data-edit-goal],[data-add-rep],[data-more],[data-review-done],[data-restore],[data-member-del],#save-status,#menu-btn');
+  const el = e.target.closest('[data-close],[data-imp],[data-act],[data-md],[data-month],[data-nwrange],[data-mode],[data-tab],[data-by],[data-lens],[data-tagfilter],[data-edit-txn],[data-edit-acct],[data-policy],[data-history],[data-reconcile],[data-edit-holding],[data-edit-rec],[data-edit-cat],[data-edit-rule],[data-edit-goal],[data-add-rep],[data-more],[data-review-done],[data-restore],[data-member-del],#save-status');
   if (!el) return;
   const d = el.dataset;
   if ('close' in d) return closeModal();
@@ -10173,7 +10208,7 @@ document.addEventListener('click', e => {
   if (d.mode) { setMode(d.mode); $$('#modal .seg.mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === d.mode)); return; }
   if (d.tab) return setParam(d.param, d.tab);
   if ('by' in d && el.closest('.seg')) return setParam('by', d.by);
-  if ('lens' in d) { UI.lens = d.lens; try { sessionStorage.setItem('keel.lens', d.lens); } catch (e2) { /* ignore */ } return render(); }
+  if ('lens' in d) { setLens(d.lens); return render(); }
   if (d.tagfilter) { e.preventDefault(); return go(`#/transactions?m=all&tag=${encodeURIComponent(d.tagfilter)}`); }
   if (d.editTxn) return txnModal(d.editTxn);
   if (d.editAcct) return acctModal(d.editAcct);
@@ -10208,13 +10243,11 @@ document.addEventListener('click', e => {
   }
   if (el.id === 'save-status' && d.action === 'reconnect') return ACTIONS.reconnect();
   if (el.id === 'save-status' && d.action === 'sync') return syncSheet();
-  if (el.id === 'menu-btn') { document.body.classList.toggle('nav-open'); return; }
 });
-document.addEventListener('click', e => { if (e.target.closest('.nav a')) document.body.classList.remove('nav-open'); });
 
 document.addEventListener('change', e => {
   const el = e.target, d = el.dataset;
-  if (el.id === 'lens-select') { UI.lens = el.value; try { sessionStorage.setItem('keel.lens', el.value); } catch (e2) { /* ignore */ } return render(); }
+  if (el.id === 'lens-select') { setLens(el.value); return render(); }
   if (d.filter && el.tagName === 'SELECT') return setParam(d.filter, el.value === thisMonth() && d.filter === 'm' && route().page !== 'review' ? '' : el.value);
   if (d.date) return setParam(d.date, el.value);
   if (el.id === 'bulk-cat' && el.value === NEWCAT) { el.value = ''; return newCatModal({ ids: txSelIds(), bulk: true }); }
@@ -10302,43 +10335,6 @@ document.addEventListener('keydown', e => {
   if (e.key === 'P' && e.shiftKey) { e.preventDefault(); return ACTIONS.privacy(); }
 });
 
-/* ---------- lock screen at startup ---------- */
-function lockScreen(payload) {
-  return new Promise(resolve => {
-    const wrap = document.createElement('div');
-    wrap.className = 'lock-screen';
-    wrap.innerHTML = `<form class="lock-card" id="lock-form">
-      <div class="brand big">${BRAND_MARK}</div>
-      <p class="brand-tag">${ORO_MEANING}<br>${ORO_TAGLINE}</p>
-      <p>Your data is encrypted. Enter your passphrase to open it.</p>
-      <label class="field"><span>Passphrase</span><input type="password" id="lock-pass" autocomplete="current-password" autofocus></label>
-      <p class="notice bad small" id="lock-err" hidden>That passphrase didn’t work.</p>
-      <button class="btn primary" type="submit">Unlock</button>
-      <details><summary>Forgot it?</summary><p class="muted small">There’s no way to recover a forgotten passphrase. If you have an unencrypted backup you can open it after starting over.</p><button class="btn ghost danger-text" type="button" id="lock-reset">Erase this browser’s copy and start over</button></details>
-    </form>`;
-    document.body.appendChild(wrap);
-    document.body.classList.add('locked');
-    setTimeout(() => $('#lock-pass')?.focus(), 30);
-    $('#lock-form').onsubmit = async e => {
-      e.preventDefault();
-      const pass = $('#lock-pass').value;
-      const btn = wrap.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Unlocking…';
-      try {
-        const o = await Vault.open(payload, pass);
-        Store.key = o.key; Store.salt = o.salt; Store.pass = pass;
-        state = migrate(unwrap(o.data));
-        wrap.remove(); document.body.classList.remove('locked'); resolve();
-      } catch (err) { $('#lock-err').hidden = false; btn.disabled = false; btn.textContent = 'Unlock'; }
-    };
-    $('#lock-reset').onclick = async () => {
-      if (!confirm('Erase the encrypted copy in this browser? Your Ọrọ̀ folder (if any) is not touched.')) return;
-      try { await IDB.del('state'); await IDB.del('sync'); } catch (e) { /* ignore */ }
-      try { localStorage.removeItem('keel.state'); } catch (e) { /* ignore */ }
-      state = defaultState(); wrap.remove(); document.body.classList.remove('locked'); resolve();
-    };
-  });
-}
-
 async function boot() {
   buildShell();
   const payload = await loadFromBrowser();
@@ -10366,14 +10362,13 @@ document.addEventListener('DOMContentLoaded', boot);
 /* An amount that shows cents where there's room and whole dollars on a narrow screen */
 const mFit = (n, o = {}) => `<span class="m-full">${money(n, o)}</span><span class="m-short">${money(n, { ...o, cents: false })}</span>`;
 const stubOpenSet = () => (UI.stubOpen ||= new Set());
-const stubPeopleWith = year => taxEarners().filter(m => stubYear(m.id, year));
 
 /* ---------- What if… ---------- */
 function whatIfPanel(year) {
-  const R = whatIf(year), P = R.plan, W = R.W || {}, sm = n => money(n, { cents: false });
+  const R = whatIf(year), P = R.plan, W = R.W || {};
   const head = `<header class="panel-head"><h2>What if…</h2><span class="muted small">${year} · try a change before you make it</span></header>`;
   if (!P.P.H.entered) return `<section class="panel whatif" id="tax-whatif">${head}<p class="muted">Type each person’s pay above, or add a pay stub below. Then try a change here: more in the 401(k), an HSA, a bonus, more tax taken out.</p></section>`;
-  const box = (who, f, label, plan, help = '') => `<label class="field"><span>${label}</span><input data-wi="${who}:${f}" data-year="${year}" inputmode="decimal" value="${who === 'h' ? W[f] ?? '' : W.people?.[who]?.[f] ?? ''}" placeholder="${f === 'kids' ? plan : sm(plan)}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
+  const box = (who, f, label, plan, help = '') => `<label class="field"><span>${label}</span><input data-wi="${who}:${f}" data-year="${year}" inputmode="decimal" value="${who === 'h' ? W[f] ?? '' : W.people?.[who]?.[f] ?? ''}" placeholder="${f === 'kids' ? plan : money0(plan)}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
   const lumped = id => P.P.H.typed?.[id]?.health != null && P.P.H.typed?.[id]?.hsa == null && !P.P.H.stubs?.[id]?.health && P.people[id].health > 0;
   const people = P.P.earners.map(e => { const p = P.people[e.id]; return `<fieldset class="wi-person"><legend>${esc(e.name)}</legend><div class="form-grid four">
       ${box(e.id, 'gross', 'Pay for the year', p.gross)}
@@ -10490,16 +10485,16 @@ function stubYearTable(Y, title, year) {
 }
 /* In words: whose latest stub, how often they're paid, how many paychecks are left, which limits were reached */
 function stubYearNotes(Y, year) {
-  const j = Y.main, sm = n => money(n, { cents: false }), out = [];
+  const j = Y.main, out = [];
   const src = Y.summed ? `from ${Y.n} stub${Y.n === 1 ? '' : 's'} added up (their year-to-date boxes are blank)` : `from the latest stub’s year-to-date (${dateLabel(Y.latest.date)}${Y.latest.employer ? `, ${esc(Y.latest.employer)}` : ''})`;
   out.push(`So far: ${src}.`);
   if (Y.ask) out.push('<strong>How often are you paid?</strong> Choose it below and Ọrọ̀ projects the rest of the year.');
   else if (j?.regular && j.freq) out.push(`Paid ${FREQS[j.freq].toLowerCase()}${j.typedFreq ? '' : ' (worked out from the stubs)'}: ${Y.left} regular paycheck${Y.left === 1 ? '' : 's'} left through December 31, at the latest regular paycheck’s amounts.`);
   else if (!j?.regular) out.push('Only bonus or one-time stubs so far, so nothing more is projected.');
   if (Y.jobs.length > 1) out.push(`Counted as ${Y.jobs.length} employers (${Y.jobs.map(x => esc(x.employer || 'no name')).join(', ')}), each with its own year-to-date. If two are the same employer, give their stubs the same name.`);
-  if (Y.capped.ss) out.push(`Social Security stops at ${sm(taxTables(year).T.ssBase)} of pay (${money(Y.ssMax)} of tax): the projection stops it there.`);
-  if (Y.capped.retire) out.push(`The 401(k) limit for ${year} is ${sm(Y.limits.deferral)}${Y.age == null ? ' (under 50)' : ''}: the projection stops there.`);
-  if (Y.capped.hsa) out.push(`The HSA limit for ${year} is ${sm(Y.limits.hsa)}: the projection stops there.`);
+  if (Y.capped.ss) out.push(`Social Security stops at ${money0(taxTables(year).T.ssBase)} of pay (${money(Y.ssMax)} of tax): the projection stops it there.`);
+  if (Y.capped.retire) out.push(`The 401(k) limit for ${year} is ${money0(Y.limits.deferral)}${Y.age == null ? ' (under 50)' : ''}: the projection stops there.`);
+  if (Y.capped.hsa) out.push(`The HSA limit for ${year} is ${money0(Y.limits.hsa)}: the projection stops there.`);
   return out;
 }
 function stubPersonBlock(m, year) {
@@ -10536,33 +10531,33 @@ function payStubsPanel(year) {
 
 /* ---------- the likely tax bill or refund ---------- */
 function taxDuePanel(year) {
-  const D = taxDue(year), X = D.X, sm = n => money(n, { cents: false });
+  const D = taxDue(year), X = D.X;
   const head = `<header class="panel-head"><h2>Likely tax bill or refund</h2><span class="muted small">${year} · the year’s tax against what’s taken out of pay</span></header>`;
   if (!X.H.entered) return `<section class="panel taxdue" id="tax-due">${head}<p class="muted">Add a pay stub, or type each person’s pay at the top, and Ọrọ̀ sets the year’s income tax against what’s taken out of pay.</p></section>`;
   const word = d => (Math.abs(d) < 0.5 ? 'even' : d < 0 ? 'refund' : 'owed');   // within 50 cents reads as even in the tiles (the table keeps the cents)
-  const kpi = (label, d, note) => `<div data-due="${label.toLowerCase()}"><dt>${label}: ${word(d)}</dt><dd class="num ${d <= -0.5 ? 'pos' : d >= 0.5 ? 'neg' : ''}">${sm(Math.abs(d))}</dd><span class="muted small">${note}</span></div>`;
+  const kpi = (label, d, note) => `<div data-due="${label.toLowerCase()}"><dt>${label}: ${word(d)}</dt><dd class="num ${d <= -0.5 ? 'pos' : d >= 0.5 ? 'neg' : ''}">${money0(Math.abs(d))}</dd><span class="muted small">${note}</span></div>`;
   const src = k => (X.actual[k] != null ? 'actual' : 'estimate');
   const box = (attr, v, ph, label, help = '') => `<label class="field"><span>${label}</span><input ${attr} data-year="${year}" inputmode="decimal" value="${v ?? ''}" placeholder="${ph}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
   const stubs = X.H.stubs || {}, typed = X.H.typed || {};
   const people = X.earners.map(e => {
-    const S = stubPlan(e.id, year), from = k => (stubs[e.id]?.[k] ? 'From your pay stubs' : S ? 'Typed here; your pay stubs say ' + sm(S[k]) : '');
+    const S = stubPlan(e.id, year), from = k => (stubs[e.id]?.[k] ? 'From your pay stubs' : S ? 'Typed here; your pay stubs say ' + money0(S[k]) : '');
     return `<fieldset class="wi-person"><legend>${esc(e.name)}</legend><div class="form-grid three">
-      ${box(`data-taxp="${e.id}:fedWh"`, typed[e.id]?.fedWh, S ? sm(S.fedWh) : '0', 'Federal income tax taken out', from('fedWh') || 'For the whole year')}
-      ${box(`data-taxp="${e.id}:stateWh"`, typed[e.id]?.stateWh, S ? sm(S.stateWh) : '0', 'Illinois taken out', from('stateWh') || 'For the whole year')}
-      ${box(`data-taxp="${e.id}:hsa"`, typed[e.id]?.hsa, S ? sm(S.hsa) : '0', 'HSA part of health through pay', 'So Ọrọ̀ can show what the HSA saves')}
+      ${box(`data-taxp="${e.id}:fedWh"`, typed[e.id]?.fedWh, S ? money0(S.fedWh) : '0', 'Federal income tax taken out', from('fedWh') || 'For the whole year')}
+      ${box(`data-taxp="${e.id}:stateWh"`, typed[e.id]?.stateWh, S ? money0(S.stateWh) : '0', 'Illinois taken out', from('stateWh') || 'For the whole year')}
+      ${box(`data-taxp="${e.id}:hsa"`, typed[e.id]?.hsa, S ? money0(S.hsa) : '0', 'HSA part of health through pay', 'So Ọrọ̀ can show what the HSA saves')}
     </div></fieldset>`; }).join('');
   const kpis = D.withheldAny ? `<dl class="kpis three">
-      ${kpi('Federal', D.federal.due, `${sm(D.federal.tax)} tax, ${sm(D.federal.withheld + D.federal.paid)} paid in`)}
-      ${kpi('Illinois', D.state.due, `${sm(D.state.tax)} tax, ${sm(D.state.withheld + D.state.paid)} paid in`)}
+      ${kpi('Federal', D.federal.due, `${money0(D.federal.tax)} tax, ${money0(D.federal.withheld + D.federal.paid)} paid in`)}
+      ${kpi('Illinois', D.state.due, `${money0(D.state.tax)} tax, ${money0(D.state.withheld + D.state.paid)} paid in`)}
       ${kpi('Together', D.all, Math.abs(D.all) < 0.005 ? 'Right on the nose' : D.all < 0 ? 'Coming back to you' : 'Still to pay with your returns')}
-    </dl>` : `<p class="callout">Type what’s taken out of each person’s pay below (or add a pay stub) to see whether it’s a refund or a bill. The year’s income tax comes to ${sm(D.federal.tax)} federal and ${sm(D.state.tax)} Illinois.</p>`;
+    </dl>` : `<p class="callout">Type what’s taken out of each person’s pay below (or add a pay stub) to see whether it’s a refund or a bill. The year’s income tax comes to ${money0(D.federal.tax)} federal and ${money0(D.state.tax)} Illinois.</p>`;
   const row = (label, a, b, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th><td class="num">${a}</td><td class="num">${b}</td></tr>`;
   const due = d => (Math.abs(d) < 0.005 ? 'Even' : `<span class="nowrap">${mFit(Math.abs(d))}</span> ${d < 0 ? 'refund' : 'owed'}`);
   const says = [];
-  if (D.saved > 0 && D.keeps > 0) says.push(`Saving ${sm(D.saved)} before tax in the 401(k) and HSA keeps ${sm(D.keeps)} out of taxes this year.`);
+  if (D.saved > 0 && D.keeps > 0) says.push(`Saving ${money0(D.saved)} before tax in the 401(k) and HSA keeps ${money0(D.keeps)} out of taxes this year.`);
   if (D.room && D.room.retire + D.room.hsa > 0) {
-    const parts = [D.room.retire > 0 ? `${sm(D.room.retire)} (401(k))` : '', D.room.hsa > 0 ? `${sm(D.room.hsa)} (HSA)` : ''].filter(Boolean).join(' and ');
-    says.push(`Room left: you could still put in ${parts}; that would save about ${sm(D.room.saves)}.${D.room.people.some(p => !p.ageKnown) ? ' The limits are higher from age 50 (401(k)) and 55 (HSA): add a birth year under Pay stubs to count that.' : ''}`);
+    const parts = [D.room.retire > 0 ? `${money0(D.room.retire)} (401(k))` : '', D.room.hsa > 0 ? `${money0(D.room.hsa)} (HSA)` : ''].filter(Boolean).join(' and ');
+    says.push(`Room left: you could still put in ${parts}; that would save about ${money0(D.room.saves)}.${D.room.people.some(p => !p.ageKnown) ? ' The limits are higher from age 50 (401(k)) and 55 (HSA): add a birth year under Pay stubs to count that.' : ''}`);
   }
   return `<section class="panel taxdue" id="tax-due">${head}${kpis}
     <table class="ledger compact sched taxdue-table"><thead><tr><th scope="col">For ${year}</th><th class="num" scope="col">Federal</th><th class="num" scope="col">Illinois</th></tr></thead><tbody>
@@ -10768,19 +10763,19 @@ function renderPayStubOffer(box) {
 }
 /* Export for your CPA: the pay stubs, where the year stands, what was saved through pay, and the likely bill or refund */
 function payStubExportLines(year) {
-  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`, H = stubHousehold(year), out = [], f = n => (Number(n) || 0).toFixed(2);
+  const H = stubHousehold(year), out = [], f = n => (Number(n) || 0).toFixed(2);
   const names = { gross: 'Pay before tax', net: 'Take-home pay' };
   for (const [b, kinds] of Object.entries(STUB_BLOCKS)) for (const [k, l] of Object.entries(kinds)) names[`${b}.${k}`] = `${{ pre: 'Before tax', tax: 'Tax taken out', post: 'After tax', er: 'Employer put in' }[b]}: ${l}`;
   if (H.n) {
     out.push(`Pay stubs for ${year}: where the year stands`, 'Person,Line,So far,Projected for the year');
-    for (const Y of H.people) for (const k of STUB_LINES) if (Y.sofar[k] || Y.projected[k]) out.push(`${q(memberName(Y.person))},${q(names[k])},${f(Y.sofar[k])},${f(Y.projected[k])}`);
+    for (const Y of H.people) for (const k of STUB_LINES) if (Y.sofar[k] || Y.projected[k]) out.push(`${csvCell(memberName(Y.person))},${csvCell(names[k])},${f(Y.sofar[k])},${f(Y.projected[k])}`);
     const sv = payrollSavingForYear(year), so = payrollSaving(`${year}-01-01`, `${year}-12-31`, { lens: false });
     out.push('', 'Saved through pay (not in Money in or Kept),On the stubs so far,Projected for the year',
       `"401(k), 403(b) or 457",${f(so.byKind.retire)},${f(sv.byKind.retire)}`, `Roth 401(k),${f(so.byKind.roth)},${f(sv.byKind.roth)}`, `HSA,${f(so.byKind.hsa)},${f(sv.byKind.hsa)}`, `Stock or savings plan,${f(so.byKind.other)},${f(sv.byKind.other)}`, `Employer put in,${f(so.employer)},${f(sv.employer)}`,
       '', 'Each pay stub', 'Person,Employer,Pay date,Kind,Pay before tax,Saved or paid before tax,Taxes taken out,Other things taken out,Take-home pay,Federal income tax,Social Security,Medicare,Illinois income tax,Landed as');
     for (const s of stubsAll().filter(x => yearOf(x.date) === year).sort((a, b) => a.date.localeCompare(b.date))) {
       const p = stubPath(s), L = stubLines(s);
-      out.push([q(memberName(s.person)), q(s.employer), s.date, s.bonus ? 'Bonus or one-time' : 'Regular', f(p.gross), f(p.pre), f(p.tax), f(p.post), f(p.net), f(L['tax.federal']), f(L['tax.ss']), f(L['tax.medicare']), f(L['tax.state']), q(stubLandedText(s))].join(','));
+      out.push([csvCell(memberName(s.person)), csvCell(s.employer), s.date, s.bonus ? 'Bonus or one-time' : 'Regular', f(p.gross), f(p.pre), f(p.tax), f(p.post), f(p.net), f(L['tax.federal']), f(L['tax.ss']), f(L['tax.medicare']), f(L['tax.state']), csvCell(stubLandedText(s))].join(','));
     }
     out.push('');
   }
@@ -11078,7 +11073,7 @@ function syncPickFile() {
   inp.onchange = async () => {
     const f = inp.files[0]; done();
     if (!f) return;
-    openModal({ title: 'Opening your Mac’s data', id: 'sync-busy', body: `<p class="sync-busy"><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span> Reading ${esc(f.name)}…</p>`, actions: '' });
+    openModal({ title: 'Opening your Mac’s data', id: 'sync-busy', body: `<p class="sync-busy">${WAIT_DOTS} Reading ${esc(f.name)}…</p>`, actions: '' });
     try { await syncOpenText(await readFileAsText(f), f.name, f); }
     catch (e) { toast(e.message || 'That file couldn’t be read.'); }
     finally { if ($('#modal .modal[data-id="sync-busy"]')) closeModal(true); }
@@ -11500,7 +11495,7 @@ const BILL_FILLER = new Set(['PAYMENT', 'PAYMENTS', 'BILL', 'AUTOPAY', 'AUTO', '
 const billWords = s => normPayee(s).split(' ').filter(w => w.length >= 3 && !BILL_FILLER.has(w));
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const approx = n => money(Math.abs(n), { cents: Math.abs(n) % 1 > 0.004 });
-const clampDay = (mk, day) => `${mk}-${pad2(Math.min(Math.max(1, day), +monthEnd(mk).slice(8)))}`;
+const clampDay = (mk, day) => `${mk}-${pad2(Math.min(Math.max(1, day), daysInMonth(mk)))}`;
 function shiftMonthsISO(iso, n) {
   const [y, m, d] = iso.split('-').map(Number), first = new Date(y, m - 1 + n, 1);
   return clampDay(`${first.getFullYear()}-${pad2(first.getMonth() + 1)}`, d);
@@ -11644,7 +11639,6 @@ function ciCount(w = 'week') {
 }
 
 /* ---------- the opening line ---------- */
-const listWords = a => a.length <= 1 ? (a[0] || '') : a.length === 2 ? `${a[0]} and ${a[1]}` : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`;
 function ciSummary(items, win, spoken) {
   const n = k => items.filter(i => i.kind === k).length, parts = [];
   const lead = win.w === 'day' ? 'Today' : win.w === 'week' ? 'This week' : 'This month';
@@ -11775,7 +11769,7 @@ function ciCardHtml(item, q) {
     }
     case 'coin': {
       const c = cryptoHeld().find(x => x.symbol === item.symbol); if (!c) return '';
-      return body(`${esc(c.name)} price`, `<p class="ci-meta">${priceFmt(c.price)} as of ${c.priceDate ? dateLabel(c.priceDate) : 'no date'}. You hold ${amountFmt(c.amount, true)} ${esc(c.symbol)}, ${money(c.value, { cents: false })}${c.holdings.length > 1 ? ` across ${c.holdings.length} accounts` : ''}.</p>
+      return body(`${esc(c.name)} price`, `<p class="ci-meta">${priceFmt(c.price)} as of ${c.priceDate ? dateLabel(c.priceDate) : 'no date'}. You hold ${amountFmt(c.amount, true)} ${esc(c.symbol)}, ${money0(c.value)}${c.holdings.length > 1 ? ` across ${c.holdings.length} accounts` : ''}.</p>
         <form class="ci-bal" data-ci-bal><input id="ci-bal" inputmode="decimal" placeholder="Price today" aria-label="${esc(c.name)} price today" autocomplete="off"><button class="btn primary" type="submit">Save</button></form>`, '<a class="btn" href="#/investments">Investments</a>');
     }
     case 'balance': {
@@ -11784,7 +11778,7 @@ function ciCardHtml(item, q) {
         <form class="ci-bal" data-ci-bal><input id="ci-bal" inputmode="decimal" placeholder="Balance today" aria-label="Balance today" autocomplete="off"><button class="btn primary" type="submit">Save</button></form>`, '');
     }
     case 'budget':
-      return body('Budgets to watch', `<ul class="meters ci-list">${item.list.map(({ c, v }) => `<li><div class="meter-row"><span>${esc(c.name)}</span><span class="num ${v.available < 0 ? 'neg' : ''}">${money(v.actual, { cents: false })} <span class="muted">of ${money(v.budget + (v.carry || 0), { cents: false })}</span></span></div>${bar(v.actual, v.budget + (v.carry || 0))}</li>`).join('')}</ul>`,
+      return body('Budgets to watch', `<ul class="meters ci-list">${item.list.map(({ c, v }) => `<li><div class="meter-row"><span>${esc(c.name)}</span><span class="num ${v.available < 0 ? 'neg' : ''}">${money0(v.actual)} <span class="muted">of ${money0(v.budget + (v.carry || 0))}</span></span></div>${bar(v.actual, v.budget + (v.carry || 0))}</li>`).join('')}</ul>`,
         '<button class="btn primary" data-ci="next">Got it</button><a class="btn" href="#/budget">Open Budget</a>');
     case 'due':
       return body('Coming up', `<table class="ledger compact ci-list"><tbody>${item.list.slice(0, 8).map(u => `<tr><td class="nowrap muted">${esc(shortDay(u.date))}</td><td>${esc(u.name)}</td><td class="num ${signClass(u.amount)}">${money(u.amount)}</td></tr>`).join('')}</tbody></table>`,
@@ -12566,7 +12560,7 @@ function tellCommit() {
   if (f.type === 'mortgage' && f.propertyId) { const p = acctById(f.propertyId); if (p) p.mortgageId = rec.id; }
   commit({ silent: true });
   const bits = [members().length > 1 ? memberName(rec.owner) : '', money(val, { cents: val % 1 > 0.004 }) + (f.type === 'realestate' ? ' value' : ''), rec.last4 ? `ending ${rec.last4}` : ''].filter(Boolean);
-  CI.last = { text: `Added ${name} (${bits.join(', ')})${mort ? ` and ${mort.name} (${money(mort.balance, { cents: false })} owed)` : ''}.`, undo: true, n: 0 };
+  CI.last = { text: `Added ${name} (${bits.join(', ')})${mort ? ` and ${mort.name} (${money0(mort.balance)} owed)` : ''}.`, undo: true, n: 0 };
   CI.draft = { step: 'after', added: rec.id, mort: mort?.id || null };
   return CI.last.text + ' ' + tellAfterText(CI.draft);
 }
@@ -12640,7 +12634,7 @@ function tellCardHtml() {
     ['mortgage', 'loan'].includes(f.type) ? ['Rate', f.rate != null ? `${f.rate}%` : ''] : null,
     ['mortgage', 'loan'].includes(f.type) ? ['Payment', f.payment != null ? money(f.payment) : ''] : null,
     f.type === 'mortgage' && f.propertyId ? ['Property', acctById(f.propertyId)?.name || ''] : null,
-    f.type === 'realestate' ? ['Mortgage', f.mortgage == null ? '' : f.mortgage ? [f.mortOwed != null ? money(f.mortOwed, { cents: false }) + ' owed' : '', f.mortRate != null ? `${f.mortRate}%` : '', f.mortLender ? `with ${f.mortLender}` : ''].filter(Boolean).join(', ') || 'Yes' : 'None'] : null,
+    f.type === 'realestate' ? ['Mortgage', f.mortgage == null ? '' : f.mortgage ? [f.mortOwed != null ? money0(f.mortOwed) + ' owed' : '', f.mortRate != null ? `${f.mortRate}%` : '', f.mortLender ? `with ${f.mortLender}` : ''].filter(Boolean).join(', ') || 'Yes' : 'None'] : null,
   ].filter(Boolean).filter(([l, v]) => v || l === 'Type' || (l === 'Name' && f.type));
   const chips = k ? tellChips(k, d) : [];
   return `<section class="panel ci-card tell-card"><div class="ci-top"><span class="ci-kicker">${f.type === 'realestate' ? 'Add a property' : 'Add an account'}</span></div>
@@ -12867,7 +12861,7 @@ function updChanges(a, f) {
 function updShow(c) {
   const a = acctById(c.accountId), f = c.field;
   if (f === 'coinPrice') return [c.from == null ? 'none' : priceFmt(c.from), priceFmt(c.to)];
-  if (f === 'balance' || f === 'value' || f === 'minPayment') return [money(Math.abs(Number(c.from) || 0), { cents: false }), money(c.to, { cents: Math.abs(c.to) % 1 > 0.004 })];
+  if (f === 'balance' || f === 'value' || f === 'minPayment') return [money0(Math.abs(Number(c.from) || 0)), money(c.to, { cents: Math.abs(c.to) % 1 > 0.004 })];
   if (f === 'owner') return [memberName(c.from || 'joint'), memberName(c.to)];
   if (f === 'rate') return [c.from == null || c.from === '' ? 'none' : `${c.from}%`, `${c.to}%`];
   if (f === 'rental' || f === 'archived') return [c.from ? 'Yes' : 'No', c.to ? 'Yes' : 'No'];
@@ -12888,7 +12882,7 @@ function updStart(p) {
 }
 function updPrompt() {
   const d = CI.draft; if (!d) return '';
-  if (d.pending.length) { const p = d.pending[0]; const names = p.options.map(id => acctById(id)?.name); return `Which account did you mean${p.fields.balance != null ? ` for ${money(p.fields.balance, { cents: false })}` : ''}: ${names.length > 1 ? names.slice(0, -1).join(', ') + ' or ' + names[names.length - 1] : names[0]}?`; }
+  if (d.pending.length) { const p = d.pending[0]; const names = p.options.map(id => acctById(id)?.name); return `Which account did you mean${p.fields.balance != null ? ` for ${money0(p.fields.balance)}` : ''}: ${names.length > 1 ? names.slice(0, -1).join(', ') + ' or ' + names[names.length - 1] : names[0]}?`; }
   const real = d.changes.filter(c => !c.same && !c.note), notes = d.changes.filter(c => c.same || c.note).map(c => c.note ? `${updName(c)}: ${c.note}` : `${updName(c)}’s ${UPD_FIELDS[c.field].toLowerCase()} is already ${updShow(c)[1]}.`);
   if (!real.length) return notes.join(' ') || 'Nothing to change.';
   return `${notes.length ? notes.join(' ') + ' ' : ''}${real.length === 1 ? 'Update ' + updSay(real[0]) : 'Update ' + real.length + ' things: ' + real.map(updSay).join('; ')}? Say “yes” to save.`;
@@ -12959,7 +12953,7 @@ function updCardHtml() {
   const d = CI.draft; if (!d) return '';
   const p = d.pending[0];
   const rows = d.changes.map(c => { const [from, to] = updShow(c), name = `<strong>${esc(updName(c))}</strong> <span class="muted">${esc(UPD_FIELDS[c.field])}</span>`;
-    const fx = c.field === 'coinPrice' && !c.same ? `<ul class="upd-fx">${coinEffects(c.coin, c.to).map(e => `<li>${esc(e.acct)}: ${amountFmt(e.amount, true)} ${esc(c.coin)}, ${money(e.from, { cents: false })} → ${money(e.to, { cents: false })}</li>`).join('')}</ul>` : '';
+    const fx = c.field === 'coinPrice' && !c.same ? `<ul class="upd-fx">${coinEffects(c.coin, c.to).map(e => `<li>${esc(e.acct)}: ${amountFmt(e.amount, true)} ${esc(c.coin)}, ${money0(e.from)} → ${money0(e.to)}</li>`).join('')}</ul>` : '';
     if (c.note) return `<li class="upd-note">${name} <span class="muted">${esc(c.note)}</span></li>`;
     if (c.same) return `<li class="upd-note">${name} <span class="muted">already ${esc(to)}</span></li>`;
     return `<li>${name} <span class="upd-from">${esc(from)}</span> → <span class="upd-to">${esc(to)}</span>${fx}</li>`; }).join('');
@@ -13044,9 +13038,9 @@ function paintTalk() {
   const el = talkEl(), ctx = talkCtx();
   const about = ctx.t ? `${esc(prettyPayee(ctx.t.payee) || ctx.t.payee)} · ${money(ctx.t.amount)} · ${dateLabel(ctx.t.date)}`
     : ctx.a ? esc(ctx.a.name) : ctx.sel.length ? `${ctx.sel.length} selected` : '';
-  const pageName = PAGES.find(p => p[0] === ctx.page)?.[1] || '';
+  const onPage = pageName(ctx.page);
   $('.talk-head', el).innerHTML = `<strong class="talk-title">${MIC_ICON} Talk</strong>
-    <span class="talk-ctx">${about ? `<span class="chip flat">About: ${about}</span>` : `<span class="muted small">On ${esc(pageName)}</span>`}</span>${ctx.t || ctx.a ? '<button class="icon-btn talk-clear" data-talk="clear-ctx" aria-label="Not about this" title="Not about this">×</button>' : ''}
+    <span class="talk-ctx">${about ? `<span class="chip flat">About: ${about}</span>` : `<span class="muted small">On ${esc(onPage)}</span>`}</span>${ctx.t || ctx.a ? '<button class="icon-btn talk-clear" data-talk="clear-ctx" aria-label="Not about this" title="Not about this">×</button>' : ''}
     ${canSpeak() ? `<button class="icon-btn" data-talk="speak" aria-pressed="${TALK.speak ? 'true' : 'false'}" title="${TALK.speak ? 'Reading replies aloud' : 'Read replies aloud'}">${SPEAKER_ICON}</button>` : ''}
     <button class="icon-btn" data-talk="close" aria-label="Close">×</button>`;
   const card = withTalk(() => CI.draft ? (CI.draft.step === 'tx' ? txCardHtml() : tellCardHtml()) : '') || aiTalkCardHtml();
@@ -13953,8 +13947,8 @@ function aiProposeRequest(text, ctx, th = null) {
   const keep = th?.T ? Object.keys(th.T).sort((a, b) => a.slice(1) - b.slice(1)).map(k => th.T[k]) : [];
   const cb = aiCodebook(), txs = aiCandidates(text, ctx, Math.max(60, keep.length + 20), keep), T = {};
   const lines = txs.map((t, i) => { T[`T${i + 1}`] = t.id; return aiTxLine(t, `T${i + 1}`, cb); });
-  const pageName = PAGES.find(p => p[0] === ctx.page)?.[1] || ctx.page;
-  const where = ctx.t ? `They have T1 open.` : ctx.sel.length ? `They selected ${ctx.sel.length === 1 ? 'T1' : `T1 to T${Math.min(ctx.sel.length, txs.length)}`}.` : `They're on the ${pageName} page.`;
+  const onPage = pageName(ctx.page) || ctx.page;
+  const where = ctx.t ? `They have T1 open.` : ctx.sel.length ? `They selected ${ctx.sel.length === 1 ? 'T1' : `T1 to T${Math.min(ctx.sel.length, txs.length)}`}.` : `They're on the ${onPage} page.`;
   const used = new Set(txs.map(t => t.accountId));
   if (ctx.a) used.add(ctx.a.id);
   const acctCode = ctx.a ? cb.accounts.find(a => a.id === ctx.a.id)?.code : '';
@@ -14135,7 +14129,7 @@ function aiTalkCardHtml() {
   if (a.status === 'offer') return `<section class="panel ci-card ai-card"><p class="ai-offer-line">Ọrọ̀ didn’t understand that${a.mode === 'ask' ? ' question' : ''}. Claude can try${aiThreadLive() ? ', carrying on from before' : ''}.</p>
     <div class="ci-actions"><button class="btn primary" data-talk="ai-ask">${AI_SPARK} Ask Claude</button><button class="btn ghost" data-talk="ai-dismiss">No thanks</button></div>
     <p class="muted small">Sends your words and the transactions they might be about, without account names, balances or notes.</p></section>`;
-  if (a.status === 'busy') return `<section class="panel ci-card ai-card ai-busy" aria-live="polite"><p><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span> Asking Claude…</p><div class="ci-actions"><button class="btn ghost" data-talk="ai-cancel">Cancel</button></div></section>`;
+  if (a.status === 'busy') return `<section class="panel ci-card ai-card ai-busy" aria-live="polite"><p>${WAIT_DOTS} Asking Claude…</p><div class="ci-actions"><button class="btn ghost" data-talk="ai-cancel">Cancel</button></div></section>`;
   if (a.status === 'error') return `<section class="panel ci-card ai-card"><p class="ai-err">${esc(a.error)}</p><div class="ci-actions"><button class="btn" data-talk="ai-retry">Try again</button><a class="btn ghost" href="#/data" data-talk="ai-settings">Claude help settings</a></div></section>`;
   return `<section class="panel ci-card ai-card ai-answer"><div class="ci-top"><span class="ci-kicker">${AI_SPARK} Claude</span></div>${aiTxLinks(aiFormat(a.answer), a.T)}${cost}${aiThreadLive() ? '<p class="muted small ai-cont">Reply here to carry on with Claude, like “yes, flag them”.</p>' : ''}</section>`;
 }
@@ -14211,7 +14205,7 @@ function aiCheckinHtml(item) {
   const a = CI.ai;
   if (!a || !item || a.item !== item.id) return '';
   if (a.status === 'offer') return `<div class="ai-offer"><button class="btn" data-ci="ai-ask">${AI_SPARK} Ask Claude</button><span class="muted small">Sends what you said and this transaction, without account names, balances or notes.</span></div>`;
-  if (a.status === 'busy') return `<div class="ai-offer ai-busy" aria-live="polite"><span><span class="ai-dots" aria-hidden="true"><i></i><i></i><i></i></span> Asking Claude…</span><button class="btn ghost small" data-ci="ai-cancel">Cancel</button></div>`;
+  if (a.status === 'busy') return `<div class="ai-offer ai-busy" aria-live="polite"><span>${WAIT_DOTS} Asking Claude…</span><button class="btn ghost small" data-ci="ai-cancel">Cancel</button></div>`;
   if (a.status === 'error') return `<div class="ai-offer"><span class="ai-err">${esc(a.error)}</span><button class="btn ghost small" data-ci="ai-retry">Try again</button></div>`;
   return '';
 }

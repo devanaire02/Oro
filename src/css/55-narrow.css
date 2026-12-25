@@ -9,15 +9,13 @@
 @media (max-width: 860px) {
   .kpis, .form-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid, .inline-new { grid-template-columns: 1fr; }
-  .grand { max-width: none; }
-  .holdings-table, .acct-table:not(.grand) { table-layout: auto; }
+  .holdings-table, .ledger.acct-table { table-layout: auto; }
   .holdings-table col { width: auto !important; }
   .cal-cell { min-height: 60px; }
   .cal-ev span:first-child { display: none; }
 }
 @media (max-width: 640px) {
   .hide-sm { display: none; }
-  .welcome h2 { font-size: 24px; }
   .ledger thead th { white-space: normal; }
   .ledger th, .ledger td { padding: 7px 6px; }
   .flows-table tbody td { font-size: 13.5px; }
@@ -27,7 +25,7 @@
   .filters .tx-clear-wide { align-self: flex-end; }   /* level with the boxes when the labels sit above them */
   .meter-cell, .budget-table .meter-cell { display: none; }
   .budget-input { width: 64px; }
-  .month-label { min-width: 110px; font-size: 15px; }
+  .month-label { min-width: 110px; font-size: var(--fs-body); }
   .donut-wrap, .donut-wrap.big { grid-template-columns: 1fr; }
   .kpi .spark { display: none; }
   .split-row { grid-template-columns: 1fr 90px 32px; } .split-row input[data-sk="memo"] { display: none; }

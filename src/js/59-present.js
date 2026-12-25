@@ -71,7 +71,6 @@ function mdRefresh() {
   if (y) el.querySelector('.slide').scrollTop = y;
 }
 /* ---------- pieces the month and the year share ---------- */
-const mdSm = n => money(n, { cents: false });
 const mdAdults = () => people().filter(m => roleOf(m.id) === 'adult').map(m => m.name);
 /* The first page: the day, the name of the month or year, the proverb, and one button to begin */
 function mdCover({ title, about, start, foot }) {
@@ -95,7 +94,7 @@ function mdDollar(K) {
 }
 const mdFig = (label, value, tone, drill = '', cls = '') => (drill ? `<button class="md-fig ${tone}" data-drill="${drill}">` : `<div class="md-fig still ${tone}">`) + `<span>${label}</span><strong class="num ${cls}">${value}</strong>` + (drill ? '</button>' : '</div>');
 function buildSlides(mk) {
-  const prev = addMonths(mk, -1), cur = mk === thisMonth(), sm = mdSm;
+  const prev = addMonths(mk, -1), cur = mk === thisMonth(), sm = money0;
   const txs = txInMonth(mk), f = flowSummary(txs);
   const K = keptWithPayroll(mk, { lens: false }), pay = K.savedThroughPay > 0;   // what was saved through pay counts as kept
   const avg = [1, 2, 3].map(i => flowSummary(txInMonth(addMonths(mk, -i))));
@@ -136,7 +135,7 @@ function buildSlides(mk) {
       <div><div class="io-bars"><button class="io-row" data-drill="in|${mk}"><span>Came in</span><div class="io-track"><span style="width:${f.income / mx * 100}%;background:var(--md-in)"></span></div><strong class="num">${sm(f.income)}</strong></button>
         <button class="io-row" data-drill="out|${mk}"><span>Went out</span><div class="io-track"><span style="width:${f.spending / mx * 100}%;background:var(--md-out)"></span></div><strong class="num">${sm(f.spending)}</strong></button></div>
         ${avgSpend ? `<p class="slide-lede">Spending was ${sm(Math.abs(f.spending - avgSpend))} ${f.spending > avgSpend ? 'more' : 'less'} than our usual month.</p>` : ''}</div>
-      <div><h3>Kept, the last six months</h3>${chartHost({ type: 'bars', h: 270, label: 'Kept by month', labels: ms.map(m => MON[+m.slice(5) - 1]), series: [{ name: 'Kept', values: kept, color: 'var(--c1)' }], pick: i => drillMonth(ms[i]), pickLabel: 'Open the month', tip: i => `<strong>${monthLabel(ms[i])}</strong><br>Kept ${money(kept[i], { cents: false })}` })}</div></div>`;
+      <div><h3>Kept, the last six months</h3>${chartHost({ type: 'bars', h: 270, label: 'Kept by month', labels: ms.map(m => MON[+m.slice(5) - 1]), series: [{ name: 'Kept', values: kept, color: 'var(--c1)' }], pick: i => drillMonth(ms[i]), pickLabel: 'Open the month', tip: i => `<strong>${monthLabel(ms[i])}</strong><br>Kept ${money0(kept[i])}` })}</div></div>`;
   } });
   if (items.length) slides.push({ title: 'Where it went', kind: 'where', html: () => `<h2 class="slide-h2">Where it went</h2><div class="slide-split">
       <div>${chartHost({ type: 'donut', h: 330, label: 'Where the money went', items, center: { value: sm(spendTotal), label: 'spent' }, pick: it => drillGroup(it.label, mk) })}</div>
@@ -199,7 +198,7 @@ function yearMonths(year) {
   return out.filter(m => txInMonth(m).length);
 }
 function buildYearSlides(year) {
-  const ms = yearMonths(year), sm = mdSm, curYear = year === new Date().getFullYear();
+  const ms = yearMonths(year), sm = money0, curYear = year === new Date().getFullYear();
   const from = `${year}-01-01`, to = curYear ? today() : `${year}-12-31`, lastMk = ms[ms.length - 1] || `${year}-12`;
   const per = ms.map(m => ({ m, K: keptWithPayroll(m, { lens: false }) }));
   const T = { in: round2(sum(per.map(x => x.K.moneyIn))), out: round2(sum(per.map(x => x.K.spent))), pay: round2(sum(per.map(x => x.K.savedThroughPay))), kept: round2(sum(per.map(x => x.K.kept))) };
@@ -292,7 +291,7 @@ function mdYearBars(per, { best, open }) {
   const up = Math.max(0, ...per.map(x => x.K.kept)), down = Math.max(0, ...per.map(x => -x.K.kept)), span = up + down || 1, zero = down / span * 100;
   return `<div class="ym-bars" role="group" aria-label="Kept, month by month" style="--zero:${zero}">${per.map((x, i) => {
     const k = x.K.kept, M = MONTHS[+x.m.slice(5) - 1], h = Math.max(Math.abs(k) / span * 100, 0.6), cls = `${x.m === best ? ' best' : ''}${x.m === open ? ' open' : ''}${k < 0 ? ' under' : ''}`;
-    return `<button type="button" class="ym-col${cls}" data-md="ym:${x.m}" aria-pressed="${MD.pick === x.m}" aria-label="${M}: ${k >= 0 ? `${mdSm(k)} kept` : `${mdSm(-k)} more went out than came in`}"><span class="ym-track"><i style="${k >= 0 ? `bottom:${zero}%` : `top:${100 - zero}%`};height:${h}%;animation-delay:${120 + i * 55}ms"></i></span><span class="ym-mon"><b>${M[0]}</b><i>${M.slice(1, 3)}</i></span></button>`;
+    return `<button type="button" class="ym-col${cls}" data-md="ym:${x.m}" aria-pressed="${MD.pick === x.m}" aria-label="${M}: ${k >= 0 ? `${money0(k)} kept` : `${money0(-k)} more went out than came in`}"><span class="ym-track"><i style="${k >= 0 ? `bottom:${zero}%` : `top:${100 - zero}%`};height:${h}%;animation-delay:${120 + i * 55}ms"></i></span><span class="ym-mon"><b>${M[0]}</b><i>${M.slice(1, 3)}</i></span></button>`;
   }).join('')}</div>`;
 }
 /* Tap a month's bar to read it beside the bars; tap it again, or "The whole year", to go back. Nothing is redrawn. */
@@ -314,85 +313,4 @@ function mdAction(a) {
   if (a.startsWith('ym:')) return mdPickMonth(a.slice(3));
   if (a === 'done' && MD.year) { (state.reviews['y' + MD.year] = state.reviews['y' + MD.year] || {}).completedAt = today(); commit({ silent: true }); toast(`${MD.year} looked over together.`); return endMoneyDate(); }
   if (a === 'done') { (state.reviews[MD.mk] = state.reviews[MD.mk] || {}).completedAt = today(); commit({ silent: true }); MD.pressed = MD.mk; MD.dir = 0; return paintSlide(); }
-}
-
-/* ================= command palette ================= */
-const PAL = { items: [], sel: 0 };
-function paletteItems(q) {
-  q = q.trim().toLowerCase();
-  const out = [];
-  for (const [id, label] of shownPages()) out.push({ group: 'Go to', label, run: () => go(`#/${id}`) });
-  const acts = [['Add a transaction', () => txnModal()], ['Import a file', () => startImport()], ['Add an account', () => acctModal()], ['Add a goal', () => goalModal()], ['Start a Money date', () => startMoneyDate()], ['Look back over the year (Our year)', () => startYearDate()],
-    [state.settings.privacy ? 'Show amounts' : 'Hide amounts', () => ACTIONS.privacy()], [UI.mode === 'simple' ? 'Switch to Detailed view' : 'Switch to Simple view', () => { setMode(UI.mode === 'simple' ? 'detailed' : 'simple'); }],
-    ['Undo', undo], ['Redo', redo], ['Download a backup', () => ACTIONS.backup()], ['Update balances', () => go('#/accounts?update=1')], ['Monthly review', () => go('#/review')]];
-  if (Store.key) acts.push(['Lock Ọrọ̀ now', () => lockNow()]);
-  for (const [label, run] of acts) out.push({ group: 'Actions', label, run });
-  for (const a of activeAccounts()) out.push({ group: 'Accounts', label: a.name, hint: money(accountValue(a), { cents: false }), run: () => acctModal(a.id) });
-  for (const c of state.categories) out.push({ group: 'Categories', label: c.name, hint: c.group, run: () => go(`#/transactions?m=all&cat=${c.id}`) });
-  let list = q ? out.filter(i => (i.label + ' ' + (i.hint || '') + ' ' + i.group).toLowerCase().includes(q)) : out.filter(i => i.group !== 'Categories').slice(0, 14);
-  if (q.length >= 2) {
-    const tx = state.transactions.filter(t => (t.payee + ' ' + (t.memo || '')).toLowerCase().includes(q)).slice(0, 8);
-    list = list.slice(0, 10).concat(tx.map(t => ({ group: 'Transactions', label: t.payee, hint: `${dateLabel(t.date, true)} · ${money(t.amount)}`, run: () => txnModal(t.id) })));
-    if (state.transactions.some(t => (t.payee || '').toLowerCase().includes(q))) list.push({ group: 'Transactions', label: `Show all transactions matching “${q}”`, run: () => go(`#/transactions?m=all&q=${encodeURIComponent(q)}`) });
-  }
-  return list;
-}
-function openPalette() {
-  closeModal(true);
-  const wrap = document.createElement('div');
-  wrap.className = 'modal-wrap palette-wrap'; wrap.id = 'modal';
-  wrap.innerHTML = `<div class="palette" role="dialog" aria-label="Search or jump to"><input id="pal-q" placeholder="Search pages, actions, accounts, transactions…" autocomplete="off" aria-label="Search"><ul id="pal-list" role="listbox"></ul><p class="pal-foot muted small">↑↓ to move · Enter to open · Esc to close</p></div>`;
-  document.body.appendChild(wrap);
-  holdPage(true); fitModal();
-  wrap.addEventListener('mousedown', e => { if (e.target === wrap) closeModal(); });
-  const inp = $('#pal-q');
-  const paint = () => {
-    PAL.items = paletteItems(inp.value); PAL.sel = clamp(PAL.sel, 0, Math.max(0, PAL.items.length - 1));
-    let lastG = '';
-    $('#pal-list').innerHTML = PAL.items.map((it, i) => { const g = it.group !== lastG ? `<li class="pal-group">${esc(it.group)}</li>` : ''; lastG = it.group; return g + `<li role="option" aria-selected="${i === PAL.sel}" class="${i === PAL.sel ? 'sel' : ''}" data-pal="${i}"><span>${esc(it.label)}</span>${it.hint ? `<span class="muted small">${esc(it.hint)}</span>` : ''}</li>`; }).join('') || '<li class="muted pal-empty">No matches</li>';
-    $('#pal-list .sel')?.scrollIntoView({ block: 'nearest' });
-  };
-  inp.oninput = () => { PAL.sel = 0; paint(); };
-  inp.onkeydown = e => {
-    if (e.key === 'ArrowDown') { PAL.sel++; paint(); e.preventDefault(); }
-    else if (e.key === 'ArrowUp') { PAL.sel--; paint(); e.preventDefault(); }
-    else if (e.key === 'Enter') { const it = PAL.items[PAL.sel]; if (it) { closeModal(true); it.run(); } e.preventDefault(); }
-  };
-  $('#pal-list').onclick = e => { const li = e.target.closest('[data-pal]'); if (li) { const it = PAL.items[+li.dataset.pal]; closeModal(true); it.run(); } };
-  PAL.sel = 0; paint(); inp.focus();
-}
-function showShortcuts() {
-  openModal({ title: 'Keyboard shortcuts', body: `<dl class="shortcuts">${[['⌘K', 'Search or jump anywhere'], ['T', 'Talk: change things by saying them'], ['N', 'New transaction'], ['I', 'Import'], ['/', 'Search transactions'], ['G, O', 'Overview'], ['G, T', 'Transactions'], ['G, B', 'Budget'], ['G, C', 'Cash flow'], ['G, A', 'Accounts'], ['G, I', 'Investments'], ['G, P', 'Property'], ['G, R', 'Reports'], ['G, L', 'Planning'], ['G, H', 'Shares'], ['G, X', 'Taxes'], ['G, M', 'Monthly review'], ['G, S', 'Settings'], ['⇧P', 'Hide or show amounts'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['← →', 'Move through a Money date']].map(([k, l]) => `<div><dt><kbd>${k}</kbd></dt><dd>${l}</dd></div>`).join('')}</dl>` });
-}
-function setMode(m) { UI.mode = m; try { localStorage.setItem('keel.mode', m); } catch (e) { /* ignore */ } render(); }
-
-/* ================= auto-lock ================= */
-let _idleTimer = null;
-function armAutoLock() {
-  clearTimeout(_idleTimer);
-  const mins = +state.settings.autoLock || 0;
-  if (!Store.key || !mins || $('.lock-screen')) return;
-  _idleTimer = setTimeout(lockNow, mins * 60000);
-}
-['mousemove', 'keydown', 'mousedown', 'touchstart', 'wheel'].forEach(ev => document.addEventListener(ev, debounce(armAutoLock, 1000), { passive: true }));
-function lockNow() {
-  if (!Store.key || $('.lock-screen')) return;
-  UI.sticky = {}; UI.sorts = {}; UI.txSel = null;   // filters, column sorts and ticked rows start fresh after a lock
-  ciReset();        // and so does a check-in
-  closeTalk(); Object.assign(TALK, { draft: null, heard: '', last: null, ai: null, queue: [], aiThread: null }); UI.talkCtx = null; aiCancel(); aiThreadForget(); BANKS.key = null;
-  if ($('#present')) { $('#present').remove(); document.body.classList.remove('presenting'); }
-  closeModal(true);
-  const wrap = document.createElement('div');
-  wrap.className = 'lock-screen';
-  wrap.innerHTML = `<form class="lock-card" id="relock"><div class="brand big">${BRAND_MARK}</div><p class="brand-tag">${ORO_MEANING}<br>${ORO_TAGLINE}</p><p>Ọrọ̀ locked after a period of inactivity.</p>
-    <label class="field"><span>Passphrase</span><input type="password" id="relock-pass" autocomplete="current-password" autofocus></label>
-    <p class="notice bad small" id="relock-err" hidden>That passphrase didn’t work.</p><button class="btn primary" type="submit">Unlock</button></form>`;
-  document.body.appendChild(wrap);
-  document.body.classList.add('locked');
-  setTimeout(() => $('#relock-pass')?.focus(), 30);
-  $('#relock').onsubmit = e => {
-    e.preventDefault();
-    if ($('#relock-pass').value === Store.pass) { wrap.remove(); document.body.classList.remove('locked'); armAutoLock(); }
-    else $('#relock-err').hidden = false;
-  };
 }

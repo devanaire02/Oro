@@ -8,7 +8,7 @@
 
 /* PayPal details */
 .pp-help { margin: 14px 0 0; }
-.pp-sum { margin: 4px 0 10px; font-size: 14px; }
+.pp-sum { margin: 4px 0 10px; font-size: var(--fs-note); }
 .pp-list { display: flex; flex-direction: column; max-height: 52vh; overflow: auto; border-top: 1px solid var(--rule); margin-top: 6px; }
 .pp-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 13em minmax(6.5em, auto); column-gap: 10px; row-gap: 4px; align-items: center; padding: 8px 2px; border-bottom: 1px solid var(--rule); }
 .pp-row.off { opacity: .5; }
@@ -35,7 +35,7 @@
 
 /* cards on one account (authorized users) */
 .cards-box { border: 1px solid var(--rule); border-radius: 10px; padding: 10px 14px; margin: 6px 0 12px; background: var(--sheet); }
-.cards-box p { margin: 0 0 6px; font-size: 14px; }
+.cards-box p { margin: 0 0 6px; font-size: var(--fs-note); }
 .cards-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 6px 14px; margin: 4px 0 6px; }
 .cards-rows .field select { width: 100%; }
 .cards-acct .cards-rows { margin-top: 6px; }
@@ -56,7 +56,7 @@
 .sync-big { font: 600 15px var(--sans); color: var(--muted); margin: 0 0 2px !important; }
 .sync-big strong { font: 500 34px/1.1 var(--serif); color: var(--ink); margin-left: 4px; }
 .sync-when { margin-bottom: 12px !important; }
-.sync-tips, .sync-notes { margin: 6px 0 0; padding-left: 1.1em; font-size: 14px; }
+.sync-tips, .sync-notes { margin: 6px 0 0; padding-left: 1.1em; font-size: var(--fs-note); }
 .sync-tips li, .sync-notes li { margin-bottom: 6px; }
 .sync-busy { display: flex; align-items: center; gap: 10px; }
 @media (max-width: 640px) { .form-grid.three { grid-template-columns: 1fr; } .rate-row { grid-template-columns: 92px minmax(0, 1fr) 52px; gap: 8px; } }
