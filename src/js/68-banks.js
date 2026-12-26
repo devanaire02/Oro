@@ -622,12 +622,25 @@ function bankCancelReview() {
 }
 
 /* ---------- Settings › Bank connections ---------- */
+/* Each bank's accounts in two columns, what the bank calls it (and its last 4) and the Ọrọ̀ account it comes into, one
+   account to a row (asked for Dec 26, 2026: the run-on line was hard to match up). On narrow screens each row stacks. */
+function bankMap(i) {
+  const accts = Object.values(i.accounts || {});
+  if (!accts.length) return '<p class="muted small bank-none">No accounts brought in yet</p>';
+  const atBank = a => {
+    const name = String(a.name || 'Account').trim(), mask = String(a.mask || '');
+    return `${esc(name)}${mask && !name.endsWith(mask) ? ` <span class="bm-mask">ending ${esc(mask)}</span>` : ''}`;
+  };
+  const rows = accts.map(a => ({ a, to: a.to ? acctById(a.to) : null }))
+    .sort((x, y) => (!x.a.to - !y.a.to) || String(x.to?.name || x.a.name || '').localeCompare(String(y.to?.name || y.a.name || ''), undefined, { numeric: true }));
+  return `<table class="bank-map"><thead><tr><th scope="col" class="bm-bank">At ${esc(i.inst)}</th><th class="bm-to" aria-hidden="true">→</th><th scope="col" class="bm-oro">In Ọrọ̀</th></tr></thead>
+    <tbody>${rows.map(({ a, to }) => `<tr><td class="bm-bank">${atBank(a)}</td><td class="bm-to" aria-hidden="true">→</td><td class="bm-oro">${!a.to ? '<span class="bm-out">Not brought in</span>' : to ? `<button class="linklike" data-edit-acct="${esc(to.id)}">${esc(to.name)}</button>` : 'An account no longer in Ọrọ̀'}</td></tr>`).join('')}</tbody></table>`;
+}
 function bankSettings() {
   const items = bankItems(), dev = isCompanion() ? deviceLabel() : 'Mac';
   const list = items.length ? `<ul class="bank-list">${items.map(i => {
-    const linked = Object.values(i.accounts || {}).filter(a => a.to).map(a => `${esc(a.name || 'Account')}${a.mask ? ` ···${esc(a.mask)}` : ''} → ${esc(acctById(a.to)?.name || 'an account')}`);
-    return `<li><strong>${esc(i.inst)}</strong>${i.env === 'sandbox' ? ' <span class="tag soft">Sandbox</span>' : ''}${i.problem === 'login' ? ' <span class="tag">Needs you to sign in again</span>' : i.problem === 'invest' ? ' <span class="tag">Needs your OK for investment details</span>' : ''}
-      <div class="muted small">${linked.length ? linked.join(' · ') : 'No accounts brought in yet'}${i.last ? ` · Last brought in ${esc(whenLabel(i.last))}` : ''}</div>
+    return `<li><div class="bank-item-head"><strong>${esc(i.inst)}</strong>${i.env === 'sandbox' ? ' <span class="tag soft">Sandbox</span>' : ''}${i.problem === 'login' ? ' <span class="tag">Needs you to sign in again</span>' : i.problem === 'invest' ? ' <span class="tag">Needs your OK for investment details</span>' : ''}${i.last ? `<span class="muted small bank-when">Last brought in ${esc(whenLabel(i.last))}</span>` : ''}</div>
+      ${bankMap(i)}
       ${bankHere() && BANKS.status?.ok && !BANKS.status.unpaired && BANKS.status.paired ? `<div class="actions wrap"><button class="btn small" data-bank="link" data-item="${esc(i.id)}">Link accounts…</button><button class="btn small ghost" data-bank="relogin" data-item="${esc(i.id)}">Sign in again</button><button class="btn small ghost" data-bank="disconnect" data-item="${esc(i.id)}">Disconnect</button></div>` : ''}</li>`;
   }).join('')}</ul>` : '';
   const head = (sub) => `<header class="panel-head"><h2>Bank connections</h2><span class="muted small">${sub}</span></header>`;

@@ -409,6 +409,7 @@ VIEWS.data = () => {
   if (Store.dir) where = Store.perm === 'granted' ? `Saving to your <strong>${esc(Store.fileName)}</strong> folder: <code>data/oro.json</code> (each save is numbered at the bottom of the sidebar; your iPhone shows the same number once it has that copy), with a dated copy in <code>backups/</code> each day and receipts in <code>receipts/</code>.` : `Your <strong>${esc(Store.fileName)}</strong> folder is connected, but this browser needs your permission again.`;
   else if (Store.handle) where = `Saving to <strong>${esc(Store.fileName)}</strong>. Switch to a Ọrọ̀ folder to get daily backups and receipts.`;
   else where = 'Only saved in this browser’s private storage. Choose your Ọrọ̀ folder so your data lives as files you can see and back up.';
+  if (Store.dir && Store.perm === 'granted' && Store.wrong) where = `Ọrọ̀ is saving inside the <strong>${esc(Store.wrong)}</strong> folder (Ọrọ̀ › ${esc(Store.wrong)} › data), not in the Ọrọ̀ folder itself, so changes from your iPhone in Ọrọ̀ › inbox aren’t being added. Choose the Ọrọ̀ folder to fix it: what’s on screen comes along.`;
   const lm = state.meta.lastMerge;
   const phoneLine = !isCompanion() && Store.dir ? `<p class="muted small"><strong>iPhone:</strong> changes you send from Ọrọ̀ on your iPhone are saved into <code>inbox/</code> in this folder and added here automatically while Ọrọ̀ is open.${lm ? ` Last added ${esc(whenLabel(lm.at))}: ${changesWord(lm.applied)} from your ${esc(lm.device)}${lm.conflicts ? `, ${lm.conflicts} kept as this Mac’s version${lm.kept?.length ? ` (${lm.kept.slice(0, 6).map(esc).join(', ')}${lm.kept.length > 6 ? '…' : ''})` : ''}` : ''}.` : ''}</p>` : '';
   if (isCompanion()) {
@@ -419,9 +420,9 @@ VIEWS.data = () => {
   return pageHead('Settings', '') + jumpBar([['set-data', 'Your data'], ['set-security', 'Security'], ['set-household', 'Household'], ['set-look', 'Appearance'], ['set-warn', 'Warnings'], ['checkin-settings', 'Check-in'], ['bank-settings', 'Banks'], ['ai-settings', 'Claude help'], ['set-rules', 'Rules'], ['set-cats', 'Categories'], ['set-move', 'Moving in'], ['set-keys', 'Shortcuts'], ['set-over', 'Start over']]) + `
   <section class="panel" id="set-data">
     <header class="panel-head"><h2>Where your data lives</h2><span class="muted small">${isCompanion() ? 'Only on your devices and in your iCloud' : 'Nothing ever leaves this Mac'}${aiReady() ? ', except what you send to Claude' : ''}</span></header>
-    <p>${where}</p>
+    <p${Store.dir && Store.perm === 'granted' && Store.wrong ? ' class="notice wrong-folder"' : ''}>${where}</p>
     <div class="actions wrap">
-      ${Store.canPickFolder ? (Store.dir && Store.perm !== 'granted' ? `<button class="btn primary" data-act="reconnect">Reconnect ${esc(Store.fileName)}</button>` : `<button class="btn ${Store.dir ? '' : 'primary'}" data-act="connect-folder">${Store.dir ? 'Choose a different folder…' : 'Choose your Ọrọ̀ folder…'}</button>`) : ''}
+      ${Store.canPickFolder ? (Store.dir && Store.perm !== 'granted' ? `<button class="btn primary" data-act="reconnect">Reconnect ${esc(Store.fileName)}</button>` : Store.dir && Store.wrong ? '<button class="btn primary" data-act="fix-folder-pick">Choose the Ọrọ̀ folder…</button>' : `<button class="btn ${Store.dir ? '' : 'primary'}" data-act="connect-folder">${Store.dir ? 'Choose a different folder…' : 'Choose your Ọrọ̀ folder…'}</button>`) : ''}
       ${isCompanion() ? `<button class="btn primary" data-act="sync">${SYNC.rec ? 'Sync with your Mac…' : 'Open from iCloud Drive…'}</button>` : `<button class="btn" data-act="open-file">Open a data file…</button>`}
       <button class="btn" data-act="backup">Download a backup</button>
       <button class="btn ghost" data-act="export-csv">Export transactions as CSV</button>

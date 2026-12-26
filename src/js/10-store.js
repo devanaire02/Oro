@@ -236,6 +236,7 @@ const Store = {
   dir: null,                 // FileSystemDirectoryHandle for the Ọrọ̀ folder
   handle: null,              // legacy single data file
   perm: 'none', fileName: '', fileSavedAt: null, lastBackup: null,
+  wrong: '',                 // set when the folder is part of an Ọrọ̀ folder (data, backups…) rather than the folder itself: wrongFolder()
   status: 'idle', savedAt: null, error: '',
   canPickFiles: typeof window.showSaveFilePicker === 'function',
   canPickFolder: typeof window.showDirectoryPicker === 'function',
@@ -423,6 +424,33 @@ async function useFolder(dir) {
   return Store.perm === 'granted';
 }
 async function folderHasData() { return readFolderData(); }
+/* The Ọrọ̀ folder holds data/, backups/ and inbox/. Choosing one of those by mistake (the folder window often opens inside
+   the Ọrọ̀ folder, one click from data) made Ọrọ̀ save a second set inside it, Ọrọ̀ › data › data › oro.json, where the
+   iPhone doesn't look, while the iPhone's change files sat unread in Ọrọ̀ › inbox (Dec 26, 2026). Says which part of an
+   Ọrọ̀ folder a folder is ('data', 'backups', 'inbox', 'receipts' or 'app'), or '' when it can be the Ọrọ̀ folder itself. */
+const ORO_PARTS = { data: 'data', backups: 'backups', inbox: 'inbox', merged: 'inbox', receipts: 'receipts', app: 'app' };
+async function wrongFolder(dir) {
+  if (!dir?.entries) return '';
+  const named = ORO_PARTS[String(dir.name || '').toLowerCase()];
+  if (named) return named;
+  let dataDir = false, dataFile = false, backup = false, app = 0;
+  try {
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind === 'directory') { if (name === 'data') dataDir = true; }
+      else if (/^(?:oro|keel)\.json$/i.test(name)) dataFile = true;
+      else if (/^(?:oro|keel)-\d{4}-\d{2}-\d{2}.*\.json$/i.test(name)) backup = true;
+      else if (/^oro\.(?:js|css)$/i.test(name)) app++;
+    }
+  } catch (e) { return ''; }
+  if (dataDir) return '';
+  return dataFile ? 'data' : backup ? 'backups' : app >= 2 ? 'app' : '';
+}
+async function checkFolder() { Store.wrong = Store.dir && Store.perm === 'granted' ? await wrongFolder(Store.dir) : ''; return Store.wrong; }
+/* Before a folder's own copy is replaced by what's on screen, it goes to backups/ (listed and restorable in Settings) */
+async function keepFolderCopy(text) {
+  const at = new Date(), hm = String(at.getHours()).padStart(2, '0') + String(at.getMinutes()).padStart(2, '0');
+  try { await writeHandle(await dirFile('backups', `oro-${today()}-before-${hm}.json`, true), text); return true; } catch (e) { console.warn('could not keep the folder’s copy', e); return false; }
+}
 /* Reconnecting after Chrome lets the folder permission lapse (it does that when the window sits in the background a
    while, and when the app restarts). Chrome only shows its permission window for a request made right inside your click,
    and once its window has been dismissed a few times it can answer "no" without showing anything. So the request goes
@@ -434,7 +462,7 @@ function askPermissionNow(h) {   // call synchronously inside the click, before 
     return h.requestPermission({ mode: 'readwrite' }).catch(e => { console.warn('requestPermission:', e?.name, e?.message); return 'prompt'; });
   } catch (e) { console.warn('requestPermission:', e?.name, e?.message); return Promise.resolve('prompt'); }
 }
-async function afterReconnect() { const changed = await syncFromDiskIfNewer(); if (changed) resetHistory(); await persistNow(); if (changed) render(); }
+async function afterReconnect() { const changed = await syncFromDiskIfNewer(); if (changed) resetHistory(); await checkFolder(); await persistNow(); if (changed) render(); }
 async function reconnect(asked) {
   const h = Store.dir || Store.handle; if (!h) return false;
   Store.perm = await (asked || askPermissionNow(h));
@@ -460,7 +488,7 @@ async function reconnectByPicking() {
   return 'ok';
 }
 async function disconnectStorage() {
-  Store.handle = null; Store.dir = null; Store.perm = 'none'; Store.fileName = '';
+  Store.handle = null; Store.dir = null; Store.perm = 'none'; Store.fileName = ''; Store.wrong = '';
   try { await IDB.del('fileHandle'); await IDB.del('dirHandle'); } catch (e) { /* ignore */ }
   paintStatus();
 }

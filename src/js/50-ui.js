@@ -265,6 +265,7 @@ function paintStatus() {
   if (Store.status === 'saving') text = 'Saving…';
   else if (Store.status === 'error') { text = 'Couldn’t save'; tone = 'bad'; }
   else if ((Store.dir || Store.handle) && Store.perm !== 'granted') { text = `Reconnect ${Store.fileName}`; tone = 'warn'; action = 'reconnect'; }
+  else if (Store.dir && Store.wrong) { text = 'Saving in the wrong folder'; tone = 'warn'; action = 'fix-folder'; }
   else if (isCompanion() && SYNC.rec) {
     const n = SYNC.rec.replaced ? 0 : syncPending().length;
     action = 'sync';
@@ -281,7 +282,7 @@ function paintStatus() {
   el.classList.toggle('quiet', isCompanion() && tone !== 'bad' && (route().page !== 'overview' || !state.accounts.length || syncAsks().length > 0));
   el.innerHTML = `<span class="dot"></span><span>${esc(text)}${Store.key ? ' <span class="lock" title="Encrypted with your passphrase">encrypted</span>' : ''}</span>`;
   el.dataset.action = action;
-  el.title = action === 'reconnect' ? 'Click to give Ọrọ̀ permission to keep saving' : action === 'sync' ? 'Sync with your Mac' : (Store.savedAt ? `Last saved ${Store.savedAt.toLocaleTimeString()}` : '');
+  el.title = action === 'reconnect' ? 'Click to give Ọrọ̀ permission to keep saving' : action === 'fix-folder' ? 'Click to choose the Ọrọ̀ folder itself' : action === 'sync' ? 'Sync with your Mac' : (Store.savedAt ? `Last saved ${Store.savedAt.toLocaleTimeString()}` : '');
 }
 
 /* ---------- modal ---------- */

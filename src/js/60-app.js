@@ -132,6 +132,13 @@ const ACTIONS = {
     catch (e) { if (e.name !== 'AbortError') toast('Couldn’t open that folder: ' + e.message); return; }
     await connectFolder(dir);
   },
+  'fix-folder': () => wrongFolderHelp(),
+  'fix-folder-pick': () => {
+    const from = UI.wrongPick || Store.dir;
+    const picking = window.showDirectoryPicker({ id: 'oro', mode: 'readwrite', startIn: from || 'documents' });   // inside the click, before anything awaited
+    closeModal(true);
+    picking.then(dir => connectFolder(dir), e => { if (e.name !== 'AbortError') toast('Couldn’t open that folder: ' + e.message); });
+  },
   'reconnect': () => {   // the request goes out first thing in the click; anything awaited before it can stop Chrome from asking
     const h = Store.dir || Store.handle; if (!h) return;
     const asked = askPermissionNow(h);
@@ -272,22 +279,45 @@ function reconnectHelp(note) {
   });
 }
 async function connectFolder(dir) {
+  const part = await wrongFolder(dir);   // data, backups, inbox, receipts or app, inside the Ọrọ̀ folder: not switched to (10-store.js)
+  if (part) { UI.wrongPick = dir; return wrongFolderHelp(part, true); }
+  UI.wrongPick = null;
   const ok = await useFolder(dir);
   if (!ok) return toast('Ọrọ̀ needs permission to save in that folder.');
+  Store.wrong = '';
   const existing = await folderHasData();
+  let keep = false, older = '';   // keep: the folder's own copy goes to backups before what's on screen replaces it
   if (existing) {
     let next = null;
     try { next = await readDataFile(existing, () => promptPass('Unlock Ọrọ̀ data', 'The data in this folder is encrypted. Enter its passphrase.')); } catch (e) { if (e.message !== 'cancelled') toast(e.message); }
-    if (next && JSON.stringify(next.accounts) !== JSON.stringify(state.accounts)) {
-      const theirs = next.meta?.modified ? new Date(next.meta.modified).toLocaleString() : 'an earlier date';
-      const useTheirs = !state.accounts.length || await confirmBox('This folder already has Ọrọ̀ data', `It was last saved ${esc(theirs)}. Open it, replacing what’s on screen now? Choose Cancel to keep what’s on screen and save it into the folder instead.`, 'Open the folder’s data');
+    const theirs = next?.meta?.modified || '', mine = state.meta?.modified || '', sameAccts = !!next && JSON.stringify(next.accounts) === JSON.stringify(state.accounts);
+    const when = iso => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    keep = !(sameAccts && theirs === mine);   // anything but the very same copy is kept in backups before it's replaced
+    // the folder's copy is older than what's on screen (as when choosing the Ọrọ̀ folder after saving into the wrong one): keep what's on screen without asking
+    if (next && keep && state.accounts.length && theirs && mine && theirs < mine) older = when(theirs);
+    else if (next && !sameAccts) {
+      const useTheirs = !state.accounts.length || await confirmBox('This folder already has Ọrọ̀ data', `It was last saved ${esc(theirs ? when(theirs) : 'an earlier date')}. Open it, replacing what’s on screen now? Choose Cancel to keep what’s on screen and save it into the folder instead. The folder’s copy is kept in backups.`, 'Open the folder’s data');
       if (useTheirs) { replaceState(next); resetHistory(); toast(`Opened your data from ${Store.fileName}.`); syncCheckInbox(); return; }
     }
   }
   Store.lastBackup = null;
+  const kept = keep && await keepFolderCopy(existing);
   await persistNow(); render();
-  toast(`Saving to ${Store.fileName}: data, daily backups and receipts.`);
+  toast(older ? `Saving to ${Store.fileName}. What’s on screen is newer, so it’s saved there${kept ? `, and the folder’s older copy (saved ${older}) is in backups` : ''}.` : `Saving to ${Store.fileName}: data, daily backups and receipts.${kept ? ' The folder’s earlier copy is in backups.' : ''}`);
   syncCheckInbox();
+}
+/* Ọrọ̀ is saving into, or was just pointed at, a folder inside the Ọrọ̀ folder (wrongFolder in 10-store.js) */
+function wrongFolderHelp(part = Store.wrong || 'data', picked = false) {
+  const now = picked
+    ? `That’s the <strong>${esc(part)}</strong> folder inside your Ọrọ̀ folder, so Ọrọ̀ didn’t switch to it.`
+    : `Ọrọ̀ is saving inside the <strong>${esc(part)}</strong> folder (Ọrọ̀ › ${esc(part)} › data), not in the Ọrọ̀ folder itself. Your iPhone reads your data from Ọrọ̀ › data and sends its changes to Ọrọ̀ › inbox, so the two don’t meet.`;
+  openModal({
+    title: 'Choose the Ọrọ̀ folder itself', id: 'wrong-folder',
+    body: `<p>${now}</p>
+      <p>Choose the folder that holds <strong>data</strong>, <strong>backups</strong> and <strong>inbox</strong>. The folder window opens inside the ${esc(part)} folder: go up one level to <strong>Ọrọ̀</strong> (press ⌘↑, or use the menu at the top of the window), then click the blue button without choosing a folder inside it.</p>
+      ${picked ? '' : '<p class="muted small">What’s on screen comes along and is saved into the Ọrọ̀ folder. If the copy there is older, it’s kept in backups.</p>'}`,
+    actions: `<button class="btn ghost" data-close>Not now</button><button class="btn primary" data-act="fix-folder-pick">Choose the Ọrọ̀ folder…</button>`,
+  });
 }
 
 const THEME_COLORS = { ng: ['#F6F3EA', '#0C1713'], classic: ['#E8EEE5', '#0F1619'] };   // browser bar colors: light, dark
@@ -357,6 +387,7 @@ document.addEventListener('click', e => {
   }
   if (el.id === 'save-status' && d.action === 'reconnect') return ACTIONS.reconnect();
   if (el.id === 'save-status' && d.action === 'sync') return syncSheet();
+  if (el.id === 'save-status' && d.action === 'fix-folder') return wrongFolderHelp();
 });
 
 document.addEventListener('change', e => {
@@ -455,6 +486,7 @@ async function boot() {
   if (payload && payload.encrypted) await lockScreen(payload);
   else state = migrate(unwrap(payload) || defaultState());
   if (await syncFromDiskIfNewer()) invalidate();
+  if (!isCompanion() && await checkFolder()) setTimeout(() => { if (Store.wrong && !$('#modal') && !document.body.classList.contains('locked')) wrongFolderHelp(); }, 500);   // saving inside data/ (or backups…) instead of the Ọrọ̀ folder
   if (isCompanion()) await syncLoad();
   applyTheme();
   resetHistory();

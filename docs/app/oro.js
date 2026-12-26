@@ -388,6 +388,7 @@ const Store = {
   dir: null,                 // FileSystemDirectoryHandle for the Ọrọ̀ folder
   handle: null,              // legacy single data file
   perm: 'none', fileName: '', fileSavedAt: null, lastBackup: null,
+  wrong: '',                 // set when the folder is part of an Ọrọ̀ folder (data, backups…) rather than the folder itself: wrongFolder()
   status: 'idle', savedAt: null, error: '',
   canPickFiles: typeof window.showSaveFilePicker === 'function',
   canPickFolder: typeof window.showDirectoryPicker === 'function',
@@ -575,6 +576,33 @@ async function useFolder(dir) {
   return Store.perm === 'granted';
 }
 async function folderHasData() { return readFolderData(); }
+/* The Ọrọ̀ folder holds data/, backups/ and inbox/. Choosing one of those by mistake (the folder window often opens inside
+   the Ọrọ̀ folder, one click from data) made Ọrọ̀ save a second set inside it, Ọrọ̀ › data › data › oro.json, where the
+   iPhone doesn't look, while the iPhone's change files sat unread in Ọrọ̀ › inbox (Dec 26, 2026). Says which part of an
+   Ọrọ̀ folder a folder is ('data', 'backups', 'inbox', 'receipts' or 'app'), or '' when it can be the Ọrọ̀ folder itself. */
+const ORO_PARTS = { data: 'data', backups: 'backups', inbox: 'inbox', merged: 'inbox', receipts: 'receipts', app: 'app' };
+async function wrongFolder(dir) {
+  if (!dir?.entries) return '';
+  const named = ORO_PARTS[String(dir.name || '').toLowerCase()];
+  if (named) return named;
+  let dataDir = false, dataFile = false, backup = false, app = 0;
+  try {
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind === 'directory') { if (name === 'data') dataDir = true; }
+      else if (/^(?:oro|keel)\.json$/i.test(name)) dataFile = true;
+      else if (/^(?:oro|keel)-\d{4}-\d{2}-\d{2}.*\.json$/i.test(name)) backup = true;
+      else if (/^oro\.(?:js|css)$/i.test(name)) app++;
+    }
+  } catch (e) { return ''; }
+  if (dataDir) return '';
+  return dataFile ? 'data' : backup ? 'backups' : app >= 2 ? 'app' : '';
+}
+async function checkFolder() { Store.wrong = Store.dir && Store.perm === 'granted' ? await wrongFolder(Store.dir) : ''; return Store.wrong; }
+/* Before a folder's own copy is replaced by what's on screen, it goes to backups/ (listed and restorable in Settings) */
+async function keepFolderCopy(text) {
+  const at = new Date(), hm = String(at.getHours()).padStart(2, '0') + String(at.getMinutes()).padStart(2, '0');
+  try { await writeHandle(await dirFile('backups', `oro-${today()}-before-${hm}.json`, true), text); return true; } catch (e) { console.warn('could not keep the folder’s copy', e); return false; }
+}
 /* Reconnecting after Chrome lets the folder permission lapse (it does that when the window sits in the background a
    while, and when the app restarts). Chrome only shows its permission window for a request made right inside your click,
    and once its window has been dismissed a few times it can answer "no" without showing anything. So the request goes
@@ -586,7 +614,7 @@ function askPermissionNow(h) {   // call synchronously inside the click, before 
     return h.requestPermission({ mode: 'readwrite' }).catch(e => { console.warn('requestPermission:', e?.name, e?.message); return 'prompt'; });
   } catch (e) { console.warn('requestPermission:', e?.name, e?.message); return Promise.resolve('prompt'); }
 }
-async function afterReconnect() { const changed = await syncFromDiskIfNewer(); if (changed) resetHistory(); await persistNow(); if (changed) render(); }
+async function afterReconnect() { const changed = await syncFromDiskIfNewer(); if (changed) resetHistory(); await checkFolder(); await persistNow(); if (changed) render(); }
 async function reconnect(asked) {
   const h = Store.dir || Store.handle; if (!h) return false;
   Store.perm = await (asked || askPermissionNow(h));
@@ -612,7 +640,7 @@ async function reconnectByPicking() {
   return 'ok';
 }
 async function disconnectStorage() {
-  Store.handle = null; Store.dir = null; Store.perm = 'none'; Store.fileName = '';
+  Store.handle = null; Store.dir = null; Store.perm = 'none'; Store.fileName = ''; Store.wrong = '';
   try { await IDB.del('fileHandle'); await IDB.del('dirHandle'); } catch (e) { /* ignore */ }
   paintStatus();
 }
@@ -6031,6 +6059,7 @@ function paintStatus() {
   if (Store.status === 'saving') text = 'Saving…';
   else if (Store.status === 'error') { text = 'Couldn’t save'; tone = 'bad'; }
   else if ((Store.dir || Store.handle) && Store.perm !== 'granted') { text = `Reconnect ${Store.fileName}`; tone = 'warn'; action = 'reconnect'; }
+  else if (Store.dir && Store.wrong) { text = 'Saving in the wrong folder'; tone = 'warn'; action = 'fix-folder'; }
   else if (isCompanion() && SYNC.rec) {
     const n = SYNC.rec.replaced ? 0 : syncPending().length;
     action = 'sync';
@@ -6047,7 +6076,7 @@ function paintStatus() {
   el.classList.toggle('quiet', isCompanion() && tone !== 'bad' && (route().page !== 'overview' || !state.accounts.length || syncAsks().length > 0));
   el.innerHTML = `<span class="dot"></span><span>${esc(text)}${Store.key ? ' <span class="lock" title="Encrypted with your passphrase">encrypted</span>' : ''}</span>`;
   el.dataset.action = action;
-  el.title = action === 'reconnect' ? 'Click to give Ọrọ̀ permission to keep saving' : action === 'sync' ? 'Sync with your Mac' : (Store.savedAt ? `Last saved ${Store.savedAt.toLocaleTimeString()}` : '');
+  el.title = action === 'reconnect' ? 'Click to give Ọrọ̀ permission to keep saving' : action === 'fix-folder' ? 'Click to choose the Ọrọ̀ folder itself' : action === 'sync' ? 'Sync with your Mac' : (Store.savedAt ? `Last saved ${Store.savedAt.toLocaleTimeString()}` : '');
 }
 
 /* ---------- modal ---------- */
@@ -6127,7 +6156,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const ORO_BUILD = '537a96e';
+const ORO_BUILD = '45d6e90';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -8674,6 +8703,7 @@ VIEWS.data = () => {
   if (Store.dir) where = Store.perm === 'granted' ? `Saving to your <strong>${esc(Store.fileName)}</strong> folder: <code>data/oro.json</code> (each save is numbered at the bottom of the sidebar; your iPhone shows the same number once it has that copy), with a dated copy in <code>backups/</code> each day and receipts in <code>receipts/</code>.` : `Your <strong>${esc(Store.fileName)}</strong> folder is connected, but this browser needs your permission again.`;
   else if (Store.handle) where = `Saving to <strong>${esc(Store.fileName)}</strong>. Switch to a Ọrọ̀ folder to get daily backups and receipts.`;
   else where = 'Only saved in this browser’s private storage. Choose your Ọrọ̀ folder so your data lives as files you can see and back up.';
+  if (Store.dir && Store.perm === 'granted' && Store.wrong) where = `Ọrọ̀ is saving inside the <strong>${esc(Store.wrong)}</strong> folder (Ọrọ̀ › ${esc(Store.wrong)} › data), not in the Ọrọ̀ folder itself, so changes from your iPhone in Ọrọ̀ › inbox aren’t being added. Choose the Ọrọ̀ folder to fix it: what’s on screen comes along.`;
   const lm = state.meta.lastMerge;
   const phoneLine = !isCompanion() && Store.dir ? `<p class="muted small"><strong>iPhone:</strong> changes you send from Ọrọ̀ on your iPhone are saved into <code>inbox/</code> in this folder and added here automatically while Ọrọ̀ is open.${lm ? ` Last added ${esc(whenLabel(lm.at))}: ${changesWord(lm.applied)} from your ${esc(lm.device)}${lm.conflicts ? `, ${lm.conflicts} kept as this Mac’s version${lm.kept?.length ? ` (${lm.kept.slice(0, 6).map(esc).join(', ')}${lm.kept.length > 6 ? '…' : ''})` : ''}` : ''}.` : ''}</p>` : '';
   if (isCompanion()) {
@@ -8684,9 +8714,9 @@ VIEWS.data = () => {
   return pageHead('Settings', '') + jumpBar([['set-data', 'Your data'], ['set-security', 'Security'], ['set-household', 'Household'], ['set-look', 'Appearance'], ['set-warn', 'Warnings'], ['checkin-settings', 'Check-in'], ['bank-settings', 'Banks'], ['ai-settings', 'Claude help'], ['set-rules', 'Rules'], ['set-cats', 'Categories'], ['set-move', 'Moving in'], ['set-keys', 'Shortcuts'], ['set-over', 'Start over']]) + `
   <section class="panel" id="set-data">
     <header class="panel-head"><h2>Where your data lives</h2><span class="muted small">${isCompanion() ? 'Only on your devices and in your iCloud' : 'Nothing ever leaves this Mac'}${aiReady() ? ', except what you send to Claude' : ''}</span></header>
-    <p>${where}</p>
+    <p${Store.dir && Store.perm === 'granted' && Store.wrong ? ' class="notice wrong-folder"' : ''}>${where}</p>
     <div class="actions wrap">
-      ${Store.canPickFolder ? (Store.dir && Store.perm !== 'granted' ? `<button class="btn primary" data-act="reconnect">Reconnect ${esc(Store.fileName)}</button>` : `<button class="btn ${Store.dir ? '' : 'primary'}" data-act="connect-folder">${Store.dir ? 'Choose a different folder…' : 'Choose your Ọrọ̀ folder…'}</button>`) : ''}
+      ${Store.canPickFolder ? (Store.dir && Store.perm !== 'granted' ? `<button class="btn primary" data-act="reconnect">Reconnect ${esc(Store.fileName)}</button>` : Store.dir && Store.wrong ? '<button class="btn primary" data-act="fix-folder-pick">Choose the Ọrọ̀ folder…</button>' : `<button class="btn ${Store.dir ? '' : 'primary'}" data-act="connect-folder">${Store.dir ? 'Choose a different folder…' : 'Choose your Ọrọ̀ folder…'}</button>`) : ''}
       ${isCompanion() ? `<button class="btn primary" data-act="sync">${SYNC.rec ? 'Sync with your Mac…' : 'Open from iCloud Drive…'}</button>` : `<button class="btn" data-act="open-file">Open a data file…</button>`}
       <button class="btn" data-act="backup">Download a backup</button>
       <button class="btn ghost" data-act="export-csv">Export transactions as CSV</button>
@@ -10167,6 +10197,13 @@ const ACTIONS = {
     catch (e) { if (e.name !== 'AbortError') toast('Couldn’t open that folder: ' + e.message); return; }
     await connectFolder(dir);
   },
+  'fix-folder': () => wrongFolderHelp(),
+  'fix-folder-pick': () => {
+    const from = UI.wrongPick || Store.dir;
+    const picking = window.showDirectoryPicker({ id: 'oro', mode: 'readwrite', startIn: from || 'documents' });   // inside the click, before anything awaited
+    closeModal(true);
+    picking.then(dir => connectFolder(dir), e => { if (e.name !== 'AbortError') toast('Couldn’t open that folder: ' + e.message); });
+  },
   'reconnect': () => {   // the request goes out first thing in the click; anything awaited before it can stop Chrome from asking
     const h = Store.dir || Store.handle; if (!h) return;
     const asked = askPermissionNow(h);
@@ -10307,22 +10344,45 @@ function reconnectHelp(note) {
   });
 }
 async function connectFolder(dir) {
+  const part = await wrongFolder(dir);   // data, backups, inbox, receipts or app, inside the Ọrọ̀ folder: not switched to (10-store.js)
+  if (part) { UI.wrongPick = dir; return wrongFolderHelp(part, true); }
+  UI.wrongPick = null;
   const ok = await useFolder(dir);
   if (!ok) return toast('Ọrọ̀ needs permission to save in that folder.');
+  Store.wrong = '';
   const existing = await folderHasData();
+  let keep = false, older = '';   // keep: the folder's own copy goes to backups before what's on screen replaces it
   if (existing) {
     let next = null;
     try { next = await readDataFile(existing, () => promptPass('Unlock Ọrọ̀ data', 'The data in this folder is encrypted. Enter its passphrase.')); } catch (e) { if (e.message !== 'cancelled') toast(e.message); }
-    if (next && JSON.stringify(next.accounts) !== JSON.stringify(state.accounts)) {
-      const theirs = next.meta?.modified ? new Date(next.meta.modified).toLocaleString() : 'an earlier date';
-      const useTheirs = !state.accounts.length || await confirmBox('This folder already has Ọrọ̀ data', `It was last saved ${esc(theirs)}. Open it, replacing what’s on screen now? Choose Cancel to keep what’s on screen and save it into the folder instead.`, 'Open the folder’s data');
+    const theirs = next?.meta?.modified || '', mine = state.meta?.modified || '', sameAccts = !!next && JSON.stringify(next.accounts) === JSON.stringify(state.accounts);
+    const when = iso => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    keep = !(sameAccts && theirs === mine);   // anything but the very same copy is kept in backups before it's replaced
+    // the folder's copy is older than what's on screen (as when choosing the Ọrọ̀ folder after saving into the wrong one): keep what's on screen without asking
+    if (next && keep && state.accounts.length && theirs && mine && theirs < mine) older = when(theirs);
+    else if (next && !sameAccts) {
+      const useTheirs = !state.accounts.length || await confirmBox('This folder already has Ọrọ̀ data', `It was last saved ${esc(theirs ? when(theirs) : 'an earlier date')}. Open it, replacing what’s on screen now? Choose Cancel to keep what’s on screen and save it into the folder instead. The folder’s copy is kept in backups.`, 'Open the folder’s data');
       if (useTheirs) { replaceState(next); resetHistory(); toast(`Opened your data from ${Store.fileName}.`); syncCheckInbox(); return; }
     }
   }
   Store.lastBackup = null;
+  const kept = keep && await keepFolderCopy(existing);
   await persistNow(); render();
-  toast(`Saving to ${Store.fileName}: data, daily backups and receipts.`);
+  toast(older ? `Saving to ${Store.fileName}. What’s on screen is newer, so it’s saved there${kept ? `, and the folder’s older copy (saved ${older}) is in backups` : ''}.` : `Saving to ${Store.fileName}: data, daily backups and receipts.${kept ? ' The folder’s earlier copy is in backups.' : ''}`);
   syncCheckInbox();
+}
+/* Ọrọ̀ is saving into, or was just pointed at, a folder inside the Ọrọ̀ folder (wrongFolder in 10-store.js) */
+function wrongFolderHelp(part = Store.wrong || 'data', picked = false) {
+  const now = picked
+    ? `That’s the <strong>${esc(part)}</strong> folder inside your Ọrọ̀ folder, so Ọrọ̀ didn’t switch to it.`
+    : `Ọrọ̀ is saving inside the <strong>${esc(part)}</strong> folder (Ọrọ̀ › ${esc(part)} › data), not in the Ọrọ̀ folder itself. Your iPhone reads your data from Ọrọ̀ › data and sends its changes to Ọrọ̀ › inbox, so the two don’t meet.`;
+  openModal({
+    title: 'Choose the Ọrọ̀ folder itself', id: 'wrong-folder',
+    body: `<p>${now}</p>
+      <p>Choose the folder that holds <strong>data</strong>, <strong>backups</strong> and <strong>inbox</strong>. The folder window opens inside the ${esc(part)} folder: go up one level to <strong>Ọrọ̀</strong> (press ⌘↑, or use the menu at the top of the window), then click the blue button without choosing a folder inside it.</p>
+      ${picked ? '' : '<p class="muted small">What’s on screen comes along and is saved into the Ọrọ̀ folder. If the copy there is older, it’s kept in backups.</p>'}`,
+    actions: `<button class="btn ghost" data-close>Not now</button><button class="btn primary" data-act="fix-folder-pick">Choose the Ọrọ̀ folder…</button>`,
+  });
 }
 
 const THEME_COLORS = { ng: ['#F6F3EA', '#0C1713'], classic: ['#E8EEE5', '#0F1619'] };   // browser bar colors: light, dark
@@ -10392,6 +10452,7 @@ document.addEventListener('click', e => {
   }
   if (el.id === 'save-status' && d.action === 'reconnect') return ACTIONS.reconnect();
   if (el.id === 'save-status' && d.action === 'sync') return syncSheet();
+  if (el.id === 'save-status' && d.action === 'fix-folder') return wrongFolderHelp();
 });
 
 document.addEventListener('change', e => {
@@ -10490,6 +10551,7 @@ async function boot() {
   if (payload && payload.encrypted) await lockScreen(payload);
   else state = migrate(unwrap(payload) || defaultState());
   if (await syncFromDiskIfNewer()) invalidate();
+  if (!isCompanion() && await checkFolder()) setTimeout(() => { if (Store.wrong && !$('#modal') && !document.body.classList.contains('locked')) wrongFolderHelp(); }, 500);   // saving inside data/ (or backups…) instead of the Ọrọ̀ folder
   if (isCompanion()) await syncLoad();
   applyTheme();
   resetHistory();
@@ -15182,12 +15244,25 @@ function bankCancelReview() {
 }
 
 /* ---------- Settings › Bank connections ---------- */
+/* Each bank's accounts in two columns, what the bank calls it (and its last 4) and the Ọrọ̀ account it comes into, one
+   account to a row (asked for Dec 26, 2026: the run-on line was hard to match up). On narrow screens each row stacks. */
+function bankMap(i) {
+  const accts = Object.values(i.accounts || {});
+  if (!accts.length) return '<p class="muted small bank-none">No accounts brought in yet</p>';
+  const atBank = a => {
+    const name = String(a.name || 'Account').trim(), mask = String(a.mask || '');
+    return `${esc(name)}${mask && !name.endsWith(mask) ? ` <span class="bm-mask">ending ${esc(mask)}</span>` : ''}`;
+  };
+  const rows = accts.map(a => ({ a, to: a.to ? acctById(a.to) : null }))
+    .sort((x, y) => (!x.a.to - !y.a.to) || String(x.to?.name || x.a.name || '').localeCompare(String(y.to?.name || y.a.name || ''), undefined, { numeric: true }));
+  return `<table class="bank-map"><thead><tr><th scope="col" class="bm-bank">At ${esc(i.inst)}</th><th class="bm-to" aria-hidden="true">→</th><th scope="col" class="bm-oro">In Ọrọ̀</th></tr></thead>
+    <tbody>${rows.map(({ a, to }) => `<tr><td class="bm-bank">${atBank(a)}</td><td class="bm-to" aria-hidden="true">→</td><td class="bm-oro">${!a.to ? '<span class="bm-out">Not brought in</span>' : to ? `<button class="linklike" data-edit-acct="${esc(to.id)}">${esc(to.name)}</button>` : 'An account no longer in Ọrọ̀'}</td></tr>`).join('')}</tbody></table>`;
+}
 function bankSettings() {
   const items = bankItems(), dev = isCompanion() ? deviceLabel() : 'Mac';
   const list = items.length ? `<ul class="bank-list">${items.map(i => {
-    const linked = Object.values(i.accounts || {}).filter(a => a.to).map(a => `${esc(a.name || 'Account')}${a.mask ? ` ···${esc(a.mask)}` : ''} → ${esc(acctById(a.to)?.name || 'an account')}`);
-    return `<li><strong>${esc(i.inst)}</strong>${i.env === 'sandbox' ? ' <span class="tag soft">Sandbox</span>' : ''}${i.problem === 'login' ? ' <span class="tag">Needs you to sign in again</span>' : i.problem === 'invest' ? ' <span class="tag">Needs your OK for investment details</span>' : ''}
-      <div class="muted small">${linked.length ? linked.join(' · ') : 'No accounts brought in yet'}${i.last ? ` · Last brought in ${esc(whenLabel(i.last))}` : ''}</div>
+    return `<li><div class="bank-item-head"><strong>${esc(i.inst)}</strong>${i.env === 'sandbox' ? ' <span class="tag soft">Sandbox</span>' : ''}${i.problem === 'login' ? ' <span class="tag">Needs you to sign in again</span>' : i.problem === 'invest' ? ' <span class="tag">Needs your OK for investment details</span>' : ''}${i.last ? `<span class="muted small bank-when">Last brought in ${esc(whenLabel(i.last))}</span>` : ''}</div>
+      ${bankMap(i)}
       ${bankHere() && BANKS.status?.ok && !BANKS.status.unpaired && BANKS.status.paired ? `<div class="actions wrap"><button class="btn small" data-bank="link" data-item="${esc(i.id)}">Link accounts…</button><button class="btn small ghost" data-bank="relogin" data-item="${esc(i.id)}">Sign in again</button><button class="btn small ghost" data-bank="disconnect" data-item="${esc(i.id)}">Disconnect</button></div>` : ''}</li>`;
   }).join('')}</ul>` : '';
   const head = (sub) => `<header class="panel-head"><h2>Bank connections</h2><span class="muted small">${sub}</span></header>`;
