@@ -3286,14 +3286,37 @@ function svgLine(spec, W) {
     const p = pts0[n - 1], x = X(n - 1), y = Y(p.y), falling = pts0[n - 2].y > p.y;
     g += `<circle class="halo" cx="${x}" cy="${y}" r="6" style="stroke:${series[0].color}"/><text class="tick end-label" x="${x}" y="${falling ? Math.min(P.t + ih - 4, y + 24) : Math.max(11, y - 14)}" text-anchor="end">${esc(spec.end(p.y))}</text>`;
   }
-  for (let m of spec.markers || []) {
-    const x = X(m.i), y = Y(m.y), right = x > P.l + iw * 0.7;
-    m = { ...m, below: m.below && y + 20 < P.t + ih };
-    g += `<circle class="marker" cx="${x}" cy="${y}" r="4.5"/><text class="marker-label" x="${x + (right ? -8 : 8)}" y="${y + (m.below ? 16 : -9)}" text-anchor="${right ? 'end' : 'start'}">${esc(m.label)}</text>`;
+  for (const m of spec.markers || []) {
+    const avoid = thr != null && spec.thresholdLabel ? [{ x0: P.l + iw - spec.thresholdLabel.length * 7, x1: P.l + iw, y0: Y(thr) - 17, y1: Y(thr) - 3 }] : [];   // the cushion's words
+    const x = X(m.i), y = Y(m.y), at = markerLabelSpot(m, x, y, W, H, spec._geom, avoid);
+    g += `<circle class="marker" cx="${x}" cy="${y}" r="4.5"/><text class="marker-label" x="${at.x}" y="${at.y}" text-anchor="${at.anchor}">${esc(m.label)}</text>`;
   }
   g += `<line class="guide" x1="0" x2="0" y1="${P.t}" y2="${P.t + ih}" style="opacity:0"/>`;
   for (const s of series) g += `<circle class="hover-dot" r="5" cx="0" cy="0" style="stroke:${s.color};opacity:0"/>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="chart-tip" hidden></div>`;
+}
+/* Where a marker's label goes: beside the point, above or below it, on the side and height where no line passes
+   through it and it stays clear of the edges and the dates. On Dec 29, 2026 Cash flow's "Low" label sat near the
+   foot of the chart, had no room under the point, went above it and the line climbing away from the low ran
+   straight through it. A low the line drops into and climbs straight out of gets its label a step higher or a little to the side. */
+function markerLabelSpot(m, x, y, W, H, geo, avoid = []) {
+  const w = String(m.label || '').length * 7 + 2, right = x > geo.P.l + geo.iw * 0.7;
+  // nearest first: under it (or just above), then a step or two higher, or a little to the side, where the line drops
+  // in and climbs straight back out
+  const sides = right ? ['end', 'start'] : ['start', 'end'], heights = m.below ? [16, -9, -22, -35] : [-9, 16, -22, -35];
+  const spots = [8, 22, 38].flatMap(dx => heights.flatMap((dy, hi) => sides.map((a, si) => ({ x: x + (a === 'start' ? dx : -dx), y: y + dy, anchor: a, cost: hi * 13 + (dx - 8) + si * 4 }))))
+    .sort((p, q) => p.cost - q.cost);
+  const box = s => ({ x0: s.anchor === 'start' ? s.x : s.x - w, x1: s.anchor === 'start' ? s.x + w : s.x, y0: s.y - 11, y1: s.y + 3 });
+  const fits = b => b.x0 >= 2 && b.x1 <= W - 2 && b.y0 >= 2 && b.y1 <= H - 21 && !avoid.some(a => a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0);
+  const crosses = b => geo.ys.some(line => line.some((yy, i) => {   // a line's straight piece from point i to i + 1
+    if (i + 1 >= line.length) return false;
+    const xa = geo.X(i), xb = geo.X(i + 1);
+    if (xb < b.x0 - 2 || xa > b.x1 + 2) return false;
+    const at = t => yy + (line[i + 1] - yy) * Math.min(1, Math.max(0, (t - xa) / (xb - xa || 1)));
+    const ya = at(Math.max(xa, b.x0 - 2)), yb = at(Math.min(xb, b.x1 + 2));
+    return Math.max(ya, yb) >= b.y0 - 2 && Math.min(ya, yb) <= b.y1 + 2;
+  }));
+  return spots.find(s => fits(box(s)) && !crosses(box(s))) || spots.find(s => fits(box(s))) || spots[0];
 }
 function svgBars(spec, W) {
   const { H, P, iw, ih } = layout(spec, W);
@@ -6156,7 +6179,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const ORO_BUILD = '45d6e90';
+const ORO_BUILD = '6ab1082';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -14753,9 +14776,16 @@ function bankMode(pa) {
   if (bankKind(pa) !== 'invest') return 'tx';
   return bankKeptLikeChecking(pa.to && acctById(pa.to)) ? 'activity' : 'holdings';
 }
-/* Where an account's activity starts: 10 days before the last time it came in, or its Start from (Plaid keeps 24 months) */
+/* Where an account's activity starts: 45 days before the newest one from the bank (Plaid or a file) in the account it
+   goes to, never before its Start from (Plaid keeps 24 months). Until Dec 29, 2026 it started 10 days before the last
+   pull, whatever that pull brought: a first pull just after Plaid's Investments was turned on can bring nothing for a
+   brokerage account used as checking, and the weeks before were then never asked for again. Asking again costs nothing
+   (Plaid bills investment details by the month), and the ones already here are counted, not added twice. */
 function bankActStart(pa) {
-  const floor = addDays(today(), -729), s = pa.invSeen ? addDays(pa.invSeen, -10) : (pa.from || floor);
+  const floor = addDays(today(), -729);
+  const newest = txByAccount(pa.to).reduce((m, t) => (t.importId && t.date > m ? t.date : m), '');
+  let s = newest ? addDays(newest, -45) : floor;
+  if (pa.from && pa.from > s) s = pa.from;
   return s < floor ? floor : s;
 }
 /* Plaid's holdings for one account, as a Positions download's rows (one per holding; cash as CASH) */
@@ -15081,12 +15111,25 @@ function bankReview(results) {
         continue;
       }
       if (mode === 'tx' ? !r : !res.a) continue;
-      const sec = { item, pid, pa, acct, accountId: acct.id, rows: [], txRows: [], links: [], have: 0, older: 0, moves: 0, balance: null };
+      const sec = { item, pid, pa, acct, accountId: acct.id, rows: [], txRows: [], links: [], have: 0, older: 0, moves: 0, moved: [], balance: null };
       // an investment account used like checking: only cash coming and going (cash, fees, and cash moved to or from
-      // another account), not buys, sells or holdings moved inside it
-      const isCash = t => (['cash', 'fee'].includes(t.type) || (t.type === 'transfer' && (!t.ticker || /^CUR:/i.test(t.ticker)))) && Math.abs(t.amount) >= 0.005;
-      const incoming = mode === 'tx' ? r.added.filter(t => t.account === pid) : (res.a.transactions || []).filter(t => t.account === pid && (isCash(t) ? true : (sec.moves++, false)))
+      // another account), not buys, sells or holdings moved inside it. Cash kept in a money market fund (a brokerage's
+      // core position: always $1.00 a share, so shares = dollars) moved in or out is cash too.
+      const coreCash = t => Math.abs((Number(t.price) || 0) - 1) < 1e-6 && Math.abs(Math.abs(Number(t.quantity) || 0) - Math.abs(t.amount)) < 0.01;
+      const isCash = t => (['cash', 'fee'].includes(t.type) || (t.type === 'transfer' && (!t.ticker || /^CUR:/i.test(t.ticker) || coreCash(t)))) && Math.abs(t.amount) >= 0.005;
+      const mine = mode === 'tx' ? [] : (res.a.transactions || []).filter(t => t.account === pid);
+      if (mode !== 'tx') sec.none = !mine.length && (res.a.start || bankActStart(pa));   // Plaid sent nothing for it: said so
+      const incoming = mode === 'tx' ? r.added.filter(t => t.account === pid) : mine.filter(isCash)
         .map(t => ({ id: t.id, account: pid, date: t.date, amount: t.amount, merchant: '', text: t.text, cat: ['', ''], owner: '' }));
+      // buys, sales and moves inside the account are left out, but listed (unticked) in case one is really money in or out
+      for (const t of mine.filter(t => !isCash(t))) {
+        if (byPl.has('pl:' + t.id)) { sec.have++; continue; }   // one you ticked in before
+        sec.moves++;
+        if (Math.abs(t.amount) < 0.005 || (pa.from && t.date < pa.from)) continue;
+        sec.moved.push({ include: false, plId: 'pl:' + t.id, date: t.date, amount: t.amount, payee: prettyPayee(t.text), raw: t.text,
+          what: [t.type, t.subtype].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') + (t.ticker && !/^CUR:/i.test(t.ticker) ? ` · ${t.ticker}` : '') });
+      }
+      sec.moved.sort((a, b) => b.date.localeCompare(a.date));
       const fresh = [];
       for (const t of incoming) {
         if (byPl.has('pl:' + t.id)) { sec.have++; continue; }
@@ -15134,7 +15177,7 @@ function bankRowTag(r) {
   return '';
 }
 function bankAddLabel(rv) {
-  const n = rv.sections.reduce((s, x) => s + x.rows.filter(r => r.include && (r.kind === 'new' || r.kind === 'maybe')).length, 0);
+  const n = rv.sections.reduce((s, x) => s + x.rows.filter(r => r.include && (r.kind === 'new' || r.kind === 'maybe')).length + (x.moved || []).filter(r => r.include).length, 0);
   const c = rv.sections.reduce((s, x) => s + x.rows.filter(r => r.include && r.kind !== 'new' && r.kind !== 'maybe').length, 0);
   const h = rv.sections.filter(x => x.kind === 'holdings' && x.set && x.hold.length).length;
   const parts = [n || (c && !h) ? `add ${n.toLocaleString()} transaction${n === 1 ? '' : 's'}` : '', c ? `make ${c} change${c === 1 ? '' : 's'}` : '', h ? `update holdings in ${h} account${h === 1 ? '' : 's'}` : ''].filter(Boolean);
@@ -15164,6 +15207,7 @@ function bankRenderReview() {
     return `<section class="bank-sec">
       <h3>${esc(s.item.inst)} ${esc(s.pa.name || '')}${s.pa.mask ? ` ···${esc(s.pa.mask)}` : ''} <span class="muted small">into ${esc(s.acct.name)}</span></h3>
       <p class="small">${[n ? `${n} new` : 'Nothing new', s.links.length ? `${s.links.length} matched to ones you have` : '', s.have ? `${s.have} already in Ọrọ̀` : '', s.older ? `${s.older} older than ${dateLabel(s.pa.from, true)}, left out` : '', s.moves ? `${s.moves} buy${s.moves === 1 ? '' : 's'}, sale${s.moves === 1 ? '' : 's'} or move${s.moves === 1 ? '' : 's'} inside the account left out` : ''].filter(Boolean).join(' · ')}</p>
+      ${s.none ? `<p class="small bank-none-sent">${esc(s.item.inst)} sent nothing for this account from ${dateLabel(s.none, true)} on. If something is missing, Plaid may still be filling it in: try again later.</p>` : ''}
       ${cardsBlock(s, si)}
       ${s.noCard && members().length > 1 ? `<p class="small bank-nocard">${esc(s.item.inst)} didn’t say which card made these, so they go under the account owner (${esc(memberName(s.acct.owner || 'joint'))}) for now. Importing ${esc(s.item.inst)}’s QFX file later fills in whose card each one was.</p>` : ''}
       ${b ? `<p class="small bank-bal">Plaid says ${money(b.value)} · Ọrọ̀ has ${money(b.have)}${Math.abs(apart) >= 0.005 ? ` · <strong>${money(Math.abs(apart))} apart</strong>` : ' · the same'}
@@ -15173,7 +15217,13 @@ function bankRenderReview() {
           <td class="nowrap">${dateLabel(r.date, true)}</td><td>${esc(r.payee)}<div class="muted small">${esc(r.raw)}${r.card ? ` · ${esc(cardLabel(r.card))}` : ''}</div></td>
           <td>${r.kind === 'new' || r.kind === 'maybe' ? `<select data-bankcat="${si}:${ri}" aria-label="Category">${opts.replace(`value="${r.categoryId}"`, `value="${r.categoryId}" selected`)}</select>` : ''}</td>
           <td class="num ${signClass(r.amount)}">${money(r.amount)}</td><td>${bankRowTag(r)}</td></tr>`).join('')}
-      </tbody></table></div>` : ''}</section>`;
+      </tbody></table></div>` : ''}
+      ${s.moved?.length ? `<details class="bank-moved"><summary class="small">See the ${s.moved.length} left out</summary>
+        <p class="muted small">Buys, sales and moves inside the account. Tick one that is really money coming in or going out, like a deposit, to add it.</p>
+        <div class="scroll-table"><table class="ledger compact bank-rows"><thead><tr><th class="cb"></th><th>Date</th><th>Description</th><th class="num">Amount</th></tr></thead><tbody>
+        ${s.moved.map((r, ri) => `<tr class="${r.include ? '' : 'off'}"><td class="cb"><input type="checkbox" data-bankmoved="${si}:${ri}" ${r.include ? 'checked' : ''} aria-label="Add it"></td>
+          <td class="nowrap">${dateLabel(r.date, true)}</td><td>${esc(r.payee)}<div class="muted small">${esc(r.what)}</div></td><td class="num ${signClass(r.amount)}">${money(r.amount)}</td></tr>`).join('')}
+        </tbody></table></div></details>` : ''}</section>`;
   };
   const body = `
     ${rv.problems.map(p => { const again = p.code === 'login_required' || p.code === 'consent'; return `<div class="notice ${again ? '' : 'bad'}">${esc(p.message)} ${again ? `<button class="btn small" data-bank="relogin" data-item="${esc(p.item.id)}">Sign in again</button>` : ''} ${p.inv ? 'Everything else still comes in.' : 'Other banks still come in.'}</div>`; }).join('')}
@@ -15183,6 +15233,7 @@ function bankRenderReview() {
   $('#modal').onchange = e => {
     const t = e.target, d = t.dataset;
     if (d.bankrow) { const [si, ri] = d.bankrow.split(':').map(Number); rv.sections[si].rows[ri].include = t.checked; t.closest('tr').classList.toggle('off', !t.checked); }
+    if (d.bankmoved) { const [si, ri] = d.bankmoved.split(':').map(Number); rv.sections[si].moved[ri].include = t.checked; t.closest('tr').classList.toggle('off', !t.checked); }
     if (d.bankcat) { const [si, ri] = d.bankcat.split(':').map(Number); const r = rv.sections[si].rows[ri]; r.categoryId = t.value; r.guess = ''; }
     if (d.bankbal != null) rv.sections[+d.bankbal].balance.set = t.checked;
     if (d.bankhold != null) rv.sections[+d.bankhold].set = t.checked;
@@ -15218,13 +15269,20 @@ function bankApply() {
       } else if (r.kind === 'changed' && r.include && have) { have.amount = r.amount; have.date = r.date; changed++; }
       else if (r.kind === 'removed' && r.include && have) { gone.add(have.id); removed++; }
     }
+    for (const r of s.moved || []) {   // one left out that you ticked (bankReview): added like a new one, filed by your rules
+      if (!r.include) continue;
+      const rule = matchRule(r.raw, { amount: r.amount, accountId: s.acct.id }), auto = rule ? null : autoCategory(r.raw, r.amount, {}, categoryHistory());
+      const t = { id: uid(), date: r.date, accountId: s.acct.id, payee: rule?.rename || r.payee, rawPayee: r.raw, amount: r.amount, categoryId: (rule ? rule.categoryId : auto?.id) || null, memo: '', importId: r.plId, added: today() };
+      if (rule?.person) t.person = rule.person;
+      state.transactions.push(t); added++; if (!t.categoryId) unc++;
+    }
     if (s.balance?.set) setBalance(s.acct, s.balance.value, s.balance.date);
   }
   if (gone.size) state.transactions = state.transactions.filter(t => !gone.has(t.id));
   state.transactions.sort((a, b) => b.date.localeCompare(a.date));
   const when = new Date().toISOString();
-  for (const { item, r, a, hErr, aErr } of rv.results) {
-    if (a) for (const pa of Object.values(item.accounts || {})) if (pa.to && bankMode(pa) === 'activity') pa.invSeen = today();   // the next pull starts 10 days before this
+  for (const { item, r, hErr, aErr } of rv.results) {
+    for (const pa of Object.values(item.accounts || {})) delete pa.invSeen;   // no longer used: activity starts from what's in the account (bankActStart)
     const consent = [hErr, aErr].some(e => e?.code === 'consent');
     if (!r) { const p = rv.problems.find(x => x.item === item && !x.inv); if (p?.code === 'login_required') item.problem = 'login'; else if (consent) item.problem = 'invest'; continue; }
     if (r.next_cursor) item.cursor = r.next_cursor;
@@ -15256,7 +15314,7 @@ function bankMap(i) {
   const rows = accts.map(a => ({ a, to: a.to ? acctById(a.to) : null }))
     .sort((x, y) => (!x.a.to - !y.a.to) || String(x.to?.name || x.a.name || '').localeCompare(String(y.to?.name || y.a.name || ''), undefined, { numeric: true }));
   return `<table class="bank-map"><thead><tr><th scope="col" class="bm-bank">At ${esc(i.inst)}</th><th class="bm-to" aria-hidden="true">→</th><th scope="col" class="bm-oro">In Ọrọ̀</th></tr></thead>
-    <tbody>${rows.map(({ a, to }) => `<tr><td class="bm-bank">${atBank(a)}</td><td class="bm-to" aria-hidden="true">→</td><td class="bm-oro">${!a.to ? '<span class="bm-out">Not brought in</span>' : to ? `<button class="linklike" data-edit-acct="${esc(to.id)}">${esc(to.name)}</button>` : 'An account no longer in Ọrọ̀'}</td></tr>`).join('')}</tbody></table>`;
+    <tbody>${rows.map(({ a, to }) => `<tr><td class="bm-bank">${atBank(a)}</td><td class="bm-to" aria-hidden="true">→</td><td class="bm-oro">${!a.to ? '<span class="bm-out">Not brought in</span>' : to ? `<button class="linklike" data-edit-acct="${esc(to.id)}">${esc(to.name)}</button>${bankKind(a) === 'invest' ? `<div class="muted small bm-how">${bankMode(a) === 'activity' ? 'Its money coming and going' : 'Its holdings'}</div>` : ''}` : 'An account no longer in Ọrọ̀'}</td></tr>`).join('')}</tbody></table>`;
 }
 function bankSettings() {
   const items = bankItems(), dev = isCompanion() ? deviceLabel() : 'Mac';

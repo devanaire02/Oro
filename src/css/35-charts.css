@@ -23,7 +23,7 @@
 .chart-host .threshold { stroke: var(--margin); stroke-dasharray: 3 4; }
 .chart-host .threshold-label { fill: var(--margin); }
 .chart-host .marker { fill: var(--sheet); stroke: var(--neg); stroke-width: 2; }
-.chart-host .marker-label { fill: var(--neg); font: 600 11.5px var(--sans); }
+.chart-host .marker-label { fill: var(--neg); font: 600 11.5px var(--sans); paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; stroke-linejoin: round; }   /* a rim of the panel's colour: a line or gridline behind it can't run through the words */
 .chart-host .guide { stroke: var(--muted-2); stroke-dasharray: 2 3; }
 .chart-host .guide-band { fill: var(--ink); fill-opacity: .06; }
 .chart-host .vline { stroke: var(--margin); stroke-dasharray: 3 3; }

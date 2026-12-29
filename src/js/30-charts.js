@@ -114,14 +114,37 @@ function svgLine(spec, W) {
     const p = pts0[n - 1], x = X(n - 1), y = Y(p.y), falling = pts0[n - 2].y > p.y;
     g += `<circle class="halo" cx="${x}" cy="${y}" r="6" style="stroke:${series[0].color}"/><text class="tick end-label" x="${x}" y="${falling ? Math.min(P.t + ih - 4, y + 24) : Math.max(11, y - 14)}" text-anchor="end">${esc(spec.end(p.y))}</text>`;
   }
-  for (let m of spec.markers || []) {
-    const x = X(m.i), y = Y(m.y), right = x > P.l + iw * 0.7;
-    m = { ...m, below: m.below && y + 20 < P.t + ih };
-    g += `<circle class="marker" cx="${x}" cy="${y}" r="4.5"/><text class="marker-label" x="${x + (right ? -8 : 8)}" y="${y + (m.below ? 16 : -9)}" text-anchor="${right ? 'end' : 'start'}">${esc(m.label)}</text>`;
+  for (const m of spec.markers || []) {
+    const avoid = thr != null && spec.thresholdLabel ? [{ x0: P.l + iw - spec.thresholdLabel.length * 7, x1: P.l + iw, y0: Y(thr) - 17, y1: Y(thr) - 3 }] : [];   // the cushion's words
+    const x = X(m.i), y = Y(m.y), at = markerLabelSpot(m, x, y, W, H, spec._geom, avoid);
+    g += `<circle class="marker" cx="${x}" cy="${y}" r="4.5"/><text class="marker-label" x="${at.x}" y="${at.y}" text-anchor="${at.anchor}">${esc(m.label)}</text>`;
   }
   g += `<line class="guide" x1="0" x2="0" y1="${P.t}" y2="${P.t + ih}" style="opacity:0"/>`;
   for (const s of series) g += `<circle class="hover-dot" r="5" cx="0" cy="0" style="stroke:${s.color};opacity:0"/>`;
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}</svg><div class="chart-tip" hidden></div>`;
+}
+/* Where a marker's label goes: beside the point, above or below it, on the side and height where no line passes
+   through it and it stays clear of the edges and the dates. On Dec 29, 2026 Cash flow's "Low" label sat near the
+   foot of the chart, had no room under the point, went above it and the line climbing away from the low ran
+   straight through it. A low the line drops into and climbs straight out of gets its label a step higher or a little to the side. */
+function markerLabelSpot(m, x, y, W, H, geo, avoid = []) {
+  const w = String(m.label || '').length * 7 + 2, right = x > geo.P.l + geo.iw * 0.7;
+  // nearest first: under it (or just above), then a step or two higher, or a little to the side, where the line drops
+  // in and climbs straight back out
+  const sides = right ? ['end', 'start'] : ['start', 'end'], heights = m.below ? [16, -9, -22, -35] : [-9, 16, -22, -35];
+  const spots = [8, 22, 38].flatMap(dx => heights.flatMap((dy, hi) => sides.map((a, si) => ({ x: x + (a === 'start' ? dx : -dx), y: y + dy, anchor: a, cost: hi * 13 + (dx - 8) + si * 4 }))))
+    .sort((p, q) => p.cost - q.cost);
+  const box = s => ({ x0: s.anchor === 'start' ? s.x : s.x - w, x1: s.anchor === 'start' ? s.x + w : s.x, y0: s.y - 11, y1: s.y + 3 });
+  const fits = b => b.x0 >= 2 && b.x1 <= W - 2 && b.y0 >= 2 && b.y1 <= H - 21 && !avoid.some(a => a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0);
+  const crosses = b => geo.ys.some(line => line.some((yy, i) => {   // a line's straight piece from point i to i + 1
+    if (i + 1 >= line.length) return false;
+    const xa = geo.X(i), xb = geo.X(i + 1);
+    if (xb < b.x0 - 2 || xa > b.x1 + 2) return false;
+    const at = t => yy + (line[i + 1] - yy) * Math.min(1, Math.max(0, (t - xa) / (xb - xa || 1)));
+    const ya = at(Math.max(xa, b.x0 - 2)), yb = at(Math.min(xb, b.x1 + 2));
+    return Math.max(ya, yb) >= b.y0 - 2 && Math.min(ya, yb) <= b.y1 + 2;
+  }));
+  return spots.find(s => fits(box(s)) && !crosses(box(s))) || spots.find(s => fits(box(s))) || spots[0];
 }
 function svgBars(spec, W) {
   const { H, P, iw, ih } = layout(spec, W);

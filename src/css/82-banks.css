@@ -33,6 +33,11 @@
 .bank-sec h3 { font-size: 16px; margin: 0 0 4px; }
 .bank-bal { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 .bank-mode { margin-top: 4px; }
+.bank-moved { margin-top: 8px; }
+.bank-moved summary { cursor: pointer; padding: 4px 0; }
+.bank-moved td.nowrap { white-space: normal; }   /* four columns fit a small iPhone: the date wraps only when it must */
+.bank-none-sent { color: var(--muted); }
+.bm-how { margin-top: 1px; }
 #bank-go { white-space: normal; text-align: center; justify-content: center; max-width: 100%; }
 .bank-holdsec > .check { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
 .bank-hold { margin-top: 6px; }
