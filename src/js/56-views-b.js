@@ -177,6 +177,8 @@ VIEWS.cashflow = () => {
   <div id="cf-years">${yearByYearPanel()}</div>`;
 };
 
+/* The month's bills and paychecks, a month at a time. Today (Dec 29, 2026: "when scrolling through month to month,
+   I can't go back to today") sits with the arrows, greyed out on this month so the heading never jumps. */
 function billCalendar(mk) {
   const first = fromISO(`${mk}-01`), startDow = first.getDay(), dim = daysInMonth(mk);
   const ev = {};
@@ -190,7 +192,7 @@ function billCalendar(mk) {
     cells += `<div class="cal-cell ${iso === today() ? 'today' : ''} ${iso < today() ? 'past' : ''}"><span class="cal-day">${dd}</span>${list.map(r => r.share ? `<a class="cal-ev in share-ev" href="#/shares" title="${esc(r.name)} ${money(r.amount)}"><span>${esc(r.name)}</span><span class="num">${moneyCompact(r.amount)}</span></a>` : `<button class="cal-ev ${r.amount >= 0 ? 'in' : 'out'}" data-edit-rec="${r.id}" title="${esc(r.name)} ${money(r.amount)}"><span>${esc(r.name)}</span><span class="num">${moneyCompact(r.amount)}</span></button>`).join('')}</div>`;
   }
   return `<section class="panel calendar">
-    <header class="panel-head"><h2>Bill calendar</h2><div class="month-nav"><button class="icon-btn" data-month="${addMonths(mk, -1)}" data-param="cm" aria-label="Previous month">‹</button><span class="month-label">${monthLabel(mk)}</span><button class="icon-btn" data-month="${addMonths(mk, 1)}" data-param="cm" aria-label="Next month">›</button></div></header>
+    <header class="panel-head"><h2>Bill calendar</h2><div class="month-nav"><button class="icon-btn" data-month="${addMonths(mk, -1)}" data-param="cm" aria-label="Previous month">‹</button><span class="month-label">${monthLabel(mk)}</span><button class="icon-btn" data-month="${addMonths(mk, 1)}" data-param="cm" aria-label="Next month">›</button><button class="btn small ghost cal-today" data-month="${thisMonth()}" data-param="cm" ${mk === thisMonth() ? 'disabled' : ''}>Today</button></div></header>
     <p class="muted small">${money0(totalIn)} scheduled in, ${money0(-totalOut)} scheduled out.</p>
     <div class="cal-grid">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div class="cal-dow">${x}</div>`).join('')}${cells}</div>
   </section>`;

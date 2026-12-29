@@ -103,6 +103,8 @@ th[aria-sort] .th-sort { color: var(--ink); }
 .bulk select, .bulk input { padding: 4px 8px; font-size: var(--fs-small); } .bulk select { padding-right: 30px; }
 .toolbar { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; margin: 6px 0 10px; }
 .month-nav { display: inline-flex; align-items: center; gap: 4px; }
+.month-nav .cal-today { margin-left: 6px; }
+.month-nav .cal-today:disabled { opacity: .45; cursor: default; }
 @classic .month-label { font-family: var(--serif); font-size: 16px; font-weight: 600; min-width: 136px; text-align: center; }
 @oro .month-label { font-family: var(--serif); font-size: 18px; font-weight: 600; min-width: 146px; text-align: center; color: var(--title); }
 @classic .tag { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 10px; background: var(--rule); color: var(--ink); margin-left: 6px; white-space: nowrap; font-weight: 500; }

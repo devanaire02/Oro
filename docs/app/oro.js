@@ -6179,7 +6179,7 @@ function acctOptions(sel, filter, emptyLabel) {
   return (emptyLabel ? `<option value="">${esc(emptyLabel)}</option>` : '') +
     activeAccounts().filter(a => !filter || filter(a)).map(a => `<option value="${a.id}" ${a.id === sel ? 'selected' : ''}>${esc(a.name)}</option>`).join('');
 }
-const ORO_BUILD = '6ab1082';
+const ORO_BUILD = '220fe2c';
 const ORO_MEANING = 'Yoruba for wealth', ORO_TAGLINE = 'Know your wealth. Keep it close.';
 // the wordmark: real text for Classic and screen readers; the Ọrọ̀ look draws its two under-dots as brass coins
 const BRAND_MARK = '<span class="bm-cl">Ọrọ̀</span><span class="bm-ng" aria-hidden="true"><span>O<i></i></span>r<span>ò<i></i></span></span>';
@@ -7329,6 +7329,8 @@ VIEWS.cashflow = () => {
   <div id="cf-years">${yearByYearPanel()}</div>`;
 };
 
+/* The month's bills and paychecks, a month at a time. Today (Dec 29, 2026: "when scrolling through month to month,
+   I can't go back to today") sits with the arrows, greyed out on this month so the heading never jumps. */
 function billCalendar(mk) {
   const first = fromISO(`${mk}-01`), startDow = first.getDay(), dim = daysInMonth(mk);
   const ev = {};
@@ -7342,7 +7344,7 @@ function billCalendar(mk) {
     cells += `<div class="cal-cell ${iso === today() ? 'today' : ''} ${iso < today() ? 'past' : ''}"><span class="cal-day">${dd}</span>${list.map(r => r.share ? `<a class="cal-ev in share-ev" href="#/shares" title="${esc(r.name)} ${money(r.amount)}"><span>${esc(r.name)}</span><span class="num">${moneyCompact(r.amount)}</span></a>` : `<button class="cal-ev ${r.amount >= 0 ? 'in' : 'out'}" data-edit-rec="${r.id}" title="${esc(r.name)} ${money(r.amount)}"><span>${esc(r.name)}</span><span class="num">${moneyCompact(r.amount)}</span></button>`).join('')}</div>`;
   }
   return `<section class="panel calendar">
-    <header class="panel-head"><h2>Bill calendar</h2><div class="month-nav"><button class="icon-btn" data-month="${addMonths(mk, -1)}" data-param="cm" aria-label="Previous month">‹</button><span class="month-label">${monthLabel(mk)}</span><button class="icon-btn" data-month="${addMonths(mk, 1)}" data-param="cm" aria-label="Next month">›</button></div></header>
+    <header class="panel-head"><h2>Bill calendar</h2><div class="month-nav"><button class="icon-btn" data-month="${addMonths(mk, -1)}" data-param="cm" aria-label="Previous month">‹</button><span class="month-label">${monthLabel(mk)}</span><button class="icon-btn" data-month="${addMonths(mk, 1)}" data-param="cm" aria-label="Next month">›</button><button class="btn small ghost cal-today" data-month="${thisMonth()}" data-param="cm" ${mk === thisMonth() ? 'disabled' : ''}>Today</button></div></header>
     <p class="muted small">${money0(totalIn)} scheduled in, ${money0(-totalOut)} scheduled out.</p>
     <div class="cal-grid">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<div class="cal-dow">${x}</div>`).join('')}${cells}</div>
   </section>`;
