@@ -392,6 +392,7 @@ function bankSaveLinks(itemId) {
       const newest = txByAccount(to).reduce((m, t) => (t.date > m ? t.date : m), '');
       pa.from = newest ? addDays(newest, 1 - 10) : '';   // the day after the newest one you have, less 10 days of overlap
       delete pa.invSeen;
+      if (bankKind(pa) !== 'invest') pa.full = false;   // the next pull asks Plaid from the start for its history (bankNeedsFull)
       const acct = acctById(to); if (acct && !acct.last4 && pa.mask) acct.last4 = pa.mask;
     }
     if (!to) pa.from = '';
@@ -410,6 +411,24 @@ async function bankDisconnect(itemId) {
   commit(); toast(`${item.inst} is disconnected. Its transactions are still here.`);
 }
 
+/* Plaid hands over a bank's transactions from a bookmark (its cursor) kept for the whole bank, and each Add moves it on.
+   An account linked after the bank's others had moved it never got the weeks before: on Dec 30, 2026 Fidelity's main
+   checking (a checking account to Plaid) had brought in nothing at all, a large December deposit included, while the
+   bank's other accounts came in. So a pull asks Plaid from the start when an account brought in has never been asked
+   that way and has nothing from Plaid yet, or was just linked. What's already here is counted, not added twice, and the
+   bank's other accounts aren't offered again what they had (bankTxFloor). Asking again costs nothing: Plaid bills
+   transactions by the month. */
+const bankPlDates = id => txByAccount(id).filter(t => txIds(t).some(x => x.startsWith('pl:'))).map(t => t.date);
+const bankFresh = pa => pa.full === false || (pa.full == null && !bankPlDates(pa.to).length);
+const bankNeedsFull = item => Object.values(item.accounts || {}).some(pa => pa.to && acctById(pa.to) && bankMode(pa) === 'tx' && bankFresh(pa));
+/* The oldest a bank account's transaction may be and still be offered: its Start from; on a pull from the start, for an
+   account that already had Plaid's, 10 days before the newest of them (the ones before were offered then) */
+function bankTxFloor(pa, full) {
+  if (!full || bankFresh(pa)) return pa.from || '';
+  const newest = bankPlDates(pa.to).sort().pop(), s = newest ? addDays(newest, -10) : '';
+  return (pa.from || '') > s ? pa.from : s;
+}
+
 /* ---------- Get new transactions ---------- */
 async function bankPull(onlyItem) {
   if (BANKS.busy === 'pull') return;
@@ -422,7 +441,9 @@ async function bankPull(onlyItem) {
   const results = [];
   for (const item of items) {
     const res = { item };
-    try { res.r = await bankCall('/sync', { item_id: item.id, cursor: item.cursor || '' }); }
+    const back = !!item.cursor && bankNeedsFull(item);   // back to the start for an account that never got its history
+    res.full = back || !item.cursor;
+    try { res.r = await bankCall('/sync', { item_id: item.id, cursor: back ? '' : item.cursor || '' }); }
     catch (e) { res.error = e; }
     // investment accounts: holdings, and the activity of ones linked to your checking or savings (each asked only when linked)
     const linked = Object.entries(item.accounts || {}).filter(([, a]) => a.to && acctById(a.to));
@@ -485,10 +506,12 @@ function bankReview(results) {
           what: [t.type, t.subtype].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') + (t.ticker && !/^CUR:/i.test(t.ticker) ? ` · ${t.ticker}` : '') });
       }
       sec.moved.sort((a, b) => b.date.localeCompare(a.date));
-      const fresh = [];
+      const fresh = [], floor = mode === 'tx' ? bankTxFloor(pa, res.full) : pa.from;
+      sec.floor = floor;
+      if (mode === 'tx' && res.full && bankFresh(pa) && !incoming.length) sec.noneTx = true;   // asked from the start and still nothing: said so
       for (const t of incoming) {
         if (byPl.has('pl:' + t.id)) { sec.have++; continue; }
-        if (pa.from && t.date < pa.from) { sec.older++; continue; }
+        if (floor && t.date < floor) { sec.older++; continue; }
         fresh.push(t);
       }
       // the ones you already have from a file (and not yet from Plaid): linked, not added
@@ -561,7 +584,8 @@ function bankRenderReview() {
     const n = s.rows.filter(r => r.kind === 'new').length, b = s.balance, apart = b ? round2(b.value - b.have) : 0;
     return `<section class="bank-sec">
       <h3>${esc(s.item.inst)} ${esc(s.pa.name || '')}${s.pa.mask ? ` ···${esc(s.pa.mask)}` : ''} <span class="muted small">into ${esc(s.acct.name)}</span></h3>
-      <p class="small">${[n ? `${n} new` : 'Nothing new', s.links.length ? `${s.links.length} matched to ones you have` : '', s.have ? `${s.have} already in Ọrọ̀` : '', s.older ? `${s.older} older than ${dateLabel(s.pa.from, true)}, left out` : '', s.moves ? `${s.moves} buy${s.moves === 1 ? '' : 's'}, sale${s.moves === 1 ? '' : 's'} or move${s.moves === 1 ? '' : 's'} inside the account left out` : ''].filter(Boolean).join(' · ')}</p>
+      <p class="small">${[n ? `${n} new` : 'Nothing new', s.links.length ? `${s.links.length} matched to ones you have` : '', s.have ? `${s.have} already in Ọrọ̀` : '', s.older ? `${s.older} older than ${dateLabel(s.floor || s.pa.from, true)}, left out` : '', s.moves ? `${s.moves} buy${s.moves === 1 ? '' : 's'}, sale${s.moves === 1 ? '' : 's'} or move${s.moves === 1 ? '' : 's'} inside the account left out` : ''].filter(Boolean).join(' · ')}</p>
+      ${s.noneTx ? `<p class="small bank-none-sent">${esc(s.item.inst)} sent no transactions for this account, even asked from the start. Plaid may not cover it, or may still be gathering its history: try again later.</p>` : ''}
       ${s.none ? `<p class="small bank-none-sent">${esc(s.item.inst)} sent nothing for this account from ${dateLabel(s.none, true)} on. If something is missing, Plaid may still be filling it in: try again later.</p>` : ''}
       ${cardsBlock(s, si)}
       ${s.noCard && members().length > 1 ? `<p class="small bank-nocard">${esc(s.item.inst)} didn’t say which card made these, so they go under the account owner (${esc(memberName(s.acct.owner || 'joint'))}) for now. Importing ${esc(s.item.inst)}’s QFX file later fills in whose card each one was.</p>` : ''}
@@ -636,11 +660,12 @@ function bankApply() {
   if (gone.size) state.transactions = state.transactions.filter(t => !gone.has(t.id));
   state.transactions.sort((a, b) => b.date.localeCompare(a.date));
   const when = new Date().toISOString();
-  for (const { item, r, hErr, aErr } of rv.results) {
+  for (const { item, r, hErr, aErr, full } of rv.results) {
     for (const pa of Object.values(item.accounts || {})) delete pa.invSeen;   // no longer used: activity starts from what's in the account (bankActStart)
     const consent = [hErr, aErr].some(e => e?.code === 'consent');
     if (!r) { const p = rv.problems.find(x => x.item === item && !x.inv); if (p?.code === 'login_required') item.problem = 'login'; else if (consent) item.problem = 'invest'; continue; }
     if (r.next_cursor) item.cursor = r.next_cursor;
+    if (full) for (const pa of Object.values(item.accounts || {})) if (pa.to && bankMode(pa) === 'tx') pa.full = true;   // asked from the start: the bookmark is enough from now on
     item.last = when; delete item.problem;
     if (consent) item.problem = 'invest';
   }
@@ -669,7 +694,7 @@ function bankMap(i) {
   const rows = accts.map(a => ({ a, to: a.to ? acctById(a.to) : null }))
     .sort((x, y) => (!x.a.to - !y.a.to) || String(x.to?.name || x.a.name || '').localeCompare(String(y.to?.name || y.a.name || ''), undefined, { numeric: true }));
   return `<table class="bank-map"><thead><tr><th scope="col" class="bm-bank">At ${esc(i.inst)}</th><th class="bm-to" aria-hidden="true">→</th><th scope="col" class="bm-oro">In Ọrọ̀</th></tr></thead>
-    <tbody>${rows.map(({ a, to }) => `<tr><td class="bm-bank">${atBank(a)}</td><td class="bm-to" aria-hidden="true">→</td><td class="bm-oro">${!a.to ? '<span class="bm-out">Not brought in</span>' : to ? `<button class="linklike" data-edit-acct="${esc(to.id)}">${esc(to.name)}</button>${bankKind(a) === 'invest' ? `<div class="muted small bm-how">${bankMode(a) === 'activity' ? 'Its money coming and going' : 'Its holdings'}</div>` : ''}` : 'An account no longer in Ọrọ̀'}</td></tr>`).join('')}</tbody></table>`;
+    <tbody>${rows.map(({ a, to }) => `<tr><td class="bm-bank">${atBank(a)}</td><td class="bm-to" aria-hidden="true">→</td><td class="bm-oro">${!a.to ? '<span class="bm-out">Not brought in</span>' : to ? `<button class="linklike" data-edit-acct="${esc(to.id)}">${esc(to.name)}</button>${bankKind(a) === 'invest' ? `<div class="muted small bm-how">${bankMode(a) === 'activity' ? 'Its money coming and going' : 'Its holdings'}</div>` : '<div class="muted small bm-how">Its transactions</div>'}` : 'An account no longer in Ọrọ̀'}</td></tr>`).join('')}</tbody></table>`;
 }
 function bankSettings() {
   const items = bankItems(), dev = isCompanion() ? deviceLabel() : 'Mac';
